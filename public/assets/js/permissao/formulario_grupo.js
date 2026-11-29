@@ -1,4 +1,4 @@
-$(document).ready(function () {
+    $(document).ready(function () {
     var $form = $('#form-grupo');
     if (!$form.length) return;
 
@@ -90,7 +90,7 @@ $(document).ready(function () {
 
     $('#accordion-permissoes').on('shown.bs.collapse hidden.bs.collapse', atualizarBotaoAlternar);
 
-    $('.link-saida-protegida').on('click', function (e) {
+    $('.link-saida-protegida, .sidebar a[href], .navbar a[href]').on('click', function (e) {
         if (!alteracoesPendentes || enviando) return;
         e.preventDefault();
         var destino = $(this).attr('href');
@@ -128,6 +128,25 @@ $(document).ready(function () {
         $spinnerSalvar.removeClass('d-none');
         $textoSalvar.text('Salvando...');
     });
+
+    function atualizarContadorCaracteres() {
+    var $campo = $(this);
+    var texto = $campo.val().length + '/' + $campo.attr('maxlength') + ' caracteres';
+    $('#contador-' + $campo.attr('id')).text(texto);
+}
+
+    $('#grupo-nome, #grupo-descricao')
+        .on('input', atualizarContadorCaracteres)
+        .each(atualizarContadorCaracteres);
+
+            function ajustarAlturaDescricao() {
+        this.style.height = 'auto';
+        this.style.height = (this.scrollHeight + this.offsetHeight - this.clientHeight) + 'px';
+    }
+
+    $('#grupo-descricao')
+        .on('input', ajustarAlturaDescricao)
+        .each(ajustarAlturaDescricao);
 
     atualizarContadores();
     atualizarBotaoAlternar();
