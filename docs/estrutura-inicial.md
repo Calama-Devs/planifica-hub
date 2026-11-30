@@ -63,8 +63,10 @@ seguem a convenção de sufixos descrita acima.
 - `app/Config/Routes.php` registra as rotas do Shield e protege `/` e `/sobre`
   com o filtro `session`. As telas de `admin/acessos` e `admin/permissoes` usam
   `session` e `permission:acessos.administrar`. Os endpoints JSON de consulta
-  de grupos usam o filtro `permissao-grupos-json`, que devolve 401/403 em JSON
-  e audita recusas. Os endpoints JSON `/admin/contas/{id}`
+  de grupos também pertencem ao grupo autenticado, que aplica `conta-ativa` e
+  `session`; sem sessão, o Shield redireciona para o login. Para operadores
+  autenticados, `permissao-grupos-json` mantém as respostas JSON 403 e audita
+  recusas de permissão. Os endpoints JSON `/admin/contas/{id}`
   exigem `contas.editar`, com resposta JSON do filtro e conferência repetida no
   Controller e no Service. O logout permanece exclusivamente por POST.
   `app/Config/Filters.php` e `Security.php` mantêm a proteção CSRF global
@@ -82,8 +84,8 @@ seguem a convenção de sufixos descrita acima.
 | GET | `/` | `Home::index`, exige autenticação e apresenta o dashboard |
 | GET | `/sobre` | `Home::sobre`, exige autenticação e reutiliza o layout |
 | GET | `/admin/permissoes` | Catálogo de permissões protegido por `acessos.administrar` |
-| GET | `/admin/permissoes/listar` | Lista grupos com busca e paginação DataTables; respostas JSON usam 401/403 e são auditadas |
-| GET | `/admin/permissoes/grupos/{identificador}` | Consulta individual de grupo; exige `acessos.administrar` e registra auditoria |
+| GET | `/admin/permissoes/listar` | Exige sessão e conta ativa; operadores sem permissão recebem 403 JSON auditado; listagem server-side DataTables |
+| GET | `/admin/permissoes/grupos/{identificador}` | Exige sessão e conta ativa; exige `acessos.administrar` e registra auditoria |
 | GET | `/admin/acessos` | Tela de gerenciamento de usuários protegida por `acessos.administrar` |
 | GET | `/admin/acessos/listar` | Listagem de contas protegida por `acessos.administrar` |
 | GET | `/admin/contas/{id}` | `ContaController::consultar`, exige `contas.editar` no Controller e carrega nome completo e e-mail pelo identificador da rota |

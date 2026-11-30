@@ -56,13 +56,8 @@ final class PermissoesAdminTest extends CIUnitTestCase
     {
         $this->get('admin/permissoes')->assertRedirectTo(route_to('login'));
 
-        $this->get('admin/permissoes/listar')->assertStatus(401);
-        $this->get('admin/permissoes/grupos/admin')->assertStatus(401);
-
-        $this->seeNumRecords(2, 'eventos_auditoria', [
-            'modulo'    => 'permissoes',
-            'resultado' => 'recusada',
-        ]);
+        $this->get('admin/permissoes/listar')->assertRedirectTo(route_to('login'));
+        $this->get('admin/permissoes/grupos/admin')->assertRedirectTo(route_to('login'));
     }
 
     public function testAcessoNegadoParaUsuarioSemPermissaoAcessosAdministrar(): void

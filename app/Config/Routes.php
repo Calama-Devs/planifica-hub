@@ -53,16 +53,15 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
         'as' => 'contas.atualizar',
         'filter' => 'permissao-json:contas.editar',
     ]);
+    $routes->get('admin/permissoes/listar', 'PermissaoController::listarGrupos', [
+        'as'     => 'permissoes.grupos.listar',
+        'filter' => 'permissao-grupos-json:listar_grupos',
+    ]);
+    $routes->get('admin/permissoes/grupos/(:segment)', 'PermissaoController::consultarGrupo/$1', [
+        'as'     => 'permissoes.grupos.consultar',
+        'filter' => 'permissao-grupos-json:consultar_grupo',
+    ]);
 });
-
-$routes->get('admin/permissoes/listar', 'PermissaoController::listarGrupos', [
-    'as'     => 'permissoes.grupos.listar',
-    'filter' => 'permissao-grupos-json:listar_grupos',
-]);
-$routes->get('admin/permissoes/grupos/(:segment)', 'PermissaoController::consultarGrupo/$1', [
-    'as'     => 'permissoes.grupos.consultar',
-    'filter' => 'permissao-grupos-json:consultar_grupo',
-]);
 
 // Confirmação pública por link enviada ao novo endereço; o GET só mostra o formulário.
 $routes->get('confirmar-troca-email', 'ConfirmacaoEmailContaController::formulario', [
