@@ -390,6 +390,112 @@ final class ConviteServiceTest extends CIUnitTestCase
         $this->assertSame(0, $envios);
     }
 
+    public function testReenvioRecusaSemPermissao(): void
+    {
+        $usuarioId = $this->criarUsuario('user');
+        auth()->logout();
+        auth()->login(auth()->getProvider()->findById($usuarioId));
+
+        $resultado = (new ConviteService())->reenviarConvite(1);
+
+        $this->assertSame('CONTAS_SEM_PERMISSAO', $resultado['codigo']);
+    }
+
+    public function testReenvioRecusaConviteInexistente(): void
+    {
+        $resultado = (new ConviteService())->reenviarConvite(999999);
+
+        $this->assertSame('CONVITE_NAO_ENCONTRADO', $resultado['codigo']);
+        $this->assertSame('nao_encontrado', $resultado['tipo']);
+    }
+
+    public function testReenvioRecusaConviteConsumido(): void
+    {
+        $conviteId = (int) $this->conviteModel->insert([
+            'emissor_id'    => $this->operadorId,
+            'email'          => 'consumido@ifro.edu.br',
+            'email_pendente' => null,
+            'token_hash'      => hash('sha256', 'consumido'),
+            'status'         => 'consumido',
+            'expira_em'      => date('Y-m-d H:i:s', time() + 1800),
+        ], true);
+
+        $resultado = (new ConviteService())->reenviarConvite($conviteId);
+
+        $this->assertSame('CONVITE_NAO_REENVIVEL', $resultado['codigo']);
+        $this->assertSame('regra_negocio', $resultado['tipo']);
+    }
+
+    public function testReenvioDeConviteExpiradoCriaNovoConvite(): void
+    {
+        $email = 'reenvio-expirado@ifro.edu.br';
+        $conviteId = (int) $this->conviteModel->insert([
+            'emissor_id'    => $this->operadorId,
+            'email'          => $email,
+            'email_pendente' => null,
+            'token_hash'      => hash('sha256', 'token-expirado'),
+            'status'         => 'expirado',
+            'expira_em'      => date('Y-m-d H:i:s', time() - 60),
+        ], true);
+        $mensagem = '';
+        $this->configurarEmail(true, $mensagem);
+
+        $resultado = (new ConviteService())->reenviarConvite($conviteId);
+        $convites  = $this->conviteModel->where('email', $email)->orderBy('id')->findAll();
+
+        $this->assertTrue($resultado['sucesso']);
+        $this->assertCount(2, $convites);
+        $this->assertSame('expirado', $convites[0]['status']);
+        $this->assertSame('pendente', $convites[1]['status']);
+    }
+
+    public function testReenvioDeConvitePendenteExpiraAntigoECriaNovoConvite(): void
+    {
+        $email = 'reenvio-pendente@ifro.edu.br';
+        $conviteId = (int) $this->conviteModel->insert([
+            'emissor_id'    => $this->operadorId,
+            'email'          => $email,
+            'email_pendente' => $email,
+            'token_hash'      => hash('sha256', 'token-pendente-reenvio'),
+            'status'         => 'pendente',
+            'expira_em'      => date('Y-m-d H:i:s', time() + 1800),
+        ], true);
+        $mensagem = '';
+        $this->configurarEmail(true, $mensagem);
+
+        $resultado = (new ConviteService())->reenviarConvite($conviteId);
+        $convites  = $this->conviteModel->where('email', $email)->orderBy('id')->findAll();
+
+        $this->assertTrue($resultado['sucesso']);
+        $this->assertCount(2, $convites);
+        $this->assertSame('expirado', $convites[0]['status']);
+        $this->assertNull($convites[0]['email_pendente']);
+        $this->assertSame('pendente', $convites[1]['status']);
+    }
+
+    public function testReenvioRegistraAuditoriaComoReenvio(): void
+    {
+        $email = 'auditoria-reenvio@ifro.edu.br';
+        $conviteId = (int) $this->conviteModel->insert([
+            'emissor_id'    => $this->operadorId,
+            'email'          => $email,
+            'email_pendente' => null,
+            'token_hash'      => hash('sha256', 'token-auditoria-reenvio'),
+            'status'         => 'expirado',
+            'expira_em'      => date('Y-m-d H:i:s', time() - 60),
+        ], true);
+        $mensagem = '';
+        $this->configurarEmail(true, $mensagem);
+
+        (new ConviteService())->reenviarConvite($conviteId);
+        $evento = model(EventoAuditoriaModel::class)->where('acao', 'reenviar_convite')->first();
+
+        $this->assertNotNull($evento);
+        $this->assertSame('concluida', $evento['resultado']);
+        $this->assertSame($this->operadorId, (int) $evento['usuario_id']);
+        $this->assertStringNotContainsString($email, $evento['descricao']);
+    }
+
     public function testUnicidadeNoBancoImpedeConvitesPendentesSimultaneos(): void
     {
         $dados = [

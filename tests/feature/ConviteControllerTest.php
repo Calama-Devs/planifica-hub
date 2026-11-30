@@ -242,6 +242,83 @@ final class ConviteControllerTest extends CIUnitTestCase
         $this->assertSame(0, model(EventoAuditoriaModel::class)->countAllResults());
     }
 
+    public function testRotaReenvioRecusaUsuarioSemPermissaoContasCriar(): void
+    {
+        $usuario = $this->criarUsuario('user');
+
+        $resposta = $this->actingAs($usuario)
+            ->withSession($_SESSION)
+            ->post('admin/convites/1/reenviar', [csrf_token() => csrf_hash()]);
+
+        $resposta->assertRedirectTo(rtrim(site_url('/'), '/'));
+    }
+
+    public function testRotaReenvioRecusaSemCsrf(): void
+    {
+        $operador = $this->criarUsuario('admin');
+
+        $this->expectException(\CodeIgniter\Security\Exceptions\SecurityException::class);
+
+        $this->actingAs($operador)->post('admin/convites/1/reenviar', []);
+    }
+
+    public function testRotaReenvioRetorna404ParaConviteInexistente(): void
+    {
+        $operador = $this->criarUsuario('admin');
+        $this->configurarEmail(true);
+
+        $resposta = $this->actingAs($operador)
+            ->withSession($_SESSION)
+            ->post('admin/convites/999999/reenviar', [csrf_token() => csrf_hash()]);
+
+        $resposta->assertStatus(404);
+        $resposta->assertJSONFragment(['codigo' => 'CONVITE_NAO_ENCONTRADO']);
+    }
+
+    public function testRotaReenvioRetorna422ParaConviteConsumido(): void
+    {
+        $operador  = $this->criarUsuario('admin');
+        $conviteId = (int) model(ConviteModel::class)->insert([
+            'emissor_id'    => (int) $operador->id,
+            'email'          => 'consumido-ctrl@ifro.edu.br',
+            'email_pendente' => null,
+            'token_hash'      => hash('sha256', 'consumido-ctrl'),
+            'status'         => 'consumido',
+            'expira_em'      => date('Y-m-d H:i:s', time() + 1800),
+        ], true);
+
+        $resposta = $this->actingAs($operador)
+            ->withSession($_SESSION)
+            ->post("admin/convites/{$conviteId}/reenviar", [csrf_token() => csrf_hash()]);
+
+        $resposta->assertStatus(422);
+        $resposta->assertJSONFragment(['codigo' => 'CONVITE_NAO_REENVIVEL']);
+    }
+
+    public function testRotaReenvioCriaNovoConviteComSucesso(): void
+    {
+        $operador  = $this->criarUsuario('admin');
+        $this->configurarEmail(true);
+        $conviteId = (int) model(ConviteModel::class)->insert([
+            'emissor_id'    => (int) $operador->id,
+            'email'          => 'reenvio-ctrl@ifro.edu.br',
+            'email_pendente' => null,
+            'token_hash'      => hash('sha256', 'reenvio-ctrl'),
+            'status'         => 'expirado',
+            'expira_em'      => date('Y-m-d H:i:s', time() - 60),
+        ], true);
+
+        $resposta = $this->actingAs($operador)
+            ->withSession($_SESSION)
+            ->post("admin/convites/{$conviteId}/reenviar", [csrf_token() => csrf_hash()]);
+
+        $resposta->assertStatus(200);
+        $resposta->assertJSONFragment(['sucesso' => true]);
+        $json = json_decode($resposta->getJSON(), true);
+        $this->assertArrayHasKey('csrf', $json);
+        $this->assertSame(2, model(ConviteModel::class)->where('email', 'reenvio-ctrl@ifro.edu.br')->countAllResults());
+    }
+
     public function testFinalizacaoSemTokenExibeConviteInvalido(): void
     {
         $resposta = $this->get('finalizar-cadastro');
