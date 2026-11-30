@@ -28,6 +28,8 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
     $routes->group('admin/permissoes', ['filter' => 'permission:acessos.administrar'], static function (RouteCollection $routes): void {
         $routes->get('/', 'PermissaoController::index', ['as' => 'permissoes.index']);
         $routes->get('listar', 'PermissaoController::listarGrupos', ['as' => 'permissoes.grupos.listar']);
+        $routes->get('grupos/novo', 'PermissaoController::criarGrupo', ['as' => 'permissoes.grupos.novo']);
+        $routes->post('grupos/novo', 'PermissaoController::salvarGrupo', ['as' => 'permissoes.grupos.salvar']);
         $routes->post('grupos/(:segment)/reativar', 'PermissaoController::reativarGrupo/$1', ['as' => 'permissoes.grupos.reativar']);
     });
 
