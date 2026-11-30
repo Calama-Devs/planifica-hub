@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use CodeIgniter\Security\Exceptions\SecurityException;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserModel;
 use CodeIgniter\Shield\Test\AuthenticationTesting;
@@ -348,6 +349,19 @@ final class PerfilTest extends CIUnitTestCase
             'username' => 'usuario.teste',
             'nome_completo' => 'João D’Ávila',
         ]);
+    }
+
+    public function testRecusaAtualizacaoDoPerfilSemTokenCsrf(): void
+    {
+        $usuario = $this->criarUsuario('usuario.teste');
+        auth()->login($usuario);
+
+        try {
+            $this->withSession($_SESSION)->post('perfil', ['nome' => 'Nome Sem Token']);
+            $this->fail('O envio sem token CSRF deveria ser recusado.');
+        } catch (SecurityException) {
+            $this->dontSeeInDatabase('users', ['id' => $usuario->id, 'nome_completo' => 'Nome Sem Token']);
+        }
     }
 
     private function criarUsuario(string $nome): User
