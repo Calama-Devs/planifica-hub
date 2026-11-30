@@ -18,6 +18,132 @@ class ConviteService
         $this->auditoria = $auditoria ?? service('auditoriaService');
     }
 
+    public function contarPendentes(): int
+    {
+        return (int) model(ConviteModel::class, false)->where('status', 'pendente')->countAllResults();
+    }
+
+    /**
+     * @return array{
+     *     total: int,
+     *     filtrados: int,
+     *     convites: list<array{id: int, email: string, grupos: list<string>, status: string, expira_em: string, emitido_em: string, pode_reenviar: bool}>
+     * }
+     */
+    public function listarConvites(int $inicio = 0, int $limite = 10, string $pesquisa = '', string $situacao = ''): array
+    {
+        $inicio   = max(0, $inicio);
+        $limite   = max(1, min($limite, 100));
+        $pesquisa = trim($pesquisa);
+
+        $modeloTotal = model(ConviteModel::class, false);
+        if ($situacao !== '') {
+            $modeloTotal->where('status', $situacao);
+        }
+        $total = $modeloTotal->countAllResults();
+
+        $modeloFiltrado = model(ConviteModel::class, false);
+        if ($situacao !== '') {
+            $modeloFiltrado->where('status', $situacao);
+        }
+        if ($pesquisa !== '') {
+            $modeloFiltrado->like('email', $pesquisa);
+        }
+
+        $filtrados = $pesquisa === '' ? $total : $modeloFiltrado->countAllResults(false);
+
+        $registros = $modeloFiltrado
+            ->select('id, email, grupos, status, expira_em, created_at')
+            ->orderBy('created_at', 'DESC')
+            ->findAll($limite, $inicio);
+
+        $configGrupos = config(AuthGroups::class)->groups;
+        $usuario      = auth()->user();
+        $podeReenviar = $usuario !== null && $usuario->can('contas.criar');
+
+        $convites = array_map(function (array $convite) use ($configGrupos, $podeReenviar): array {
+            $grupos = [];
+            if (! empty($convite['grupos'])) {
+                $slugs = json_decode((string) $convite['grupos'], true);
+                if (is_array($slugs)) {
+                    foreach ($slugs as $slug) {
+                        $grupos[] = $configGrupos[$slug]['title'] ?? $slug;
+                    }
+                }
+            }
+
+            return [
+                'id'           => (int) $convite['id'],
+                'email'        => (string) $convite['email'],
+                'grupos'       => $grupos,
+                'status'       => (string) $convite['status'],
+                'expira_em'    => (string) $convite['expira_em'],
+                'emitido_em'   => (string) $convite['created_at'],
+                'pode_reenviar' => $podeReenviar && in_array($convite['status'], ['pendente', 'expirado'], true),
+            ];
+        }, $registros);
+
+        return [
+            'total'     => $total,
+            'filtrados' => $filtrados,
+            'convites'  => $convites,
+        ];
+    }
+
+    /** @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string} */
+    public function reenviarConvite(int $conviteId): array
+    {
+        $usuario = auth()->user();
+        if ($usuario === null || ! $usuario->can('contas.criar')) {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'permissao',
+                'codigo'   => 'CONTAS_SEM_PERMISSAO',
+                'mensagem' => 'Sem permissão para reenviar convites.',
+            ];
+        }
+
+        $convite = model(ConviteModel::class, false)->find($conviteId);
+
+        if ($convite === null) {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'nao_encontrado',
+                'codigo'   => 'CONVITE_NAO_ENCONTRADO',
+                'mensagem' => 'Convite não encontrado.',
+            ];
+        }
+
+        if (! in_array($convite['status'], ['pendente', 'expirado'], true)) {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'regra_negocio',
+                'codigo'   => 'CONVITE_NAO_REENVIVEL',
+                'mensagem' => 'Este convite não pode ser reenviado.',
+            ];
+        }
+
+        $email  = (string) $convite['email'];
+        $grupos = [];
+
+        if (! empty($convite['grupos'])) {
+            $decoded = json_decode((string) $convite['grupos'], true);
+            if (is_array($decoded)) {
+                $grupos = array_values(array_filter($decoded, 'is_string'));
+            }
+        }
+
+        // Convite ainda válido: expira-o para que registrarEEnviar possa criar um novo sem conflito
+        if ($convite['status'] === 'pendente') {
+            model(ConviteModel::class, false)->update($conviteId, [
+                'status'         => 'expirado',
+                'email_pendente' => null,
+            ]);
+        }
+
+        return $this->registrarEEnviar($email, config('Convite')->validadeMinutos, $grupos, 'reenviar_convite');
+    }
+
     /** @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string} */
     public function emitirConvite(string $emailInformado, array $gruposInformados = []): array
     {
@@ -63,7 +189,7 @@ class ConviteService
     }
 
     /** @param list<string> $grupos */
-    private function registrarEEnviar(string $email, int $validadeMinutos, array $grupos): array
+    private function registrarEEnviar(string $email, int $validadeMinutos, array $grupos, string $acao = 'emitir_convite'): array
     {
         $configuracaoEmail = config(EmailConfig::class);
         $remetenteEmail    = trim($configuracaoEmail->fromEmail);
@@ -122,7 +248,7 @@ class ConviteService
 
             $this->auditoria->registrar([
                 'modulo'        => 'convites',
-                'acao'          => 'emitir_convite',
+                'acao'          => $acao,
                 'entidade_tipo' => 'convite',
                 'entidade_id'   => (string) $conviteId,
                 'descricao'     => 'Convite registrado para envio.',
