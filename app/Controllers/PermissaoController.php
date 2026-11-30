@@ -40,10 +40,7 @@ class PermissaoController extends BaseController
             $selecionadas = [];
         }
 
-        $categorias = array_merge(
-            $this->permissaoService->listarPermissoesPorCategoria(auth()->user()),
-            $this->categoriasComplementaresVisuais(),
-        );
+        $categorias = $this->permissaoService->listarPermissoesPorCategoria(auth()->user());
 
         return view('permissao/criar_grupo', [
             'categoriasPermissoes'   => $categorias,
@@ -58,44 +55,20 @@ class PermissaoController extends BaseController
 
     public function salvarGrupo(): RedirectResponse
     {
-        $regras = [
-            'nome'      => 'required|string|min_length[3]|max_length[80]',
-            'descricao' => 'permit_empty|string|max_length[255]',
-        ];
+        $resultado = $this->permissaoService->salvarGrupo([
+            'nome'      => $this->request->getPost('nome'),
+            'descricao' => $this->request->getPost('descricao'),
+            'permissoes' => $this->request->getPost('permissoes'),
+        ]);
 
-        $mensagens = [
-            'nome' => [
-                'required'   => 'Informe o nome do grupo.',
-                'min_length' => 'O nome do grupo deve ter pelo menos 3 caracteres.',
-                'max_length' => 'O nome do grupo pode ter no máximo 80 caracteres.',
-            ],
-            'descricao' => [
-                'max_length' => 'A descrição pode ter no máximo 255 caracteres.',
-            ],
-        ];
-
-        $valido = $this->validate($regras, $mensagens);
-        $erros  = $valido ? [] : $this->validator->getErrors();
-
-        $erroPermissoes = $this->validarPermissoesSelecionadas($this->request->getPost('permissoes'));
-        if ($erroPermissoes !== null) {
-            $erros['permissoes'] = $erroPermissoes;
-        }
-
-        if ($erros !== []) {
-            return redirect()->back()
+        if (! $resultado['sucesso']) {
+            return redirect()->route('permissoes.grupos.novo')
                 ->withInput()
-                ->with('errors', $erros)
-                ->with('error', 'Verifique os campos destacados antes de continuar.');
+                ->with('errors', $resultado['erros'] ?? [])
+                ->with('error', $resultado['mensagem']);
         }
 
-        // Persistência definitiva no banco será integrada quando a entrega de back-end (PLAN-60) entrar em homolog.
-        return redirect()->back()
-            ->withInput()
-            ->with(
-                'warning',
-                'Os dados foram validados, mas o salvamento de grupos ainda aguarda integração com o servidor.'
-            );
+        return redirect()->route('permissoes.index')->with('success', $resultado['mensagem']);
     }
 
     /**
@@ -179,104 +152,6 @@ class PermissaoController extends BaseController
                 'mensagem' => 'Não foi possível carregar os grupos. Tente novamente.',
             ]);
         }
-    }
-
-    /**
-     * Categorias visuais complementares (sem vínculo com o catálogo do Shield)
-     * para compor o protótipo enquanto os demais módulos são integrados.
-     *
-     * @return list<array{
-     *     chave: string,
-     *     titulo: string,
-     *     icone: string,
-     *     somenteVisual: bool,
-     *     permissoes: list<array{identificador: string, descricao: string, habilitada: bool}>
-     * }>
-     */
-    private function categoriasComplementaresVisuais(): array
-    {
-        $item = static fn (string $id, string $desc): array => [
-            'identificador' => $id,
-            'descricao'     => $desc,
-            'habilitada'    => true,
-        ];
-
-        return [
-            [
-                'chave'         => 'modulos_sistemas',
-                'titulo'        => 'Módulos e sistemas',
-                'icone'         => 'mdi-apps',
-                'somenteVisual' => true,
-                'permissoes'    => [
-                    $item('modulos.rif', 'RIF'),
-                    $item('modulos.roboto', 'ROBOTO'),
-                    $item('modulos.alunos_pwa', 'ALUNOS-PWA'),
-                    $item('modulos.planifica_hub', 'PLANIFICA-HUB'),
-                ],
-            ],
-            [
-                'chave'         => 'participantes',
-                'titulo'        => 'Participantes',
-                'icone'         => 'mdi-account-multiple-outline',
-                'somenteVisual' => true,
-                'permissoes'    => [
-                    $item('participantes.visualizar', 'Visualizar participantes'),
-                    $item('participantes.adicionar', 'Adicionar participantes'),
-                    $item('participantes.editar', 'Editar participantes'),
-                    $item('participantes.remover', 'Remover participantes'),
-                ],
-            ],
-            [
-                'chave'         => 'configuracoes',
-                'titulo'        => 'Configurações',
-                'icone'         => 'mdi-cog-outline',
-                'somenteVisual' => true,
-                'permissoes'    => [
-                    $item('configuracoes.visualizar', 'Visualizar configurações'),
-                    $item('configuracoes.gerais', 'Alterar configurações gerais'),
-                    $item('configuracoes.integracoes', 'Gerenciar integrações'),
-                ],
-            ],
-            [
-                'chave'         => 'code_review',
-                'titulo'        => 'Code Review',
-                'icone'         => 'mdi-code-tags',
-                'somenteVisual' => true,
-                'permissoes'    => [
-                    $item('codereview.visualizar', 'Visualizar revisões'),
-                    $item('codereview.comentar', 'Comentar revisões'),
-                    $item('codereview.aprovar', 'Aprovar revisões'),
-                ],
-            ],
-        ];
-    }
-
-    private function validarPermissoesSelecionadas(mixed $enviadas): ?string
-    {
-        if ($enviadas === null) {
-            return null;
-        }
-
-        if (! is_array($enviadas)) {
-            return 'A seleção de permissões informada é inválida.';
-        }
-
-        $habilitadas = [];
-        foreach ($this->permissaoService->listarPermissoesPorCategoria(auth()->user()) as $categoria) {
-            foreach ($categoria['permissoes'] as $permissao) {
-                if ($permissao['habilitada']) {
-                    $habilitadas[$permissao['identificador']] = true;
-                }
-            }
-        }
-
-        foreach ($enviadas as $item) {
-            if (! is_string($item) || ! isset($habilitadas[$item])) {
-                return 'Uma ou mais permissões selecionadas não estão disponíveis para o seu perfil.';
-            }
-        }
-
-        return null;
     }
 
     private function extrairTermoBusca(): ?string

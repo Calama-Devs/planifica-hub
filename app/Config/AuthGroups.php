@@ -13,7 +13,10 @@ declare(strict_types=1);
 
 namespace Config;
 
+use App\Models\GrupoModel;
+use App\Models\GrupoPermissaoModel;
 use CodeIgniter\Shield\Config\AuthGroups as ShieldAuthGroups;
+use Throwable;
 
 class AuthGroups extends ShieldAuthGroups
 {
@@ -118,6 +121,39 @@ class AuthGroups extends ShieldAuthGroups
         parent::__construct();
 
         $this->carregarPermissoes();
+        $this->carregarGruposCadastrados();
+    }
+
+    public function carregarGruposCadastrados(): void
+    {
+        try {
+            $banco = db_connect();
+            if (! $banco->tableExists('grupos_permissoes')) {
+                return;
+            }
+
+            $grupos = (new GrupoModel($banco))->obterMapaGrupos();
+            $matriz = (new GrupoPermissaoModel($banco))->mapearPermissoesAtivasPorGrupo();
+
+            foreach ($grupos as $identificador => $grupo) {
+                if (
+                    $grupo['nome'] === null
+                    || ! $grupo['ativo']
+                    || isset($this->groups[$identificador])
+                    || isset($this->matrix[$identificador])
+                ) {
+                    continue;
+                }
+
+                $this->groups[$identificador] = [
+                    'title'       => $grupo['nome'],
+                    'description' => $grupo['descricao'] ?? '',
+                ];
+                $this->matrix[$identificador] = $matriz[$identificador] ?? [];
+            }
+        } catch (Throwable $erro) {
+            log_message('error', 'Falha ao carregar os grupos do Shield ({tipo}).', ['tipo' => $erro::class]);
+        }
     }
 
     /**

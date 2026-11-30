@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Database\Migrations\AdicionaChaveNumericaAosGrupos;
+use App\Database\Migrations\AdicionaNomeNormalizadoAosGrupos;
+use App\Models\GrupoModel;
+use App\Models\PermissaoModel;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserModel;
@@ -11,6 +15,8 @@ use CodeIgniter\Shield\Test\AuthenticationTesting;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
+use Config\AuthGroups;
+use Config\Database;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class PermissoesAdminTest extends CIUnitTestCase
@@ -36,6 +42,9 @@ final class PermissoesAdminTest extends CIUnitTestCase
 
     protected function tearDown(): void
     {
+        $this->db->table('eventos_auditoria')->where('acao', 'criar_grupo')->delete();
+        $this->db->table('grupos_permissoes')->emptyTable();
+        $this->db->table('grupos')->emptyTable();
         $_SESSION = [];
         parent::tearDown();
     }
@@ -105,6 +114,24 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $resposta->assertSessionHas('error');
     }
 
+    public function testPostSemPermissaoNaoGravaGrupoEAuditaRecusa(): void
+    {
+        $operador = $this->criarUsuario('admin');
+
+        $this->actingAs($operador)->withSession()->post('admin/permissoes/grupos/novo', [
+            'nome'       => 'Coordenador',
+            'permissoes' => ['contas.consultar'],
+            csrf_token() => csrf_hash(),
+        ])->assertRedirectTo(rtrim(site_url('/'), '/'));
+
+        $this->dontSeeInDatabase('grupos', ['nome' => 'Coordenador']);
+        $this->seeInDatabase('eventos_auditoria', [
+            'usuario_id' => $operador->id,
+            'acao'       => 'criar_grupo',
+            'resultado'  => 'recusada',
+        ]);
+    }
+
     public function testSuperadminAbrePaginaCriarGrupoComFormularioECatalogoPorCategoria(): void
     {
         $superadmin = $this->criarUsuario('superadmin');
@@ -157,21 +184,210 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $resposta->assertRedirect();
         $resposta->assertSessionHas('error');
         $resposta->assertSessionHas('errors');
+        $this->dontSeeInDatabase('grupos', ['nome' => 'ab']);
+        $this->seeInDatabase('eventos_auditoria', [
+            'usuario_id' => $superadmin->id,
+            'acao'       => 'criar_grupo',
+            'resultado'  => 'recusada',
+        ]);
     }
 
-    public function testSalvarGrupoValidoRetornaAvisoSemGravarEnquantoPersistenciaPendente(): void
+    public function testSalvarGrupoValidoGravaVinculosEIntegraComShield(): void
     {
         $superadmin = $this->criarUsuario('superadmin');
 
         $resposta = $this->actingAs($superadmin)->withSession()->post('admin/permissoes/grupos/novo', [
-            'nome'       => 'Coordenador',
+            'nome'       => '  Coordenador  ',
             'descricao'  => 'Coordenação de curso',
-            'permissoes' => ['contas.consultar'],
+            'permissoes' => ['contas.consultar', 'contas.consultar'],
             csrf_token() => csrf_hash(),
         ]);
 
-        $resposta->assertRedirect();
-        $resposta->assertSessionHas('warning');
+        $resposta->assertRedirectTo(route_to('permissoes.index'));
+        $resposta->assertSessionHas('success');
+        $grupo = model(GrupoModel::class)->where('nome', 'Coordenador')->first();
+        $this->assertNotNull($grupo);
+        $identificador = $grupo['identificador'];
+        $this->assertMatchesRegularExpression('/\Agrupo_[a-f0-9]{12}\z/', $identificador);
+        $this->assertSame('Coordenação de curso', $grupo['descricao']);
+        $permissao = model(PermissaoModel::class)->buscarPorIdentificador('contas.consultar');
+        $this->assertNotNull($permissao);
+        $this->assertGreaterThan(0, (int) $grupo['id']);
+
+        $this->seeInDatabase('grupos_permissoes', [
+            'grupo_id'     => $grupo['id'],
+            'permissao_id' => $permissao['id'],
+        ]);
+        $this->dontSeeInDatabase('auth_groups_users', ['group' => $identificador]);
+        $this->seeInDatabase('eventos_auditoria', [
+            'usuario_id'    => $superadmin->id,
+            'modulo'        => 'permissoes',
+            'acao'          => 'criar_grupo',
+            'entidade_tipo' => 'grupo',
+            'entidade_id'   => $identificador,
+            'descricao'     => 'Grupo criado com as permissões: contas.consultar.',
+            'resultado'     => 'concluida',
+        ]);
+
+        $novoUsuario = $this->criarUsuario('user');
+        $novoUsuario->addGroup($identificador);
+        $this->assertTrue($novoUsuario->can('contas.consultar'));
+        $this->assertFalse($novoUsuario->can('acessos.administrar'));
+        $listagem = service('permissaoService')->listarGrupos(pesquisa: 'Coordenador');
+        $this->assertSame([$identificador], array_column($listagem['grupos'], 'identificador'));
+    }
+
+    public function testRecusaPermissaoQueOperadorNaoPossui(): void
+    {
+        $operador = $this->criarUsuario('user');
+        $operador->addPermission('acessos.administrar');
+        $this->actingAs($operador)->withSession()->post('admin/permissoes/grupos/novo', [
+            'nome'       => 'Coordenador',
+            'permissoes' => ['contas.criar'],
+            csrf_token() => csrf_hash(),
+        ])->assertSessionHas('errors');
+
+        $this->dontSeeInDatabase('grupos', ['nome' => 'Coordenador']);
+        $this->seeInDatabase('eventos_auditoria', [
+            'usuario_id' => $operador->id,
+            'acao'       => 'criar_grupo',
+            'resultado'  => 'recusada',
+        ]);
+    }
+
+    public function testRejeitaPermissaoInexistenteOuInativa(): void
+    {
+        $superadmin = $this->criarUsuario('superadmin');
+        $permissoes = model(PermissaoModel::class);
+        $permissao = $permissoes->buscarPorIdentificador('contas.consultar');
+        $this->assertNotNull($permissao);
+        $permissoes->delete($permissao['id']);
+
+        $this->actingAs($superadmin);
+        $servico = service('permissaoService');
+        foreach (['contas.consultar', 'modulos.rif'] as $identificador) {
+            $resultado = $servico->salvarGrupo(['nome' => 'Coordenador', 'permissoes' => [$identificador]]);
+            $this->assertSame('validacao', $resultado['tipo']);
+            $this->assertArrayHasKey('permissoes', $resultado['erros']);
+        }
+        $this->dontSeeInDatabase('grupos', ['nome' => 'Coordenador']);
+    }
+
+    public function testNomeSuperadminNaoHerdaPermissoesNativasENomeDuplicadoERecusado(): void
+    {
+        $this->actingAs($this->criarUsuario('superadmin'));
+        $servico = service('permissaoService');
+        $resultado = $servico->salvarGrupo(['nome' => 'Superadmin']);
+        $this->assertTrue($resultado['sucesso']);
+        $identificador = $resultado['grupo']['identificador'];
+        $this->assertNotSame('superadmin', $identificador);
+        $this->assertSame([], setting('AuthGroups.matrix')[$identificador]);
+        $this->assertContains('acessos.administrar', setting('AuthGroups.matrix')['superadmin']);
+
+        $repetido = $servico->salvarGrupo(['nome' => 'superadmin ']);
+        $this->assertFalse($repetido['sucesso']);
+        $this->assertArrayHasKey('nome', $repetido['erros']);
+    }
+
+    public function testMigracoesPreservamPermissoesEMembrosDoGrupoExistente(): void
+    {
+        $identificadorLegado = 'grupo_' . str_repeat('a', 64);
+        $usuario = $this->criarUsuario('user');
+        $permissao = model(PermissaoModel::class)->buscarPorIdentificador('contas.consultar');
+        $this->assertNotNull($permissao);
+
+        $chaveNumerica = new AdicionaChaveNumericaAosGrupos(Database::forge($this->db));
+        $nomeNormalizado = new AdicionaNomeNormalizadoAosGrupos(Database::forge($this->db));
+        $chaveNumerica->down();
+        $nomeNormalizado->down();
+        try {
+            $this->db->table('grupos')->insert([
+                'identificador' => $identificadorLegado,
+                'nome'          => 'Coordenação',
+            ]);
+            $this->db->table('grupos_permissoes')->insert([
+                'id'           => 42,
+                'grupo_id'     => $identificadorLegado,
+                'permissao_id' => $permissao['id'],
+                'created_at'   => '2026-11-29 12:34:56',
+            ]);
+            $this->db->table('auth_groups_users')->insert([
+                'user_id'    => $usuario->id,
+                'group'      => $identificadorLegado,
+                'created_at' => '2026-11-29 12:34:56',
+            ]);
+        } finally {
+            $nomeNormalizado->up();
+            $chaveNumerica->up();
+        }
+
+        $grupo = model(GrupoModel::class)->where('identificador', $identificadorLegado)->first();
+        $this->assertNotNull($grupo);
+        $this->assertSame('coordenação', $grupo['nome_normalizado']);
+        $this->seeInDatabase('grupos_permissoes', [
+            'id'           => 42,
+            'grupo_id'     => $grupo['id'],
+            'permissao_id' => $permissao['id'],
+        ]);
+
+        config(AuthGroups::class)->carregarGruposCadastrados();
+        $integrante = $this->userModel->findById($usuario->id);
+        $this->assertInstanceOf(User::class, $integrante);
+        $this->assertTrue($integrante->inGroup($identificadorLegado));
+        $this->assertTrue($integrante->can('contas.consultar'));
+        $this->assertFalse($integrante->can('acessos.administrar'));
+
+        $chaveNumerica->down();
+        try {
+            $this->seeInDatabase('grupos_permissoes', ['id' => 42, 'grupo_id' => $identificadorLegado]);
+        } finally {
+            $chaveNumerica->up();
+        }
+
+        $this->actingAs($this->criarUsuario('superadmin'));
+        $servico = service('permissaoService');
+        $duplicado = $servico->salvarGrupo(['nome' => ' COORDENAÇÃO ']);
+        $this->assertArrayHasKey('nome', $duplicado['erros']);
+        $this->assertTrue($servico->salvarGrupo(['nome' => 'Coordenacao'])['sucesso']);
+    }
+
+    public function testFalhaDeVinculoReverteGrupoEAuditaErro(): void
+    {
+        $tabela = $this->db->escapeIdentifiers($this->db->prefixTable('grupos_permissoes'));
+        $this->db->query(
+            "CREATE TRIGGER falha_vinculo BEFORE INSERT ON $tabela BEGIN SELECT RAISE(ABORT, 'falha'); END"
+        );
+        $this->verificarReversaoCadastro();
+    }
+
+    public function testFalhaDeAuditoriaReverteGrupoEVinculos(): void
+    {
+        $tabela = $this->db->escapeIdentifiers($this->db->prefixTable('eventos_auditoria'));
+        $this->db->query(
+            "CREATE TRIGGER falha_auditoria_grupo BEFORE INSERT ON $tabela "
+            . "WHEN NEW.acao = 'criar_grupo' AND NEW.resultado = 'concluida' "
+            . "BEGIN SELECT RAISE(ABORT, 'falha'); END"
+        );
+        $this->verificarReversaoCadastro();
+    }
+
+    private function verificarReversaoCadastro(): void
+    {
+        $operador = $this->criarUsuario('superadmin');
+        $this->actingAs($operador)->withSession()->post('admin/permissoes/grupos/novo', [
+            'nome'       => 'Coordenador',
+            'permissoes' => ['contas.consultar'],
+            csrf_token() => csrf_hash(),
+        ])->assertSessionHas('error');
+
+        $this->dontSeeInDatabase('grupos', ['nome' => 'Coordenador']);
+        $this->assertSame(0, $this->db->table('grupos_permissoes')->countAllResults());
+        $this->dontSeeInDatabase('eventos_auditoria', ['acao' => 'criar_grupo', 'resultado' => 'concluida']);
+        $this->seeInDatabase('eventos_auditoria', [
+            'usuario_id' => $operador->id,
+            'acao'       => 'criar_grupo',
+            'resultado'  => 'erro',
+        ]);
     }
 
     public function testListagemServerSideRetornaGruposComUsuariosVinculadosEDestinos(): void

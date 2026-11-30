@@ -3,6 +3,8 @@ $errosCampos            = is_array($errosCampos ?? null) ? $errosCampos : [];
 $permissoesSelecionadas = is_array($permissoesSelecionadas ?? null) ? $permissoesSelecionadas : [];
 $categoriasPermissoes   = is_array($categoriasPermissoes ?? null) ? $categoriasPermissoes : [];
 $rotuloBotaoSalvar      = $rotuloBotaoSalvar ?? 'Salvar grupo';
+$nomeGrupo              = old('nome', $grupo['nome'] ?? '', false);
+$descricaoGrupo         = old('descricao', $grupo['descricao'] ?? '', false);
 ?>
 
 <form id="form-grupo" action="<?= esc($urlSalvar, 'attr') ?>" method="post" novalidate>
@@ -27,7 +29,7 @@ $rotuloBotaoSalvar      = $rotuloBotaoSalvar ?? 'Salvar grupo';
                                class="form-control campo-grupo <?= isset($errosCampos['nome']) ? 'is-invalid' : '' ?>"
                                placeholder="Ex.: Coordenador"
                                maxlength="80"
-                               value="<?= old('nome', $grupo['nome'] ?? '') ?>"
+                               value="<?= esc(is_string($nomeGrupo) ? $nomeGrupo : '', 'attr') ?>"
                                required>
                         <div class="invalid-feedback">
                             <?= esc((string) ($errosCampos['nome'] ?? 'Informe o nome do grupo (mínimo 3 caracteres).')) ?>
@@ -41,7 +43,7 @@ $rotuloBotaoSalvar      = $rotuloBotaoSalvar ?? 'Salvar grupo';
                                   rows="4"
                                   maxlength="255"
                                   class="form-control campo-grupo <?= isset($errosCampos['descricao']) ? 'is-invalid' : '' ?>"
-                                  placeholder="Descreva a finalidade do grupo..."><?= old('descricao', $grupo['descricao'] ?? '') ?></textarea>
+                                  placeholder="Descreva a finalidade do grupo..."><?= esc(is_string($descricaoGrupo) ? $descricaoGrupo : '') ?></textarea>
                         <?php if (isset($errosCampos['descricao'])) : ?>
                             <div class="invalid-feedback"><?= esc((string) $errosCampos['descricao']) ?></div>
                         <?php endif ?>
