@@ -22,10 +22,10 @@ $(document).ready(function () {
     function renderBadgeSituacao(status) {
         var config = {
             pendente:  { classe: 'bg-warning text-dark', label: 'Pendente'  },
-            expirado:  { classe: 'bg-secondary',          label: 'Expirado'  },
-            consumido: { classe: 'bg-success',             label: 'Concluído' }
+            expirado:  { classe: 'bg-dark text-white',   label: 'Expirado'  },
+            consumido: { classe: 'bg-success text-white', label: 'Concluído' }
         };
-        var c = config[status] || { classe: 'bg-secondary', label: escapeHtml(status) };
+        var c = config[status] || { classe: 'bg-dark text-white', label: escapeHtml(status) };
         return '<span class="badge ' + c.classe + '">' + c.label + '</span>';
     }
 
@@ -63,16 +63,16 @@ $(document).ready(function () {
                     ? escapeHtml(row.grupos.join(', '))
                     : '<span class="text-muted">Nenhum</span>';
                 var acao = row.pode_reenviar
-                    ? '<button type="button" class="btn btn-sm btn-outline-primary btn-reenviar-modal"' +
+                    ? '<button type="button" class="btn btn-sm btn-primary btn-icon-text btn-reenviar-modal"' +
                       ' data-convite-id="' + row.id + '"' +
                       ' data-email="' + email + '"' +
                       ' data-status="' + escapeHtml(row.status) + '"' +
                       ' aria-label="Reenviar convite para ' + email + '">' +
-                      '<i class="mdi mdi-email-send me-1" aria-hidden="true"></i>Reenviar</button>'
+                      '<i class="mdi mdi-email-send btn-icon-prepend" aria-hidden="true"></i>Reenviar</button>'
                     : '<span class="text-muted">—</span>';
 
                 linhas += '<tr>' +
-                    '<td><span class="text-truncate d-inline-block" style="max-width:200px" title="' + email + '">' + email + '</span></td>' +
+                    '<td><span class="text-truncate d-inline-block email-celula-modal" title="' + email + '">' + email + '</span></td>' +
                     '<td>' + grupos + '</td>' +
                     '<td class="text-center">' + renderBadgeSituacao(row.status) + '</td>' +
                     '<td>' + escapeHtml(formatarDataBr(row.emitido_em)) + '</td>' +
@@ -130,11 +130,6 @@ $(document).ready(function () {
         var btn       = $(this);
         var conviteId = btn.data('convite-id');
         var alerta    = $('#alerta-reenviar-convite');
-        var csrfInput = $('#modal-reenviar-convite input[name^="csrf_"]');
-        var dadosCsrf = {};
-        if (csrfInput.length) {
-            dadosCsrf[csrfInput.attr('name')] = csrfInput.val();
-        }
 
         btn.prop('disabled', true).find('.spinner-border').removeClass('d-none');
         alerta.removeClass('d-none alert-danger alert-success').addClass('alert-warning').text('Enviando...');
@@ -142,7 +137,6 @@ $(document).ready(function () {
         $.ajax({
             url:      urlBaseReenviar + '/' + conviteId + '/reenviar',
             type:     'POST',
-            data:     dadosCsrf,
             dataType: 'json'
         }).done(function (resposta) {
             atualizarTokenCsrf(resposta);

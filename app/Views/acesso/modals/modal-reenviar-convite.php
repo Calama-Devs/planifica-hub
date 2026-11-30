@@ -23,7 +23,6 @@
                     A emissão de um novo convite poderá invalidar o link anterior enviado ao destinatário.
                 </div>
 
-                <?= csrf_field() ?>
                 <div id="alerta-reenviar-convite" class="alert d-none" role="alert" tabindex="-1"></div>
             </div>
             <div class="modal-footer">
