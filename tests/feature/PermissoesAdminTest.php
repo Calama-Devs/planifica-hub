@@ -204,7 +204,7 @@ final class PermissoesAdminTest extends CIUnitTestCase
         ]);
 
         $resposta->assertRedirectTo(route_to('permissoes.index'));
-        $resposta->assertSessionHas('success');
+        $resposta->assertSessionHas('success', 'O grupo "Coordenador" foi criado com sucesso.');
         $grupo = model(GrupoModel::class)->where('nome', 'Coordenador')->first();
         $this->assertNotNull($grupo);
         $identificador = $grupo['identificador'];

@@ -313,7 +313,7 @@ class PermissaoService
             'sucesso'  => true,
             'tipo'     => 'sucesso',
             'codigo'   => 'GRUPO_CRIADO',
-            'mensagem' => 'Grupo criado com sucesso.',
+            'mensagem' => sprintf('O grupo "%s" foi criado com sucesso.', $nome),
             'grupo'    => [
                 'identificador' => $identificador,
                 'nome'          => $nome,
