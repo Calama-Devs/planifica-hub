@@ -514,6 +514,91 @@ final class ConviteServiceTest extends CIUnitTestCase
         $this->conviteModel->insert($dados);
     }
 
+    public function testListarRetornaTodosConvites(): void
+    {
+        $this->inserirConviteFixture('lista1@ifro.edu.br', 'pendente', 'hash-lista1');
+        $this->inserirConviteFixture('lista2@ifro.edu.br', 'expirado', 'hash-lista2');
+
+        $resultado = (new ConviteService())->listarConvites();
+
+        $this->assertSame(2, $resultado['total']);
+        $this->assertSame(2, $resultado['filtrados']);
+        $this->assertCount(2, $resultado['convites']);
+    }
+
+    public function testListarFiltrarPorStatus(): void
+    {
+        $this->inserirConviteFixture('filtro-pendente@ifro.edu.br', 'pendente', 'hash-fp');
+        $this->inserirConviteFixture('filtro-consumido@ifro.edu.br', 'consumido', 'hash-fc');
+
+        $resultado = (new ConviteService())->listarConvites(0, 10, '', 'pendente');
+
+        $this->assertSame(1, $resultado['total']);
+        $this->assertSame(1, $resultado['filtrados']);
+        $this->assertSame('filtro-pendente@ifro.edu.br', $resultado['convites'][0]['email']);
+    }
+
+    public function testListarPesquisarPorEmail(): void
+    {
+        $this->inserirConviteFixture('busca-match@ifro.edu.br', 'pendente', 'hash-bm');
+        $this->inserirConviteFixture('outro@ifro.edu.br', 'expirado', 'hash-outro');
+
+        $resultado = (new ConviteService())->listarConvites(0, 10, 'busca-match', '');
+
+        $this->assertSame(1, $resultado['filtrados']);
+        $this->assertSame('busca-match@ifro.edu.br', $resultado['convites'][0]['email']);
+    }
+
+    public function testListarMarcaPodeReenviarFalsoParaUsuarioSemPermissaoCriarContas(): void
+    {
+        $this->inserirConviteFixture('sem-perm-listar@ifro.edu.br', 'pendente', 'hash-spl');
+        $usuarioId = $this->criarUsuario('user');
+        auth()->logout();
+        auth()->login(auth()->getProvider()->findById($usuarioId));
+
+        $resultado = (new ConviteService())->listarConvites();
+
+        $this->assertFalse($resultado['convites'][0]['pode_reenviar']);
+    }
+
+    public function testReenvioDeConvitePendenteMantemEstadoAnteriorEmFalhaDeInsercao(): void
+    {
+        $email     = 'rollback-pend@ifro.edu.br';
+        $conviteId = $this->inserirConviteFixture($email, 'pendente', 'hash-rollback');
+
+        $convitesFalhando = new class ($this->db) extends ConviteModel {
+            public function insert($row = null, bool $returnID = true)
+            {
+                return false;
+            }
+        };
+        Factories::injectMock('models', ConviteModel::class, $convitesFalhando);
+
+        $resultado = (new ConviteService())->reenviarConvite($conviteId);
+
+        Factories::reset('models');
+        $convite = model(ConviteModel::class)->find($conviteId);
+
+        $this->assertFalse($resultado['sucesso']);
+        $this->assertSame('pendente', $convite['status']);
+        $this->assertSame($email, $convite['email_pendente']);
+        $this->assertSame(1, model(ConviteModel::class)->countAllResults());
+    }
+
+    private function inserirConviteFixture(string $email, string $status, string $tokenSeed): int
+    {
+        $ativo = $status === 'pendente';
+
+        return (int) $this->conviteModel->insert([
+            'emissor_id'    => $this->operadorId,
+            'email'          => $email,
+            'email_pendente' => $ativo ? $email : null,
+            'token_hash'     => hash('sha256', $tokenSeed),
+            'status'         => $status,
+            'expira_em'      => date('Y-m-d H:i:s', $ativo ? time() + 1800 : time() - 60),
+        ], true);
+    }
+
     private function configurarEmail(
         bool $aceito,
         string &$mensagem,
