@@ -138,7 +138,7 @@ $(document).ready(function () {
                         : '';
                     var status = row.ativo
                         ? '<span class="text-success small"><i class="mdi mdi-circle me-1 indicador-situacao" aria-hidden="true"></i>Ativo</span>'
-                        : '<span class="text-danger small"><i class="mdi mdi-circle me-1 indicador-situacao" aria-hidden="true"></i>Bloqueado</span>';
+                        : '<span class="text-danger small"><i class="mdi mdi-circle me-1 indicador-situacao" aria-hidden="true"></i>Inativo</span>';
                     return `<div><div class="fw-medium text-white">${escapeHtml(data)}${protegido}</div><div>${status}</div></div>`;
                 }
             },
@@ -274,7 +274,11 @@ $(document).ready(function () {
                     var modalInstancia = bootstrap.Modal.getInstance($modalReativar[0]);
                     if (modalInstancia) modalInstancia.hide();
                     $alertaSucesso.text(resp.mensagem || 'Grupo reativado com sucesso.').removeClass('d-none');
-                    dt.ajax.reload(null, false);
+                    dt.ajax.reload(function () {
+                        if (dt.page() > 0 && dt.data().length === 0) {
+                            dt.page('previous').draw('page');
+                        }
+                    }, false);
                     return;
                 }
                 $alertaErroReativar.text(resp?.mensagem || 'Não foi possível reativar o grupo.').removeClass('d-none');
