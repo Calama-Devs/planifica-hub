@@ -154,6 +154,9 @@ $(document).ready(function () {
                 render: function (data, type, row) {
                     var total = parseInt(data, 10) || 0;
                     var texto = total === 0 ? 'Nenhum usuário' : (total === 1 ? '1 usuário' : total + ' usuários');
+                    if (situacao === 'inativos') {
+                        return escapeHtml(texto);
+                    }
                     var destino = escapeHtml(row.destinos?.integrantes || '#');
                     return `<a href="${destino}" class="link-integrantes" data-bs-toggle="tooltip" title="Ver integrantes"
                         data-destino="${destino}" aria-label="${escapeHtml(texto)} em ${escapeHtml(row.nome)}">
@@ -169,7 +172,7 @@ $(document).ready(function () {
                     var identificador = row.identificador || '';
                     var descricao = row.descricao || '';
 
-                    if (situacao === 'inativos' && !row.ativo) {
+                    if (situacao === 'inativos') {
                         return `<div class="d-flex align-items-center justify-content-center">
                             <span data-bs-toggle="tooltip" title="Reativar grupo">
                                 <button type="button" class="btn btn-inverse-success button-trans-success btn-icon btn-reativar-grupo"
@@ -222,7 +225,6 @@ $(document).ready(function () {
     var $alertaSucesso = $('#alerta-sucesso-grupos');
     var $alertaErroReativar = $('#alerta-erro-reativar-grupo');
     var $btnConfirmarReativacao = $('#btn-confirmar-reativacao-grupo');
-    var csrfNomeAtual = 'csrf_test_name';
 
     $tabela.on('click', '.btn-reativar-grupo', function () {
         var $btn = $(this);
@@ -237,14 +239,14 @@ $(document).ready(function () {
         var hash = csrf && csrf.hash ? csrf.hash : (resposta ? resposta.csrf_hash : null);
         if (!hash) return;
 
-        if (csrf && csrf.nome) {
-            csrfNomeAtual = csrf.nome;
-        }
-
         $('meta[name="X-CSRF-TOKEN"]').attr('content', hash);
-        $('input[name="' + csrfNomeAtual + '"]')
-            .val(hash)
-            .prop('defaultValue', hash);
+
+        var nomeCampo = csrf && csrf.nome ? csrf.nome : '';
+        if (nomeCampo) {
+            $('input[name="' + nomeCampo + '"]')
+                .val(hash)
+                .prop('defaultValue', hash);
+        }
     }
 
     $btnConfirmarReativacao.on('click', function () {
@@ -252,10 +254,6 @@ $(document).ready(function () {
 
         var url = urlReativar.replace(marcadorGrupo, encodeURIComponent(grupoParaReativar.identificador));
         var csrfHash = $('meta[name="X-CSRF-TOKEN"]').attr('content') || '';
-        var dados = {};
-        if (csrfHash) {
-            dados[csrfNomeAtual] = csrfHash;
-        }
 
         $btnConfirmarReativacao.prop('disabled', true);
         $alertaErroReativar.addClass('d-none').text('');
@@ -263,7 +261,6 @@ $(document).ready(function () {
         $.ajax({
             url: url,
             method: 'POST',
-            data: dados,
             headers: {
                 'X-CSRF-TOKEN': csrfHash
             },
