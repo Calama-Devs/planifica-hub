@@ -169,7 +169,7 @@ $(document).ready(function () {
                     var identificador = row.identificador || '';
                     var descricao = row.descricao || '';
 
-                    if (!row.ativo) {
+                    if (situacao === 'inativos' && !row.ativo) {
                         return `<div class="d-flex align-items-center justify-content-center">
                             <span data-bs-toggle="tooltip" title="Reativar grupo">
                                 <button type="button" class="btn btn-inverse-success button-trans-success btn-icon btn-reativar-grupo"
