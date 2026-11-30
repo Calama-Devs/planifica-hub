@@ -19,7 +19,7 @@ if (! function_exists('erro_campo')) {
     {
         if (function_exists('validation_errors')) {
             $erros = validation_errors();
-            if (is_array($erros) && isset($erros[$campo])) {
+            if (isset($erros[$campo])) {
                 return 'is-invalid';
             }
         }
