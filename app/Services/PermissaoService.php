@@ -9,9 +9,9 @@ use App\Models\EventoAuditoriaModel;
 use App\Models\GrupoModel;
 use App\Models\GrupoUsuarioModel;
 use App\Models\PermissaoModel;
-use Config\AuthGroups;
 use CodeIgniter\Shield\Authorization\AuthorizationException;
 use CodeIgniter\Shield\Entities\User;
+use Config\AuthGroups;
 use Throwable;
 
 class PermissaoService
@@ -22,6 +22,11 @@ class PermissaoService
     private const GRUPOS_PROTEGIDOS = ['superadmin', 'user'];
 
     private GrupoModel $grupoModel;
+    private const METADADOS_CATEGORIAS = [
+        'contas'  => ['titulo' => 'Contas e acesso', 'icone' => 'mdi-key-outline'],
+        'acessos' => ['titulo' => 'Acessos e segurança', 'icone' => 'mdi-shield-account-outline'],
+    ];
+
     private PermissaoModel $permissaoModel;
     private GrupoUsuarioModel $grupoUsuarioModel;
     private AuditoriaService $auditoria;
@@ -108,6 +113,58 @@ class PermissaoService
 
             throw $erro;
         }
+    }
+
+    /**
+     * Agrupa as permissões ativas do catálogo por categoria (contexto antes do ponto),
+     * indicando quais opções estão habilitadas para o operador.
+     *
+     * @return list<array{
+     *     chave: string,
+     *     titulo: string,
+     *     icone: string,
+     *     permissoes: list<array{
+     *         identificador: string,
+     *         descricao: string,
+     *         habilitada: bool
+     *     }>
+     * }>
+     */
+    public function listarPermissoesPorCategoria(?User $operador = null): array
+    {
+        $permissoes = $this->listarPermissoes();
+        $agrupadas  = [];
+
+        foreach ($permissoes as $permissao) {
+            $identificador = (string) ($permissao['identificador'] ?? '');
+            if ($identificador === '') {
+                continue;
+            }
+
+            $partes   = explode('.', $identificador, 2);
+            $contexto = $partes[0] !== '' ? $partes[0] : 'geral';
+
+            if (! isset($agrupadas[$contexto])) {
+                $meta                 = self::METADADOS_CATEGORIAS[$contexto] ?? [
+                    'titulo' => ucfirst(str_replace('_', ' ', $contexto)),
+                    'icone'  => 'mdi-folder-outline',
+                ];
+                $agrupadas[$contexto] = [
+                    'chave'      => $contexto,
+                    'titulo'     => $meta['titulo'],
+                    'icone'      => $meta['icone'],
+                    'permissoes' => [],
+                ];
+            }
+
+            $agrupadas[$contexto]['permissoes'][] = [
+                'identificador' => $identificador,
+                'descricao'     => (string) ($permissao['descricao'] ?? $identificador),
+                'habilitada'    => $operador === null || $operador->can($identificador),
+            ];
+        }
+
+        return array_values($agrupadas);
     }
 
     /**
