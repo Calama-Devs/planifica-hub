@@ -7,8 +7,11 @@ namespace App\Services;
 use App\Models\EventoAuditoriaModel;
 use App\Models\GrupoUsuarioModel;
 use App\Models\PermissaoModel;
+use CodeIgniter\Database\BaseConnection;
+use CodeIgniter\Settings\Config\Settings as SettingsConfig;
 use Config\AuthGroups;
 use Config\Database;
+use Config\Services;
 use RuntimeException;
 use Throwable;
 
@@ -246,7 +249,7 @@ class PermissaoService
         }
 
         try {
-            service('settings')->set('AuthGroups.gruposInativos', $novosInativos);
+            $this->persistirGruposInativos($banco, $novosInativos);
 
             $auditoria->registrar([
                 'modulo'        => 'permissoes',
@@ -265,6 +268,8 @@ class PermissaoService
                 throw new RuntimeException('Falha ao confirmar a transação de reativação do grupo.');
             }
 
+            Services::resetSingle('settings');
+
             return [
                 'sucesso'  => true,
                 'tipo'     => 'sucesso',
@@ -273,8 +278,6 @@ class PermissaoService
             ];
         } catch (Throwable $erro) {
             $banco->transRollback();
-            // Restaura o cache em memória do Settings caso o rollback tenha revertido a persistência no banco.
-            service('settings')->set('AuthGroups.gruposInativos', $inativos);
 
             log_message('error', 'Falha ao reativar grupo ({tipo}).', [
                 'tipo' => $erro::class,
@@ -286,6 +289,53 @@ class PermissaoService
                 'codigo'   => 'GRUPO_REATIVACAO_INDISPONIVEL',
                 'mensagem' => 'Não foi possível reativar o grupo. Tente novamente.',
             ];
+        }
+    }
+
+    /**
+     * Persiste a lista de grupos inativos diretamente na conexão transacional informada.
+     *
+     * @param BaseConnection<object, object> $banco
+     * @param list<string>                   $gruposInativos
+     */
+    private function persistirGruposInativos(BaseConnection $banco, array $gruposInativos): void
+    {
+        $configSettings = config(SettingsConfig::class);
+        $tabela         = $configSettings instanceof SettingsConfig
+            ? (string) ($configSettings->database['table'] ?? 'settings')
+            : 'settings';
+        $agora          = date('Y-m-d H:i:s');
+        $builder   = $banco->table($tabela);
+        $existente = $builder
+            ->select('id')
+            ->where('class', AuthGroups::class)
+            ->where('key', 'gruposInativos')
+            ->where('context', null)
+            ->get()
+            ->getRowArray();
+
+        $dados = [
+            'value'      => serialize(array_values($gruposInativos)),
+            'type'       => 'array',
+            'context'    => null,
+            'updated_at' => $agora,
+        ];
+
+        if ($existente !== null) {
+            $ok = $banco->table($tabela)
+                ->where('id', $existente['id'])
+                ->update($dados);
+        } else {
+            $ok = $banco->table($tabela)->insert([
+                ...$dados,
+                'class'      => AuthGroups::class,
+                'key'        => 'gruposInativos',
+                'created_at' => $agora,
+            ]);
+        }
+
+        if (! $ok) {
+            throw new RuntimeException('Não foi possível atualizar os grupos inativos.');
         }
     }
 
