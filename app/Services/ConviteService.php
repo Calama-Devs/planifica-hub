@@ -27,11 +27,18 @@ class ConviteService
      * @return array{
      *     total: int,
      *     filtrados: int,
-     *     convites: list<array{id: int, email: string, grupos: list<string>, status: string, expira_em: string, emitido_em: string, pode_reenviar: bool}>
+     *     convites: list<array{
+     *         id: int, email: string, grupos: list<string>,
+     *         status: string, expira_em: string, emitido_em: string, pode_reenviar: bool
+     *     }>
      * }
      */
-    public function listarConvites(int $inicio = 0, int $limite = 10, string $pesquisa = '', string $situacao = ''): array
-    {
+    public function listarConvites(
+        int $inicio = 0,
+        int $limite = 10,
+        string $pesquisa = '',
+        string $situacao = ''
+    ): array {
         $inicio   = max(0, $inicio);
         $limite   = max(1, min($limite, 100));
         $pesquisa = trim($pesquisa);
@@ -133,15 +140,17 @@ class ConviteService
             }
         }
 
-        // Convite ainda válido: expira-o para que registrarEEnviar possa criar um novo sem conflito
-        if ($convite['status'] === 'pendente') {
-            model(ConviteModel::class, false)->update($conviteId, [
-                'status'         => 'expirado',
-                'email_pendente' => null,
-            ]);
-        }
+        // A expiração do convite anterior acontece dentro da transação de registrarEEnviar,
+        // garantindo que o rollback desfaça o estado em caso de falha no banco.
+        $anteriorId = $convite['status'] === 'pendente' ? $conviteId : null;
 
-        return $this->registrarEEnviar($email, config('Convite')->validadeMinutos, $grupos, 'reenviar_convite');
+        return $this->registrarEEnviar(
+            $email,
+            config('Convite')->validadeMinutos,
+            $grupos,
+            'reenviar_convite',
+            $anteriorId
+        );
     }
 
     /** @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string} */
@@ -189,8 +198,13 @@ class ConviteService
     }
 
     /** @param list<string> $grupos */
-    private function registrarEEnviar(string $email, int $validadeMinutos, array $grupos, string $acao = 'emitir_convite'): array
-    {
+    private function registrarEEnviar(
+        string $email,
+        int $validadeMinutos,
+        array $grupos,
+        string $acao = 'emitir_convite',
+        ?int $conviteAnteriorId = null
+    ): array {
         $configuracaoEmail = config(EmailConfig::class);
         $remetenteEmail    = trim($configuracaoEmail->fromEmail);
         $remetenteNome     = trim($configuracaoEmail->fromName);
@@ -219,6 +233,13 @@ class ConviteService
         try {
             if (! $convites->expirarPendentes($email, $agora)) {
                 throw new \RuntimeException('Não foi possível expirar os convites anteriores.');
+            }
+
+            if ($conviteAnteriorId !== null) {
+                model(ConviteModel::class, false)->update($conviteAnteriorId, [
+                    'status'         => 'expirado',
+                    'email_pendente' => null,
+                ]);
             }
 
             if ($convites->buscarPendenteValidoPorEmail($email, $agora) !== null) {
