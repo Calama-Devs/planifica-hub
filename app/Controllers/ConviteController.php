@@ -11,10 +11,16 @@ class ConviteController extends BaseController
 {
     public function listar(): ResponseInterface
     {
+        $pesquisaGet = $this->request->getGet('pesquisa');
         $searchParam = $this->request->getGet('search');
         $pesquisa    = '';
 
-        if (is_array($searchParam) && array_key_exists('value', $searchParam)) {
+        if ($pesquisaGet !== null) {
+            if (! is_string($pesquisaGet)) {
+                return $this->erroValidacaoListagem();
+            }
+            $pesquisa = $pesquisaGet;
+        } elseif (is_array($searchParam) && array_key_exists('value', $searchParam)) {
             if (! is_string($searchParam['value'])) {
                 return $this->erroValidacaoListagem();
             }
