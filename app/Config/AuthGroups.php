@@ -132,8 +132,10 @@ class AuthGroups extends ShieldAuthGroups
                 return;
             }
 
-            $grupos = (new GrupoModel($banco))->obterMapaGrupos();
-            $matriz = (new GrupoPermissaoModel($banco))->mapearPermissoesAtivasPorGrupo();
+            $grupoModel = new GrupoModel($banco);
+            $grupos = $grupoModel->obterMapaGrupos();
+            $matriz = (new GrupoPermissaoModel($banco))
+                ->mapearPermissoesAtivasPorGrupo($grupoModel->temChavePrimariaNumerica());
 
             foreach ($grupos as $identificador => $grupo) {
                 if (

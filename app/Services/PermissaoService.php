@@ -193,6 +193,12 @@ class PermissaoService
                 return $this->recusarCadastroGrupo('permissao', 'Sem permissão para criar grupos.');
             }
 
+            if (! $this->grupoModel->temChavePrimariaNumerica() || ! $this->banco->tableExists('grupos_permissoes')) {
+                log_message('error', 'Cadastro de grupos indisponível: migrations de grupos pendentes.');
+
+                return $this->falhaCadastroGrupo('GRUPO_MIGRACOES_PENDENTES');
+            }
+
             $nome = is_string($entrada['nome'] ?? null) ? trim($entrada['nome']) : null;
             $descricao = $entrada['descricao'] ?? '';
             $descricao = is_string($descricao) ? trim($descricao) : null;
@@ -222,14 +228,8 @@ class PermissaoService
             return $this->cadastrarGrupo($nome, $descricao, $permissoes);
         } catch (Throwable $erro) {
             log_message('error', 'Falha ao cadastrar grupo ({tipo}).', ['tipo' => $erro::class]);
-            $this->registrarTentativaGrupo('erro', 'Falha técnica ao cadastrar grupo.');
 
-            return [
-                'sucesso'  => false,
-                'tipo'     => 'inesperado',
-                'codigo'   => 'GRUPO_CADASTRO_INDISPONIVEL',
-                'mensagem' => 'Não foi possível criar o grupo. Tente novamente.',
-            ];
+            return $this->falhaCadastroGrupo('GRUPO_CADASTRO_INDISPONIVEL');
         }
     }
 
@@ -425,6 +425,19 @@ class PermissaoService
     public function registrarRecusaDeAcessoAoCadastro(): void
     {
         $this->registrarTentativaGrupo('recusada', 'Criação recusada: operador sem autorização para cadastrar grupos.');
+    }
+
+    /** @return ResultadoCadastro */
+    private function falhaCadastroGrupo(string $codigo): array
+    {
+        $this->registrarTentativaGrupo('erro', 'Falha técnica ao cadastrar grupo.');
+
+        return [
+            'sucesso'  => false,
+            'tipo'     => 'inesperado',
+            'codigo'   => $codigo,
+            'mensagem' => 'Não foi possível criar o grupo. Tente novamente.',
+        ];
     }
 
     private function registrarTentativaGrupo(string $resultado, string $descricao): void

@@ -20,6 +20,21 @@ class GrupoModel extends Model
     protected $createdField  = 'created_at';
     protected $updatedField  = 'updated_at';
 
+    public function temChavePrimariaNumerica(): bool
+    {
+        if (! $this->db->tableExists($this->table)) {
+            return false;
+        }
+
+        foreach ($this->db->getFieldData($this->table) as $coluna) {
+            if ($coluna->name === $this->primaryKey && $coluna->primary_key) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** @phpstan-impure */
     public function existeNomeNormalizado(string $nomeNormalizado): bool
     {

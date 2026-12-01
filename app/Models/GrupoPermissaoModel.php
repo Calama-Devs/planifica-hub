@@ -19,10 +19,11 @@ class GrupoPermissaoModel extends Model
     protected $updatedField  = '';
 
     /** @return array<string, list<string>> */
-    public function mapearPermissoesAtivasPorGrupo(): array
+    public function mapearPermissoesAtivasPorGrupo(bool $chaveNumerica): array
     {
+        $chaveGrupo = $chaveNumerica ? 'grupos.id' : 'grupos.identificador';
         $vinculos = $this->select('grupos.identificador AS grupo, permissoes.identificador AS permissao')
-            ->join('grupos', 'grupos.id = grupos_permissoes.grupo_id')
+            ->join('grupos', $chaveGrupo . ' = grupos_permissoes.grupo_id')
             ->join('permissoes', 'permissoes.id = grupos_permissoes.permissao_id')
             ->where('permissoes.deleted_at', null)
             ->orderBy('permissoes.identificador')

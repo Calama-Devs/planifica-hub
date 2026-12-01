@@ -316,6 +316,7 @@ final class PermissoesAdminTest extends CIUnitTestCase
                 'group'      => $identificadorLegado,
                 'created_at' => '2026-11-29 12:34:56',
             ]);
+            $this->assertSame(['contas.consultar'], (new AuthGroups())->matrix[$identificadorLegado]);
         } finally {
             $nomeNormalizado->up();
             $chaveNumerica->up();
@@ -359,6 +360,33 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $duplicado = $servico->salvarGrupo(['nome' => ' COORDENAÇÃO ']);
         $this->assertArrayHasKey('nome', $duplicado['erros']);
         $this->assertTrue($servico->salvarGrupo(['nome' => 'Coordenacao'])['sucesso']);
+    }
+
+    public function testCadastroAguardaAConversaoDaChaveDosGrupos(): void
+    {
+        $operador = $this->criarUsuario('superadmin');
+        $this->actingAs($operador);
+        $servico = service('permissaoService');
+        $migracao = new AdicionaChaveNumericaAosGrupos(Database::forge($this->db));
+        $dados = ['nome' => 'Coordenador', 'permissoes' => ['contas.consultar']];
+
+        $migracao->down();
+        try {
+            $resultado = $servico->salvarGrupo($dados);
+            $this->assertFalse($resultado['sucesso']);
+            $this->assertSame('GRUPO_MIGRACOES_PENDENTES', $resultado['codigo']);
+            $this->dontSeeInDatabase('grupos', ['nome' => 'Coordenador']);
+            $this->assertSame(0, $this->db->table('grupos_permissoes')->countAllResults());
+            $this->seeInDatabase('eventos_auditoria', [
+                'usuario_id' => $operador->id,
+                'acao'       => 'criar_grupo',
+                'resultado'  => 'erro',
+            ]);
+        } finally {
+            $migracao->up();
+        }
+
+        $this->assertTrue($servico->salvarGrupo($dados)['sucesso']);
     }
 
     public function testFalhaDeVinculoReverteGrupoEAuditaErro(): void
