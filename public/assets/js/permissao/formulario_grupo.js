@@ -23,6 +23,7 @@ $(document).ready(function () {
 
     function marcarAlterado() {
         alteracoesPendentes = true;
+        registrarSentinelaVoltar();
     }
 
     $form.on('input change', 'input, textarea', function () {
@@ -90,16 +91,58 @@ $(document).ready(function () {
 
     $('#accordion-permissoes').on('shown.bs.collapse hidden.bs.collapse', atualizarBotaoAlternar);
 
+    var $formLogout = $('#botao-sair').closest('form');
+    var tipoSaida = 'link';
+    var sentinelaVoltar = false;
+
+    function abrirModalSaida(destino, tipo) {
+        tipoSaida = tipo;
+        $btnConfirmarSaida.attr('href', destino);
+        bootstrap.Modal.getOrCreateInstance($modalSair[0]).show();
+    }
+
+    // Ao alterar o formulario, cria uma entrada extra no historico. Assim o
+    // botao Voltar do navegador fica na tela e abre o mesmo aviso das outras saidas.
+    function registrarSentinelaVoltar() {
+        if (sentinelaVoltar) return;
+        sentinelaVoltar = true;
+        history.pushState({ grupoSentinela: true }, '', location.href);
+    }
+
+    $(window).on('popstate', function () {
+        if (!sentinelaVoltar || enviando) return;
+        if (!alteracoesPendentes) {
+            history.back();
+            return;
+        }
+        history.pushState({ grupoSentinela: true }, '', location.href);
+        abrirModalSaida('#', 'voltar');
+    });
+
     $('.link-saida-protegida, .sidebar a[href], .navbar a[href]').on('click', function (e) {
         if (!alteracoesPendentes || enviando) return;
         e.preventDefault();
-        var destino = $(this).attr('href');
-        $btnConfirmarSaida.attr('href', destino);
-        bootstrap.Modal.getOrCreateInstance($modalSair[0]).show();
+        abrirModalSaida($(this).attr('href'), 'link');
     });
 
-    $btnConfirmarSaida.on('click', function () {
+    // O "Sair" do topo e um botao de formulario (logout), nao um link.
+    $formLogout.on('submit', function (e) {
+        if (!alteracoesPendentes || enviando) return;
+        e.preventDefault();
+        abrirModalSaida('#', 'logout');
+    });
+
+    $btnConfirmarSaida.on('click', function (e) {
         alteracoesPendentes = false;
+        if (tipoSaida === 'logout') {
+            e.preventDefault();
+            // O envio direto mantem o POST com o token CSRF do formulario.
+            $formLogout[0].submit();
+        } else if (tipoSaida === 'voltar') {
+            e.preventDefault();
+            // Volta duas entradas: a extra criada por nos e a da propria tela.
+            history.go(-2);
+        }
     });
 
     $(window).on('beforeunload', function (e) {
