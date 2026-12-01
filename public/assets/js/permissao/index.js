@@ -161,8 +161,11 @@ $(document).ready(function () {
                     var nome = row.nome || '';
                     var bloqueio = row.ativo ? 'Bloquear grupo' : 'Desbloquear grupo';
                     var iconeBloqueio = row.ativo ? 'mdi-lock-outline' : 'mdi-lock-open-outline';
+                    var acaoEditar = (row.pode_editar !== false && row.destinos?.editar)
+                        ? linkAcao('Editar grupo', 'success', 'mdi-pencil', 'Editar grupo ' + nome, row.destinos.editar)
+                        : botaoAcaoDesativado('Edição indisponível para este grupo', 'success', 'mdi-pencil', 'Editar grupo ' + nome);
                     return `<div class="d-flex align-items-center justify-content-center">
-                        ${linkAcao('Editar grupo', 'success', 'mdi-pencil', 'Editar grupo ' + nome, row.destinos?.editar)}
+                        ${acaoEditar}
                         ${linkAcao('Ver integrantes', 'info', 'mdi-account-group', 'Ver integrantes do grupo ' + nome, row.destinos?.integrantes)}
                         ${botaoAcaoDesativado(bloqueio, 'warning', iconeBloqueio, bloqueio + ' ' + nome)}
                         ${botaoAcaoDesativado('Excluir grupo', 'danger', 'mdi-delete-outline', 'Excluir grupo ' + nome)}
