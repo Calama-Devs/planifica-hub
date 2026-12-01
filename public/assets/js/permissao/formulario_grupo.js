@@ -1,4 +1,4 @@
-    $(document).ready(function () {
+$(document).ready(function () {
     var $form = $('#form-grupo');
     if (!$form.length) return;
 
@@ -130,16 +130,16 @@
     });
 
     function atualizarContadorCaracteres() {
-    var $campo = $(this);
-    var texto = $campo.val().length + '/' + $campo.attr('maxlength') + ' caracteres';
-    $('#contador-' + $campo.attr('id')).text(texto);
-}
+        var $campo = $(this);
+        var texto = $campo.val().length + '/' + $campo.attr('maxlength') + ' caracteres';
+        $('#contador-' + $campo.attr('id')).text(texto);
+    }
 
     $('#grupo-nome, #grupo-descricao')
         .on('input', atualizarContadorCaracteres)
         .each(atualizarContadorCaracteres);
 
-            function ajustarAlturaDescricao() {
+    function ajustarAlturaDescricao() {
         this.style.height = 'auto';
         this.style.height = (this.scrollHeight + this.offsetHeight - this.clientHeight) + 'px';
     }
