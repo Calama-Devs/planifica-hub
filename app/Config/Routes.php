@@ -10,7 +10,11 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
     $routes->get('sobre', 'Home::sobre', ['as' => 'sobre']);
 
     // Alteração de senha pelo perfil autenticado.
-    $routes->post('perfil/alterar-senha', 'RedefinirSenhaController::atualizarPeloPerfil', ['as' => 'atualizar-senha-perfil']);
+    $routes->post(
+        'perfil/alterar-senha',
+        'RedefinirSenhaController::atualizarPeloPerfil',
+        ['as' => 'atualizar-senha-perfil']
+    );
 
     $routes->post('sobre', 'Home::testarValidacao', ['as' => 'sobre.testar']);
     $routes->get('perfil', 'PerfilController::index', ['as' => 'perfil']);
@@ -25,12 +29,16 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
         'filter' => 'permission:contas.reativar',
     ]);
 
-    $routes->group('admin/permissoes', ['filter' => 'permission:acessos.administrar'], static function (RouteCollection $routes): void {
-        $routes->get('/', 'PermissaoController::index', ['as' => 'permissoes.index']);
-        $routes->get('listar', 'PermissaoController::listarGrupos', ['as' => 'permissoes.grupos.listar']);
-        $routes->get('grupos/novo', 'PermissaoController::criarGrupo', ['as' => 'permissoes.grupos.novo']);
-        $routes->post('grupos/novo', 'PermissaoController::salvarGrupo', ['as' => 'permissoes.grupos.salvar']);
-    });
+    $routes->group(
+        'admin/permissoes',
+        ['filter' => 'permission:acessos.administrar'],
+        static function (RouteCollection $routes): void {
+            $routes->get('/', 'PermissaoController::index', ['as' => 'permissoes.index']);
+            $routes->get('listar', 'PermissaoController::listarGrupos', ['as' => 'permissoes.grupos.listar']);
+            $routes->get('grupos/novo', 'PermissaoController::criarGrupo', ['as' => 'permissoes.grupos.novo']);
+            $routes->post('grupos/novo', 'PermissaoController::salvarGrupo', ['as' => 'permissoes.grupos.salvar']);
+        }
+    );
 
     // A tela aceita uma das permissões; a listagem continua restrita à administração de acessos.
     $routes->group('admin/acessos', static function (RouteCollection $routes): void {
@@ -44,7 +52,22 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
         ]);
     });
 
-    $routes->post('admin/convites', 'ConviteController::emitir', ['as' => 'convites.emitir', 'filter' => 'permission:contas.criar']);
+    $routes->get(
+        'permissoes/grupos/(:segment)',
+        'PermissaoController::consultarGrupo/$1',
+        ['filter' => 'permissao-json:permissoes.editar']
+    );
+
+    $routes->put(
+        'permissoes/grupos/(:segment)',
+        'PermissaoController::atualizarGrupo/$1',
+        ['filter' => 'permissao-json:permissoes.editar']
+    );
+
+    $routes->post('admin/convites', 'ConviteController::emitir', [
+        'as'     => 'convites.emitir',
+        'filter' => 'permission:contas.criar',
+    ]);
     // A área de acessos consome estes endpoints JSON; Controller e Service repetem a autorização.
     $routes->get('admin/contas/(:num)', 'ContaController::consultar/$1', [
         'as' => 'contas.consultar',
@@ -65,7 +88,11 @@ $routes->post('confirmar-troca-email', 'ConfirmacaoEmailContaController::confirm
 ]);
 
 service('auth')->routes($routes, ['except' => ['logout', 'magic-link']]);
-$routes->get('login/magic-link', '\\CodeIgniter\\Shield\\Controllers\\MagicLinkController::loginView', ['as' => 'magic-link']);
+$routes->get(
+    'login/magic-link',
+    '\\CodeIgniter\\Shield\\Controllers\\MagicLinkController::loginView',
+    ['as' => 'magic-link']
+);
 $routes->post('login/magic-link', '\\CodeIgniter\\Shield\\Controllers\\MagicLinkController::loginAction');
 $routes->get('login/verify-magic-link', '\\App\\Controllers\\MagicLinkController::verify', [
     'as'     => 'verify-magic-link',
@@ -75,7 +102,10 @@ $routes->post('logout', '\CodeIgniter\Shield\Controllers\LoginController::logout
 
 // Recuperação de senha por link temporário.
 $routes->get('recuperar-senha', 'RedefinirSenhaController::solicitar', ['as' => 'solicitar-redefinicao']);
-$routes->post('recuperar-senha', 'RedefinirSenhaController::enviar', ['as' => 'enviar-redefinicao', 'filter' => 'auth-rates']);
+$routes->post('recuperar-senha', 'RedefinirSenhaController::enviar', [
+    'as'     => 'enviar-redefinicao',
+    'filter' => 'auth-rates',
+]);
 $routes->get('recuperar-senha/enviado', 'RedefinirSenhaController::confirmacao', ['as' => 'confirmacao-redefinicao']);
 $routes->get('recuperar-senha/verificar', 'RedefinirSenhaController::verificar', ['as' => 'verificar-redefinicao']);
 $routes->get('reset-password', 'RedefinirSenhaController::redefinir');
@@ -84,5 +114,8 @@ $routes->post('reset-password/cancelar', 'RedefinirSenhaController::cancelar');
 
 // Finalização de cadastro por convite.
 $routes->get('finalizar-cadastro', 'ConviteController::index', ['as' => 'finalizar_cadastro']);
-$routes->post('finalizar-cadastro', 'ConviteController::concluir', ['as' => 'finalizar_cadastro.concluir', 'filter' => 'auth-rates']);
+$routes->post('finalizar-cadastro', 'ConviteController::concluir', [
+    'as'     => 'finalizar_cadastro.concluir',
+    'filter' => 'auth-rates',
+]);
 $routes->get('convite/finalizar', 'ConviteController::index', ['as' => 'convite.finalizar']);

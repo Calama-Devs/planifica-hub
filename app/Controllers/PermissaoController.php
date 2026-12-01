@@ -329,4 +329,35 @@ class PermissaoController extends BaseController
             'mensagem' => 'Parâmetros de listagem inválidos.',
         ]);
     }
+
+    public function consultarGrupo(string $identificador)
+    {
+        $operador = auth()->user();
+
+        $resultado = $this->permissaoService->consultarGrupo(
+            $identificador,
+            $operador
+        );
+
+        return $this->response
+        ->setStatusCode($resultado['status'])
+        ->setJSON($resultado['dados']);
+    }
+
+    public function atualizarGrupo(string $identificador)
+    {
+        $dados = $this->request->getJSON(true);
+
+        $operador = auth()->user();
+
+        $resultado = $this->permissaoService->atualizarGrupo(
+            $identificador,
+            $dados,
+            $operador
+        );
+
+        return $this->response
+        ->setStatusCode($resultado['status'])
+        ->setJSON($resultado['dados']);
+    }
 }
