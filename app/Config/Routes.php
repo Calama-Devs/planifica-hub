@@ -30,6 +30,7 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
         $routes->get('listar', 'PermissaoController::listarGrupos', ['as' => 'permissoes.grupos.listar']);
         $routes->get('grupos/novo', 'PermissaoController::criarGrupo', ['as' => 'permissoes.grupos.novo']);
         $routes->post('grupos/novo', 'PermissaoController::salvarGrupo', ['as' => 'permissoes.grupos.salvar']);
+        $routes->post('grupos/(:segment)/reativar', 'PermissaoController::reativarGrupo/$1', ['as' => 'permissoes.grupos.reativar']);
     });
 
     // A tela aceita uma das permissões; a listagem continua restrita à administração de acessos.
