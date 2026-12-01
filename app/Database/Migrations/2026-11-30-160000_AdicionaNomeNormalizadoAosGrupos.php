@@ -7,6 +7,7 @@ namespace App\Database\Migrations;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Database\Migration;
 use RuntimeException;
+use Throwable;
 
 class AdicionaNomeNormalizadoAosGrupos extends Migration
 {
@@ -69,6 +70,16 @@ class AdicionaNomeNormalizadoAosGrupos extends Migration
     {
         /** @var BaseConnection $banco */
         $banco = $this->db;
+        if ($banco->DBDriver === 'SQLite3') {
+            $this->removerColunaNoSqlite($banco);
+            return;
+        }
+
+        $this->removerColunaEIndice($banco);
+    }
+
+    private function removerColunaEIndice(BaseConnection $banco): void
+    {
         if (
             isset($banco->getIndexData('grupos')[self::INDICE_NOME])
             && ! $this->forge->dropKey('grupos', self::INDICE_NOME, false)
@@ -76,13 +87,50 @@ class AdicionaNomeNormalizadoAosGrupos extends Migration
             throw new RuntimeException('Não foi possível remover o índice de nomes dos grupos.');
         }
 
-        // No SQLite, a reconstrução da tabela pelo Forge pode alterar a referência dos vínculos.
-        $tabela = $banco->escapeIdentifiers($banco->prefixTable('grupos'));
-        $removeuColuna = $banco->DBDriver === 'SQLite3'
-            ? $banco->query('ALTER TABLE ' . $tabela . ' DROP COLUMN nome_normalizado') !== false
-            : $this->forge->dropColumn('grupos', 'nome_normalizado');
-        if (! $removeuColuna) {
+        if (! $this->forge->dropColumn('grupos', 'nome_normalizado')) {
             throw new RuntimeException('Não foi possível remover o nome normalizado dos grupos.');
+        }
+    }
+
+    private function removerColunaNoSqlite(BaseConnection $banco): void
+    {
+        if ($banco->transDepth !== 0) {
+            throw new RuntimeException('A reversão dos nomes de grupos precisa iniciar fora de uma transação.');
+        }
+
+        $chavesAtivas = (bool) ($banco->query('PRAGMA foreign_keys')->getRowArray()['foreign_keys'] ?? false);
+        $modoLegado = (bool) ($banco->query('PRAGMA legacy_alter_table')->getRowArray()['legacy_alter_table'] ?? false);
+
+        // Impede que o SQLite redirecione as chaves estrangeiras para a tabela temporária criada pelo Forge.
+        try {
+            if (
+                ! $banco->disableForeignKeyChecks()
+                || $banco->query('PRAGMA legacy_alter_table = ON') === false
+                || ! $banco->transBegin()
+            ) {
+                throw new RuntimeException('Não foi possível preparar a reversão dos nomes de grupos.');
+            }
+
+            $this->removerColunaEIndice($banco);
+
+            if (! $banco->transStatus() || ! $banco->transCommit()) {
+                throw new RuntimeException('Não foi possível confirmar a reversão dos nomes de grupos.');
+            }
+        } catch (Throwable $erro) {
+            while ($banco->transDepth > 0) {
+                if (! $banco->transRollback()) {
+                    break;
+                }
+            }
+            $banco->resetTransStatus();
+            throw $erro;
+        } finally {
+            if (! $modoLegado) {
+                $banco->query('PRAGMA legacy_alter_table = OFF');
+            }
+            if ($chavesAtivas) {
+                $banco->enableForeignKeyChecks();
+            }
         }
     }
 }

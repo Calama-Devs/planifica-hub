@@ -339,8 +339,18 @@ final class PermissoesAdminTest extends CIUnitTestCase
 
         $chaveNumerica->down();
         try {
-            $this->seeInDatabase('grupos_permissoes', ['id' => 42, 'grupo_id' => $identificadorLegado]);
+            $nomeNormalizado->down();
+            $this->assertNotContains('nome_normalizado', array_column($this->db->getFieldData('grupos'), 'name'));
+            $this->seeInDatabase('grupos_permissoes', [
+                'id'           => 42,
+                'grupo_id'     => $identificadorLegado,
+                'permissao_id' => $permissao['id'],
+            ]);
+            $tabela = $this->db->escapeIdentifiers($this->db->prefixTable('grupos_permissoes'));
+            $this->assertSame([], $this->db->query("PRAGMA foreign_key_check($tabela)")->getResultArray());
+            $this->assertSame(1, (int) $this->db->query('PRAGMA foreign_keys')->getRowArray()['foreign_keys']);
         } finally {
+            $nomeNormalizado->up();
             $chaveNumerica->up();
         }
 
