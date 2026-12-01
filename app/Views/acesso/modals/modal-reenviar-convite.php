@@ -1,7 +1,7 @@
 <!-- Modal Reenviar Convite -->
 <div class="modal fade" id="modal-reenviar-convite" tabindex="-1"
      aria-labelledby="modal-reenviar-convite-label" aria-hidden="true"
-     data-url-reenviar="<?= esc(site_url('admin/convites'), 'attr') ?>">
+     data-url-reenviar="<?= esc(url_to('convites.reenviar', 999999999), 'attr') ?>">
     <div class="modal-dialog">
         <div class="modal-content">
             <div class="modal-header">

@@ -135,7 +135,7 @@ $(document).ready(function () {
         alerta.removeClass('d-none alert-danger alert-success').addClass('alert-warning').text('Enviando...');
 
         $.ajax({
-            url:      urlBaseReenviar + '/' + conviteId + '/reenviar',
+            url:      urlBaseReenviar.replace('999999999', conviteId),
             type:     'POST',
             dataType: 'json'
         }).done(function (resposta) {
