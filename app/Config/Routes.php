@@ -30,7 +30,22 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
         $routes->get('listar', 'PermissaoController::listarGrupos', ['as' => 'permissoes.grupos.listar']);
         $routes->get('grupos/novo', 'PermissaoController::criarGrupo', ['as' => 'permissoes.grupos.novo']);
         $routes->post('grupos/novo', 'PermissaoController::salvarGrupo', ['as' => 'permissoes.grupos.salvar']);
+        $routes->get('grupos/(:segment)/editar', 'PermissaoController::editarGrupo/$1', ['as' => 'permissoes.grupos.editar']);
     });
+
+    // Endpoints JSON da edição de grupo ficam fora do filtro HTML para devolver 403 em JSON quando negados.
+    $routes->get('admin/permissoes/grupos/(:segment)', 'PermissaoController::consultarGrupo/$1', [
+        'as'     => 'permissoes.grupos.consultar',
+        'filter' => 'permissao-json:acessos.administrar',
+    ]);
+    $routes->post('admin/permissoes/grupos/(:segment)', 'PermissaoController::atualizarGrupo/$1', [
+        'as'     => 'permissoes.grupos.atualizar',
+        'filter' => 'permissao-json:acessos.administrar',
+    ]);
+    $routes->put('admin/permissoes/grupos/(:segment)', 'PermissaoController::atualizarGrupo/$1', [
+        'as'     => 'permissoes.grupos.atualizar.put',
+        'filter' => 'permissao-json:acessos.administrar',
+    ]);
 
     // A tela aceita uma das permissões; a listagem continua restrita à administração de acessos.
     $routes->group('admin/acessos', static function (RouteCollection $routes): void {
