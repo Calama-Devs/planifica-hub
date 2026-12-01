@@ -302,6 +302,132 @@ final class PermissoesAdminTest extends CIUnitTestCase
         ]);
     }
 
+    public function testVisitanteNaoAcessaPaginaDeEditarGrupo(): void
+    {
+        $this->get('admin/permissoes/grupos/admin/editar')->assertRedirectTo(route_to('login'));
+        $this->get('admin/permissoes/grupos/admin')->assertRedirectTo(route_to('login'));
+    }
+
+    public function testUsuarioSemPermissaoNaoAcessaPaginaDeEditarGrupoNemEndpointsJson(): void
+    {
+        $comum = $this->criarUsuario('user');
+
+        $pagina = $this->actingAs($comum)->withSession()->get('admin/permissoes/grupos/admin/editar');
+        $pagina->assertRedirectTo(rtrim(site_url('/'), '/'));
+        $pagina->assertSessionHas('error');
+
+        $consulta = $this->withSession()->get('admin/permissoes/grupos/admin');
+        $consulta->assertStatus(403);
+        $jsonConsulta = json_decode($consulta->getJSON(), true);
+        $this->assertFalse($jsonConsulta['sucesso']);
+        $this->assertSame('permissao', $jsonConsulta['tipo']);
+
+        $atualizacao = $this->withSession()
+            ->withHeaders(['X-CSRF-TOKEN' => csrf_hash()])
+            ->withBodyFormat('json')
+            ->post('admin/permissoes/grupos/admin', [
+                'nome'       => 'Novo nome',
+                'descricao'  => 'Descrição',
+                'permissoes' => [],
+            ]);
+        $atualizacao->assertStatus(403);
+    }
+
+    public function testSuperadminAbrePaginaEditarGrupoComComponentesReaproveitadosEConfiguracaoAjax(): void
+    {
+        $superadmin = $this->criarUsuario('superadmin');
+
+        $resposta = $this->actingAs($superadmin)->withSession()->get('admin/permissoes/grupos/admin/editar');
+        $resposta->assertOK();
+        $resposta->assertSee('Editar grupo');
+        $resposta->assertSee('Salvar alterações');
+        $resposta->assertSee('Cancelar');
+        $resposta->assertSee('Atenção aos integrantes:');
+        $resposta->assertSee(
+            'alterar as permissões deste grupo afeta imediatamente todos os usuários vinculados a ele.'
+        );
+
+        $html    = (string) $resposta->getBody();
+        $urlAjax = site_url('admin/permissoes/grupos/admin');
+        $this->assertStringContainsString('id="estado-carregando-grupo"', $html);
+        $this->assertStringContainsString('id="estado-erro-consulta-grupo"', $html);
+        $this->assertStringContainsString('id="form-grupo"', $html);
+        $this->assertStringContainsString('data-modo="edicao"', $html);
+        $this->assertStringContainsString('data-url-consulta="' . $urlAjax . '"', $html);
+        $this->assertStringContainsString('data-url-salvar="' . $urlAjax . '"', $html);
+        $this->assertStringContainsString('id="modal-sair-sem-salvar"', $html);
+    }
+
+    public function testConsultaJsonDeGrupoRetornaDadosAtuaisEOpcoesProtegidasOu404(): void
+    {
+        $superadmin = $this->criarUsuario('superadmin');
+
+        $respostaAdmin = $this->actingAs($superadmin)->withSession()->get('admin/permissoes/grupos/admin');
+        $respostaAdmin->assertOK();
+        $this->assertStringContainsString(
+            'no-store',
+            $respostaAdmin->response()->getHeaderLine('Cache-Control')
+        );
+
+        $jsonAdmin = json_decode($respostaAdmin->getJSON(), true);
+        $this->assertTrue($jsonAdmin['sucesso']);
+        $this->assertSame('admin', $jsonAdmin['grupo']['identificador']);
+        $this->assertSame('Administrador de contas', $jsonAdmin['grupo']['nome']);
+        $this->assertFalse($jsonAdmin['grupo']['protegido']);
+        $this->assertContains('contas.editar', $jsonAdmin['grupo']['permissoes_vinculadas']);
+        $this->assertArrayHasKey('csrf', $jsonAdmin);
+
+        $respostaSuper = $this->withSession()->get('admin/permissoes/grupos/superadmin');
+        $respostaSuper->assertOK();
+        $jsonSuper = json_decode($respostaSuper->getJSON(), true);
+        $this->assertTrue($jsonSuper['grupo']['protegido']);
+        $this->assertContains('nome', $jsonSuper['grupo']['campos_protegidos']);
+
+        $respostaInexistente = $this->withSession()->get('admin/permissoes/grupos/grupo-inexistente');
+        $respostaInexistente->assertStatus(404);
+        $jsonInexistente = json_decode($respostaInexistente->getJSON(), true);
+        $this->assertFalse($jsonInexistente['sucesso']);
+        $this->assertSame('GRUPO_NAO_ENCONTRADO', $jsonInexistente['codigo']);
+    }
+
+    public function testAtualizacaoJsonValidaEntradaERetornaRespostaControladaComNovoCsrf(): void
+    {
+        $superadmin = $this->criarUsuario('superadmin');
+
+        $invalida = $this->actingAs($superadmin)
+            ->withSession()
+            ->withHeaders(['X-CSRF-TOKEN' => csrf_hash()])
+            ->withBodyFormat('json')
+            ->post('admin/permissoes/grupos/admin', [
+                'nome'       => 'ab',
+                'descricao'  => 'Descrição preservada',
+                'permissoes' => ['permissao.inexistente'],
+            ]);
+
+        $invalida->assertStatus(422);
+        $jsonInvalida = json_decode($invalida->getJSON(), true);
+        $this->assertFalse($jsonInvalida['sucesso']);
+        $this->assertSame('DADOS_GRUPO_INVALIDOS', $jsonInvalida['codigo']);
+        $this->assertArrayHasKey('nome', $jsonInvalida['erros']);
+        $this->assertArrayHasKey('permissoes', $jsonInvalida['erros']);
+        $this->assertArrayHasKey('csrf', $jsonInvalida);
+
+        $valida = $this->withSession()
+            ->withHeaders(['X-CSRF-TOKEN' => (string) $jsonInvalida['csrf']['hash']])
+            ->withBodyFormat('json')
+            ->post('admin/permissoes/grupos/admin', [
+                'nome'       => 'Administrador de contas atualizado',
+                'descricao'  => 'Nova descrição de teste',
+                'permissoes' => ['contas.consultar', 'contas.editar'],
+            ]);
+
+        $valida->assertStatus(409);
+        $jsonValida = json_decode($valida->getJSON(), true);
+        $this->assertFalse($jsonValida['sucesso']);
+        $this->assertSame('ATUALIZACAO_GRUPO_PENDENTE_INTEGRACAO', $jsonValida['codigo']);
+        $this->assertArrayHasKey('csrf', $jsonValida);
+    }
+
     private function criarUsuario(string $grupo): User
     {
         $this->userModel->save(new User([
