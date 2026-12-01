@@ -49,6 +49,19 @@ class GrupoModel extends Model
     /** @return array<string, array<string, mixed>> */
     public function obterMapaGrupos(): array
     {
+        if (! $this->db->tableExists($this->table)) {
+            return [];
+        }
+
         return array_column($this->findAll(), null, 'identificador');
+    }
+
+    public function reativarPorIdentificador(string $identificador): bool
+    {
+        $gravado = $this->where('identificador', $identificador)
+            ->where('ativo', false)
+            ->update(null, ['ativo' => true]);
+
+        return $gravado && $this->db->affectedRows() === 1;
     }
 }

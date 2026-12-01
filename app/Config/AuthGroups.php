@@ -116,12 +116,21 @@ class AuthGroups extends ShieldAuthGroups
         'beta'      => [],
     ];
 
+    /** @var array<string, true> */
+    private array $identificadoresNativos;
+
     public function __construct()
     {
         parent::__construct();
 
+        $this->identificadoresNativos = array_fill_keys([...array_keys($this->groups), ...array_keys($this->matrix)], true);
         $this->carregarPermissoes();
         $this->carregarGruposCadastrados();
+    }
+
+    public function identificadorNativo(string $identificador): bool
+    {
+        return isset($this->identificadoresNativos[$identificador]);
     }
 
     public function carregarGruposCadastrados(): void
@@ -139,7 +148,7 @@ class AuthGroups extends ShieldAuthGroups
 
             foreach ($grupos as $identificador => $grupo) {
                 if (
-                    $grupo['nome'] === null
+                    ($grupo['nome'] ?? null) === null
                     || ! $grupo['ativo']
                     || isset($this->groups[$identificador])
                     || isset($this->matrix[$identificador])

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\ConfiguracaoGrupoModel;
 use App\Models\EventoAuditoriaModel;
 use App\Models\GrupoModel;
 use App\Models\GrupoPermissaoModel;
@@ -12,6 +13,7 @@ use App\Models\PermissaoModel;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Shield\Entities\User;
 use Config\AuthGroups;
+use Config\Services;
 use RuntimeException;
 use Throwable;
 
@@ -47,13 +49,14 @@ class PermissaoService
     public function __construct(
         ?PermissaoModel $permissaoModel = null,
         ?GrupoUsuarioModel $grupoUsuarioModel = null,
+        ?AuditoriaService $auditoriaService = null,
     ) {
         $this->banco               = db_connect();
         $this->permissaoModel      = $permissaoModel ?? new PermissaoModel($this->banco);
         $this->grupoUsuarioModel   = $grupoUsuarioModel ?? new GrupoUsuarioModel($this->banco);
         $this->grupoModel          = new GrupoModel($this->banco);
         $this->grupoPermissaoModel = new GrupoPermissaoModel($this->banco);
-        $this->auditoria           = new AuditoriaService(new EventoAuditoriaModel($this->banco));
+        $this->auditoria           = $auditoriaService ?? new AuditoriaService(new EventoAuditoriaModel($this->banco));
     }
 
     /**
@@ -78,14 +81,15 @@ class PermissaoService
         int $inicio = 0,
         int $limite = 10,
         string $pesquisa = '',
+        string $situacao = 'ativos',
     ): array {
         $inicio   = max(0, $inicio);
         $limite   = max(1, min($limite, 100));
         $pesquisa = trim($pesquisa);
+        $situacao = $situacao === 'inativos' ? 'inativos' : 'ativos';
 
         $authGroups       = config(AuthGroups::class);
-        $definidos        = setting('AuthGroups.groups');
-        $definidos        = is_array($definidos) ? $definidos : [];
+        $definidos        = $this->obterGruposAdministraveis($this->obterGruposInativosLegados());
         $gruposProtegidos = array_values(array_unique([
             ...self::GRUPOS_PROTEGIDOS,
             (string) $authGroups->defaultGroup,
@@ -95,15 +99,20 @@ class PermissaoService
         $todos = [];
 
         foreach ($definidos as $identificador => $dados) {
-            $slug = (string) $identificador;
+            $slug  = (string) $identificador;
+            $ativo = $dados['ativo'];
+
+            if (($situacao === 'ativos' && ! $ativo) || ($situacao === 'inativos' && $ativo)) {
+                continue;
+            }
 
             $todos[] = [
                 'identificador'       => $slug,
-                'nome'                => (string) ($dados['title'] ?? $slug),
-                'descricao'           => (string) ($dados['description'] ?? ''),
+                'nome'                => $dados['nome'],
+                'descricao'           => $dados['descricao'],
                 'usuarios_vinculados' => $contagens[$slug] ?? 0,
-                'situacao'            => 'ativo',
-                'ativo'               => true,
+                'situacao'            => $ativo ? 'ativo' : 'inativo',
+                'ativo'               => $ativo,
                 'protegido'           => in_array($slug, $gruposProtegidos, true),
             ];
         }
@@ -446,7 +455,10 @@ class PermissaoService
 
     public function registrarRecusaDeAcessoAoCadastro(): void
     {
-        $this->registrarTentativaGrupo('recusada', 'Criação recusada: operador sem autorização para cadastrar grupos.');
+        $this->registrarTentativaGrupo(
+            'recusada',
+            'Criação recusada: operador sem autorização para cadastrar grupos.',
+        );
     }
 
     /** @return ResultadoCadastro */
@@ -541,5 +553,194 @@ class PermissaoService
         }
 
         return $this->permissaoModel->obterMapaCatalogo();
+    }
+
+    /**
+     * Reativa um grupo previamente inativado, registrando o evento na auditoria centralizada.
+     *
+     * @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string}
+     */
+    public function reativarGrupo(string $identificador, int $atorId): array
+    {
+        $slug = trim($identificador);
+        if ($slug === '') {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'validacao',
+                'codigo'   => 'GRUPO_IDENTIFICADOR_INVALIDO',
+                'mensagem' => 'Identificador de grupo inválido.',
+            ];
+        }
+
+        $ator = $atorId > 0 ? auth()->getProvider()->findById($atorId) : null;
+        if ($ator === null || ! $ator->active || $ator->isBanned() || ! $ator->can('acessos.administrar')) {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'permissao',
+                'codigo'   => 'GRUPO_REATIVACAO_NAO_AUTORIZADA',
+                'mensagem' => 'Você não tem permissão para reativar grupos.',
+            ];
+        }
+
+        try {
+            $inativosLegados = $this->obterGruposInativosLegados();
+            $grupo = $this->obterGruposAdministraveis($inativosLegados)[$slug] ?? null;
+            if ($grupo === null) {
+                return [
+                    'sucesso'  => false,
+                    'tipo'     => 'nao_encontrado',
+                    'codigo'   => 'GRUPO_NAO_ENCONTRADO',
+                    'mensagem' => 'Grupo não encontrado.',
+                ];
+            }
+
+            if ($grupo['ativo']) {
+                return [
+                    'sucesso'  => false,
+                    'tipo'     => 'regra_negocio',
+                    'codigo'   => 'GRUPO_JA_ATIVO',
+                    'mensagem' => 'Este grupo já está ativo.',
+                ];
+            }
+
+            if ($grupo['cadastrado'] && ! $this->podeRestaurarPermissoes($ator, $slug)) {
+                return [
+                    'sucesso'  => false,
+                    'tipo'     => 'permissao',
+                    'codigo'   => 'GRUPO_REATIVACAO_NAO_AUTORIZADA',
+                    'mensagem' => 'Você não pode restaurar uma ou mais permissões deste grupo.',
+                ];
+            }
+
+            $this->persistirReativacao($slug, $grupo['cadastrado'], $inativosLegados);
+            if ($grupo['cadastrado']) {
+                config(AuthGroups::class)->carregarGruposCadastrados();
+            } else {
+                Services::resetSingle('settings');
+            }
+
+            return [
+                'sucesso'  => true,
+                'tipo'     => 'sucesso',
+                'codigo'   => 'GRUPO_REATIVADO',
+                'mensagem' => 'Grupo reativado com sucesso.',
+            ];
+        } catch (Throwable $erro) {
+            log_message('error', 'Falha ao reativar grupo ({tipo}).', [
+                'tipo' => $erro::class,
+            ]);
+
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'inesperado',
+                'codigo'   => 'GRUPO_REATIVACAO_INDISPONIVEL',
+                'mensagem' => 'Não foi possível reativar o grupo. Tente novamente.',
+            ];
+        }
+    }
+
+    /**
+     * @param array<mixed> $inativosLegados
+     */
+    private function persistirReativacao(string $slug, bool $cadastrado, array $inativosLegados): void
+    {
+        if ($this->banco->transDepth !== 0 || ! $this->banco->transBegin()) {
+            throw new RuntimeException('Não foi possível iniciar a transação de reativação do grupo.');
+        }
+
+        try {
+            if ($cadastrado) {
+                $alterou = $this->grupoModel->reativarPorIdentificador($slug);
+            } else {
+                $restantes = array_values(array_filter(
+                    $inativosLegados,
+                    static fn (mixed $item): bool => ! is_scalar($item) || trim((string) $item) !== $slug,
+                ));
+                $alterou = (new ConfiguracaoGrupoModel($this->banco))->atualizarInativos($inativosLegados, $restantes);
+            }
+            if (! $alterou) {
+                throw new RuntimeException('O estado do grupo não pôde ser atualizado.');
+            }
+
+            $this->auditoria->registrar([
+                'modulo'        => 'permissoes',
+                'acao'          => 'reativar_grupo',
+                'entidade_tipo' => 'grupo',
+                'entidade_id'   => $slug,
+                'descricao'     => 'Situação do grupo alterada de inativo para ativo.',
+                'resultado'     => 'concluida',
+            ]);
+
+            if (! $this->banco->transStatus() || ! $this->banco->transCommit()) {
+                throw new RuntimeException('Falha ao confirmar a transação de reativação do grupo.');
+            }
+        } catch (Throwable $erro) {
+            $this->banco->transRollback();
+            $this->banco->resetTransStatus();
+            throw $erro;
+        }
+    }
+
+    private function podeRestaurarPermissoes(User $ator, string $identificador): bool
+    {
+        $matriz = $this->grupoPermissaoModel->mapearPermissoesAtivasPorGrupo(
+            $this->grupoModel->temChavePrimariaNumerica(),
+            $identificador,
+        );
+        foreach ($matriz[$identificador] ?? [] as $permissao) {
+            if (! $ator->can($permissao)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param array<mixed> $inativosLegados
+     * @return array<string, array{nome: string, descricao: string, ativo: bool, cadastrado: bool}>
+     */
+    private function obterGruposAdministraveis(array $inativosLegados): array
+    {
+        $config = config(AuthGroups::class);
+        $definidos = setting('AuthGroups.groups');
+        $inativos = [];
+        foreach ($inativosLegados as $item) {
+            if (is_scalar($item)) {
+                $inativos[trim((string) $item)] = true;
+            }
+        }
+
+        $grupos = [];
+        foreach (is_array($definidos) ? $definidos : [] as $identificador => $grupo) {
+            $grupos[$identificador] = [
+                'nome'       => (string) ($grupo['title'] ?? $identificador),
+                'descricao'  => (string) ($grupo['description'] ?? ''),
+                'ativo'      => ! isset($inativos[$identificador]),
+                'cadastrado' => false,
+            ];
+        }
+        foreach ($this->grupoModel->obterMapaGrupos() as $identificador => $grupo) {
+            if (($grupo['nome'] ?? null) === null || $config->identificadorNativo((string) $identificador)) {
+                continue;
+            }
+
+            $grupos[$identificador] = [
+                'nome'       => (string) $grupo['nome'],
+                'descricao'  => (string) ($grupo['descricao'] ?? ''),
+                'ativo'      => (bool) $grupo['ativo'],
+                'cadastrado' => true,
+            ];
+        }
+
+        return $grupos;
+    }
+
+    /** @return array<mixed> */
+    private function obterGruposInativosLegados(): array
+    {
+        $inativos = setting('AuthGroups.gruposInativos');
+
+        return is_array($inativos) ? $inativos : [];
     }
 }

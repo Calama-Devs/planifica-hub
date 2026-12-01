@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Database\Migrations\AdicionaChaveNumericaAosGrupos;
 use App\Database\Migrations\AdicionaNomeNormalizadoAosGrupos;
 use App\Models\GrupoModel;
+use App\Models\GrupoPermissaoModel;
 use App\Models\PermissaoModel;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\Shield\Entities\User;
@@ -46,6 +47,7 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $this->db->table('grupos_permissoes')->emptyTable();
         $this->db->table('grupos')->emptyTable();
         $_SESSION = [];
+        $this->db->table('eventos_auditoria')->emptyTable();
         parent::tearDown();
     }
 
@@ -576,6 +578,183 @@ final class PermissoesAdminTest extends CIUnitTestCase
             'descricao'  => 'Tentativa direta de atualização manual',
             csrf_token() => csrf_hash(),
         ]);
+    }
+
+    public function testReativacaoDeGrupoExigeAutenticacaoEPermissaoAcessosAdministrar(): void
+    {
+        $this->post('admin/permissoes/grupos/beta/reativar', [
+            csrf_token() => csrf_hash(),
+        ])->assertRedirectTo(route_to('login'));
+
+        $usuarioComum = $this->criarUsuario('user');
+        $resposta     = $this->actingAs($usuarioComum)->withSession()->post('admin/permissoes/grupos/beta/reativar', [
+            csrf_token() => csrf_hash(),
+        ]);
+        $resposta->assertRedirectTo(rtrim(site_url('/'), '/'));
+        $resposta->assertSessionHas('error');
+    }
+
+    public function testSuperadminVisualizaEReativaGrupoInativoComAuditoriaETokenCsrf(): void
+    {
+        $superadmin = $this->criarUsuario('superadmin');
+        service('settings')->set('AuthGroups.gruposInativos', ['beta']);
+
+        $telaInativos = $this->actingAs($superadmin)->withSession()->get('admin/permissoes?situacao=inativos');
+        $telaInativos->assertOK();
+        $telaInativos->assertSee('Grupos ativos');
+        $this->assertStringContainsString('data-situacao="inativos"', (string) $telaInativos->getBody());
+
+        $listagemInativos = $this->withSession()->get('admin/permissoes/listar?situacao=inativos');
+        $listagemInativos->assertOK();
+        $jsonInativos = json_decode($listagemInativos->getJSON(), true);
+        $this->assertCount(1, $jsonInativos['data']);
+        $this->assertSame('beta', $jsonInativos['data'][0]['identificador']);
+
+        $this->withSession()
+            ->get('admin/permissoes/listar?situacao=invalida')
+            ->assertStatus(422);
+
+        $reativacao = $this->withSession()->post('admin/permissoes/grupos/beta/reativar', [
+            csrf_token() => csrf_hash(),
+        ]);
+        $reativacao->assertOK();
+        $this->assertStringContainsString(
+            'no-store',
+            $reativacao->response()->getHeaderLine('Cache-Control')
+        );
+
+        $jsonReativacao = json_decode($reativacao->getJSON(), true);
+        $this->assertTrue($jsonReativacao['sucesso']);
+        $this->assertSame('GRUPO_REATIVADO', $jsonReativacao['codigo']);
+        $this->assertArrayHasKey('csrf', $jsonReativacao);
+        $this->assertNotEmpty($jsonReativacao['csrf']['hash']);
+
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo'        => 'permissoes',
+            'acao'          => 'reativar_grupo',
+            'entidade_tipo' => 'grupo',
+            'entidade_id'   => 'beta',
+            'resultado'     => 'concluida',
+        ]);
+    }
+
+    public function testReativaGrupoCadastradoERestauraPermissoesDosIntegrantes(): void
+    {
+        $operador = $this->criarUsuario('superadmin');
+        $integrante = $this->criarUsuario('user');
+        $identificador = $this->criarGrupoCadastradoInativo();
+
+        $this->db->table('auth_groups_users')->insert([
+            'user_id'    => $integrante->id,
+            'group'      => $identificador,
+            'created_at' => '2026-11-30 12:00:00',
+        ]);
+        $this->assertFalse($this->userModel->findById($integrante->id)?->can('contas.consultar'));
+
+        $inativos = $this->actingAs($operador)->withSession()->get('admin/permissoes/listar?situacao=inativos');
+        $inativos->assertOK();
+        $inativos->assertJSONFragment(['data' => [['identificador' => $identificador, 'ativo' => false]]]);
+
+        $this->withSession()->post("admin/permissoes/grupos/$identificador/reativar", [
+            csrf_token() => csrf_hash(),
+        ])->assertOK();
+
+        $this->seeInDatabase('grupos', ['identificador' => $identificador, 'ativo' => 1]);
+        $this->assertTrue($this->userModel->findById($integrante->id)?->can('contas.consultar'));
+        $this->seeInDatabase('eventos_auditoria', [
+            'usuario_id'  => $operador->id,
+            'acao'        => 'reativar_grupo',
+            'entidade_id' => $identificador,
+            'descricao'   => 'Situação do grupo alterada de inativo para ativo.',
+            'resultado'   => 'concluida',
+        ]);
+
+        $ativos = $this->withSession()->get("admin/permissoes/listar?situacao=ativos&search=$identificador");
+        $ativos->assertOK();
+        $ativos->assertJSONFragment(['data' => [['identificador' => $identificador, 'ativo' => true]]]);
+
+        $this->withSession()->post("admin/permissoes/grupos/$identificador/reativar", [
+            csrf_token() => csrf_hash(),
+        ])->assertStatus(422);
+        $reativacoes = $this->db->table('eventos_auditoria')
+            ->where('acao', 'reativar_grupo')
+            ->where('entidade_id', $identificador)
+            ->countAllResults();
+        $this->assertSame(1, $reativacoes);
+    }
+
+    public function testNaoReativaGrupoCadastradoComPermissaoForaDoEscopo(): void
+    {
+        $operador = $this->criarUsuario('user');
+        $operador->addPermission('acessos.administrar');
+        $identificador = $this->criarGrupoCadastradoInativo();
+
+        $this->actingAs($operador)->withSession()->post("admin/permissoes/grupos/$identificador/reativar", [
+            csrf_token() => csrf_hash(),
+        ])->assertStatus(403);
+
+        $this->seeInDatabase('grupos', ['identificador' => $identificador, 'ativo' => 0]);
+        $this->dontSeeInDatabase('eventos_auditoria', [
+            'acao'        => 'reativar_grupo',
+            'entidade_id' => $identificador,
+            'resultado'   => 'concluida',
+        ]);
+    }
+
+    #[DataProvider('provedorFalhasDeReativacao')]
+    public function testFalhaNaReativacaoMantemGrupoCadastradoInativo(
+        string $tabela,
+        string $operacao,
+        string $condicao,
+    ): void {
+        $tabela = $this->db->escapeIdentifiers($this->db->prefixTable($tabela));
+        $this->db->query(
+            "CREATE TRIGGER falha_reativar_grupo BEFORE $operacao ON $tabela $condicao "
+            . "BEGIN SELECT RAISE(ABORT, 'falha'); END"
+        );
+
+        $operador = $this->criarUsuario('superadmin');
+        $identificador = $this->criarGrupoCadastradoInativo();
+
+        $this->actingAs($operador)->withSession()->post("admin/permissoes/grupos/$identificador/reativar", [
+            csrf_token() => csrf_hash(),
+        ])->assertStatus(500);
+
+        $this->seeInDatabase('grupos', ['identificador' => $identificador, 'ativo' => 0]);
+        $this->dontSeeInDatabase('eventos_auditoria', [
+            'acao'        => 'reativar_grupo',
+            'entidade_id' => $identificador,
+            'resultado'   => 'concluida',
+        ]);
+    }
+
+    /** @return array<string, array{string, string, string}> */
+    public static function provedorFalhasDeReativacao(): array
+    {
+        return [
+            'alteração do grupo'    => ['grupos', 'UPDATE', 'WHEN NEW.ativo = 1'],
+            'registro da auditoria' => ['eventos_auditoria', 'INSERT', "WHEN NEW.acao = 'reativar_grupo'"],
+        ];
+    }
+
+    private function criarGrupoCadastradoInativo(): string
+    {
+        $identificador = 'grupo_1234abcd5678';
+        $grupoId = model(GrupoModel::class)->insert([
+            'identificador'    => $identificador,
+            'nome'             => 'Coordenação',
+            'nome_normalizado' => 'coordenação',
+            'ativo'            => false,
+        ]);
+        $this->assertNotFalse($grupoId);
+        $permissao = model(PermissaoModel::class)->buscarPorIdentificador('contas.consultar');
+        $this->assertNotNull($permissao);
+        $this->assertNotFalse(model(GrupoPermissaoModel::class)->insert([
+            'grupo_id'     => $grupoId,
+            'permissao_id' => $permissao['id'],
+        ]));
+
+        return $identificador;
     }
 
     private function criarUsuario(string $grupo): User
