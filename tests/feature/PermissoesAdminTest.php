@@ -255,6 +255,28 @@ final class PermissoesAdminTest extends CIUnitTestCase
         ]);
     }
 
+    public function testServicoDistingueFaltaDeAcessoAoCadastroDePermissaoNaoAtribuivel(): void
+    {
+        $dados = ['nome' => 'Coordenador', 'permissoes' => ['contas.criar']];
+        $operador = $this->criarUsuario('user');
+        $this->actingAs($operador);
+        $servico = service('permissaoService');
+
+        $cadastroNegado = $servico->salvarGrupo($dados);
+        $this->assertSame('permissao', $cadastroNegado['tipo']);
+        $this->assertSame('GRUPO_SEM_PERMISSAO', $cadastroNegado['codigo']);
+        $this->assertSame([], $cadastroNegado['erros']);
+
+        auth()->logout();
+        $operadorRestrito = $this->criarUsuario('user');
+        $operadorRestrito->addPermission('acessos.administrar');
+        $this->actingAs($operadorRestrito);
+        $atribuicaoNegada = $servico->salvarGrupo($dados);
+        $this->assertSame('permissao', $atribuicaoNegada['tipo']);
+        $this->assertSame('GRUPO_PERMISSAO_NAO_ATRIBUIVEL', $atribuicaoNegada['codigo']);
+        $this->assertArrayHasKey('permissoes', $atribuicaoNegada['erros']);
+    }
+
     public function testRejeitaPermissaoInexistenteOuInativa(): void
     {
         $superadmin = $this->criarUsuario('superadmin');

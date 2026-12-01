@@ -29,6 +29,9 @@ class PermissaoService
      */
     private const GRUPOS_PROTEGIDOS = ['superadmin', 'user'];
 
+    private const GRUPO_SEM_PERMISSAO = 'GRUPO_SEM_PERMISSAO';
+    private const GRUPO_DADOS_INVALIDOS = 'GRUPO_DADOS_INVALIDOS';
+
     private const METADADOS_CATEGORIAS = [
         'contas'  => ['titulo' => 'Contas e acesso', 'icone' => 'mdi-key-outline'],
         'acessos' => ['titulo' => 'Acessos e segurança', 'icone' => 'mdi-shield-account-outline'],
@@ -190,7 +193,11 @@ class PermissaoService
         try {
             $operador = auth()->user();
             if (! $operador instanceof User || ! $operador->can('acessos.administrar')) {
-                return $this->recusarCadastroGrupo('permissao', 'Sem permissão para criar grupos.');
+                return $this->recusarCadastroGrupo(
+                    'permissao',
+                    self::GRUPO_SEM_PERMISSAO,
+                    'Sem permissão para criar grupos.',
+                );
             }
 
             if (! $this->grupoModel->temChavePrimariaNumerica() || ! $this->banco->tableExists('grupos_permissoes')) {
@@ -205,7 +212,12 @@ class PermissaoService
             $selecionadas = $entrada['permissoes'] ?? [];
             $erros = $this->validarCamposGrupo($nome, $descricao, $selecionadas);
             if ($erros !== []) {
-                return $this->recusarCadastroGrupo('validacao', 'Verifique os campos destacados.', $erros);
+                return $this->recusarCadastroGrupo(
+                    'validacao',
+                    self::GRUPO_DADOS_INVALIDOS,
+                    'Verifique os campos destacados.',
+                    $erros,
+                );
             }
 
             /** @var string $nome */
@@ -215,13 +227,23 @@ class PermissaoService
             $permissoes = $this->permissaoModel->mapearIdsAtivos($identificadores);
             if (array_diff($identificadores, array_keys($permissoes)) !== []) {
                 $mensagem = 'Uma ou mais permissões selecionadas não existem ou estão inativas.';
-                return $this->recusarCadastroGrupo('validacao', $mensagem, ['permissoes' => $mensagem]);
+                return $this->recusarCadastroGrupo(
+                    'validacao',
+                    self::GRUPO_DADOS_INVALIDOS,
+                    $mensagem,
+                    ['permissoes' => $mensagem],
+                );
             }
 
             foreach ($identificadores as $permissao) {
                 if (! $operador->can($permissao)) {
                     $mensagem = 'Você não pode atribuir uma ou mais permissões selecionadas.';
-                    return $this->recusarCadastroGrupo('permissao', $mensagem, ['permissoes' => $mensagem]);
+                    return $this->recusarCadastroGrupo(
+                        'permissao',
+                        'GRUPO_PERMISSAO_NAO_ATRIBUIVEL',
+                        $mensagem,
+                        ['permissoes' => $mensagem],
+                    );
                 }
             }
 
@@ -395,16 +417,16 @@ class PermissaoService
     {
         $mensagem = 'Já existe um grupo com esse nome.';
 
-        return $this->recusarCadastroGrupo('validacao', $mensagem, ['nome' => $mensagem]);
+        return $this->recusarCadastroGrupo('validacao', self::GRUPO_DADOS_INVALIDOS, $mensagem, ['nome' => $mensagem]);
     }
 
     /**
      * @param array<string, string> $erros
      * @return ResultadoCadastro
      */
-    private function recusarCadastroGrupo(string $tipo, string $mensagem, array $erros = []): array
+    private function recusarCadastroGrupo(string $tipo, string $codigo, string $mensagem, array $erros = []): array
     {
-        if ($tipo === 'permissao' && $erros === []) {
+        if ($codigo === self::GRUPO_SEM_PERMISSAO) {
             $this->registrarRecusaDeAcessoAoCadastro();
         } else {
             $descricao = $tipo === 'permissao'
@@ -416,7 +438,7 @@ class PermissaoService
         return [
             'sucesso'  => false,
             'tipo'     => $tipo,
-            'codigo'   => $tipo === 'permissao' ? 'GRUPO_SEM_PERMISSAO' : 'GRUPO_DADOS_INVALIDOS',
+            'codigo'   => $codigo,
             'mensagem' => $mensagem,
             'erros'    => $erros,
         ];
