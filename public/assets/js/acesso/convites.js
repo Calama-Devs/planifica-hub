@@ -142,10 +142,18 @@ $(document).ready(function () {
             atualizarTokenCsrf(resposta);
             if (resposta.sucesso) {
                 reenvioSucedeu = true;
+                alerta
+                    .removeClass('alert-warning alert-danger alert-success')
+                    .addClass('alert-success')
+                    .text(resposta.mensagem || 'Convite enviado com sucesso.');
+                setTimeout(function () {
+                    bootstrap.Modal.getOrCreateInstance(modalReenviarEl).hide();
+                }, 3000);
+                return;
             }
             alerta
                 .removeClass('alert-warning alert-danger alert-success')
-                .addClass(resposta.sucesso ? 'alert-success' : 'alert-danger')
+                .addClass('alert-danger')
                 .text(resposta.mensagem || 'Não foi possível concluir o reenvio.');
         }).fail(function (xhr) {
             atualizarTokenCsrf(xhr.responseJSON || {});
