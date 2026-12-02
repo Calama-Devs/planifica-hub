@@ -81,7 +81,11 @@ class PermissaoController extends BaseController
             ],
         ];
 
-        $valido = $this->validate($regras, $mensagens);
+        $entrada = $this->request->getPost();
+        if (is_string($entrada['descricao'] ?? null)) {
+            $entrada['descricao'] = str_replace("\r\n", "\n", $entrada['descricao']);
+        }
+        $valido = $this->validateData($entrada, $regras, $mensagens);
         $erros  = $valido ? [] : $this->validator->getErrors();
 
         $erroPermissoes = $this->validarPermissoesSelecionadas($this->request->getPost('permissoes'));
