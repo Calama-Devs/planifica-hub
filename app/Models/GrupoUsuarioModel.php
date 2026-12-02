@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use CodeIgniter\Database\BaseBuilder;
 use CodeIgniter\Model;
 
 /**
@@ -14,6 +15,18 @@ class GrupoUsuarioModel extends Model
     protected $table      = 'auth_groups_users';
     protected $primaryKey = 'id';
     protected $returnType = 'array';
+
+    /** @param list<string> $gruposPermitidos */
+    public function consultaUsuariosForaDosGrupos(array $gruposPermitidos): BaseBuilder
+    {
+        $consulta = $this->builder()->select('user_id');
+
+        if ($gruposPermitidos !== []) {
+            $consulta->whereNotIn('group', $gruposPermitidos);
+        }
+
+        return $consulta;
+    }
 
     /**
      * Conta quantos usuários não removidos estão vinculados a cada grupo.

@@ -11,7 +11,7 @@ use Throwable;
 /**
  * Gerenciamento de Usuários (listagem server-side e preparação das ações administrativas).
  *
- * A rota exige `session` e uma das permissões de convite ou administração de acessos.
+ * A tela exige `session` e uma das permissões de consulta, convite ou administração de acessos.
  */
 class AcessoController extends BaseController
 {
@@ -32,15 +32,19 @@ class AcessoController extends BaseController
             $situacao = 'ativos';
         }
 
-        $operador                 = auth()->user();
-        $podeAdministrarAcessos = $operador !== null && $operador->can('acessos.administrar');
+        $operador = auth()->user();
+        $podeAdministrarAcessos = $operador?->can('acessos.administrar') ?? false;
 
         return view('acesso/index', [
-            'situacao'                => $situacao,
-            'gruposDisponiveis'       => $podeAdministrarAcessos ? $this->acessoService->gruposDisponiveis() : [],
-            'podeCriarConta'          => $operador !== null && $operador->can('contas.criar'),
-            'podeAdministrarAcessos' => $podeAdministrarAcessos,
-            'formularioEmModal'       => true,
+            'situacao'               => $situacao,
+            'gruposDisponiveis'      => $podeAdministrarAcessos ? $this->acessoService->gruposDisponiveis() : [],
+            'podeCriarConta'         => $operador?->can('contas.criar') ?? false,
+            'podeConsultarContas'    => $operador?->can('contas.consultar') ?? false,
+            'podeEditarConta'        => $operador?->can('contas.editar') ?? false,
+            'podeDesativarConta'     => $operador?->can('contas.desativar') ?? false,
+            'podeReativarConta'      => $operador?->can('contas.reativar') ?? false,
+            'podeAdministrarAcessos'  => $podeAdministrarAcessos,
+            'formularioEmModal'      => true,
         ]);
     }
 
@@ -97,7 +101,10 @@ class AcessoController extends BaseController
                 : 'ativos';
             $termo     = trim((string) ($validados['pesquisa'] ?? ''));
 
-            $listagem = $this->acessoService->listarContas($inicio, $limite, $termo, $situacao);
+            $listagem = $this->acessoService->listarContas(auth()->user(), $inicio, $limite, $termo, $situacao);
+            if (! $listagem['sucesso']) {
+                return $this->response->setStatusCode(403)->setJSON($listagem);
+            }
 
             return $this->response->setJSON([
                 'draw'            => $draw,

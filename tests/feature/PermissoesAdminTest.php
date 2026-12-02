@@ -47,16 +47,17 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $this->get('admin/permissoes/listar')->assertRedirectTo(route_to('login'));
     }
 
-    public function testAcessoNegadoParaUsuarioSemPermissaoAcessosAdministrar(): void
+    public function testAcessoNegadoParaUsuarioSemPermissaoGruposConsultar(): void
     {
         $usuarioComum = $this->criarUsuario('user');
+        $usuarioComum->addPermission('acessos.administrar');
 
         $resposta = $this->actingAs($usuarioComum)->withSession()->get('admin/permissoes');
         $resposta->assertRedirectTo(rtrim(site_url('/'), '/'));
         $resposta->assertSessionHas('error');
     }
 
-    public function testListagemNegadaParaUsuarioSemPermissaoAcessosAdministrar(): void
+    public function testListagemNegadaParaUsuarioSemPermissaoGruposConsultar(): void
     {
         $usuarioComum = $this->criarUsuario('user');
 
@@ -303,18 +304,31 @@ final class PermissoesAdminTest extends CIUnitTestCase
         ]);
     }
 
-    public function testReativacaoDeGrupoExigeAutenticacaoEPermissaoAcessosAdministrar(): void
+    public function testReativacaoDeGrupoExigeAutenticacaoEPermissaoGruposReativar(): void
     {
         $this->post('admin/permissoes/grupos/beta/reativar', [
             csrf_token() => csrf_hash(),
         ])->assertRedirectTo(route_to('login'));
 
         $usuarioComum = $this->criarUsuario('user');
-        $resposta     = $this->actingAs($usuarioComum)->withSession()->post('admin/permissoes/grupos/beta/reativar', [
+        $usuarioComum->addPermission('grupos.consultar');
+        service('settings')->set('AuthGroups.gruposInativos', ['beta']);
+
+        $tela = $this->actingAs($usuarioComum)->withSession()->get('admin/permissoes?situacao=inativos');
+        $tela->assertOK();
+        $html = (string) $tela->getBody();
+        $this->assertStringNotContainsString('id="modal-reativar-grupo"', $html);
+        $this->assertStringNotContainsString('data-url-reativar', $html);
+        $tela->assertDontSee('Criar grupo');
+        $this->withSession()->get('admin/permissoes/listar?situacao=inativos')->assertOK();
+
+        $resposta = $this->withSession()->post('admin/permissoes/grupos/beta/reativar', [
             csrf_token() => csrf_hash(),
         ]);
         $resposta->assertRedirectTo(rtrim(site_url('/'), '/'));
         $resposta->assertSessionHas('error');
+        $this->assertSame(['beta'], setting('AuthGroups.gruposInativos'));
+        $this->dontSeeInDatabase('eventos_auditoria', ['acao' => 'reativar_grupo', 'entidade_id' => 'beta']);
     }
 
     public function testSuperadminVisualizaEReativaGrupoInativoComAuditoriaETokenCsrf(): void
@@ -326,6 +340,7 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $telaInativos->assertOK();
         $telaInativos->assertSee('Grupos ativos');
         $this->assertStringContainsString('data-situacao="inativos"', (string) $telaInativos->getBody());
+        $this->assertStringContainsString('id="modal-reativar-grupo"', (string) $telaInativos->getBody());
 
         $listagemInativos = $this->withSession()->get('admin/permissoes/listar?situacao=inativos');
         $listagemInativos->assertOK();

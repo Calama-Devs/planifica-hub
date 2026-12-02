@@ -11,13 +11,23 @@
 <?php if ($podeCriarConta) : ?>
     <?= $this->include('acesso/modals/modal-adicionar-usuario') ?>
 <?php endif ?>
-<?php if ($podeAdministrarAcessos) : ?>
-<?= $this->include('acesso/modals/modal-atualizar-usuario') ?>
-<?= $this->include('acesso/modals/modal-resetar-senha') ?>
-<?= $this->include('acesso/modals/modal-desativar-usuario') ?>
-<?= $this->include('acesso/modals/modal-reativar-usuario') ?>
-<?= $this->include('acesso/modals/modal-alterar-grupos') ?>
-<?= $this->include('acesso/modals/modal-confirmar-senha-admin') ?>
+<?php if ($podeConsultarContas) : ?>
+    <?php if ($podeEditarConta) : ?>
+        <?= $this->include('acesso/modals/modal-atualizar-usuario') ?>
+    <?php endif ?>
+    <?php if ($podeDesativarConta) : ?>
+        <?= $this->include('acesso/modals/modal-desativar-usuario') ?>
+    <?php endif ?>
+    <?php if ($podeReativarConta) : ?>
+        <?= $this->include('acesso/modals/modal-reativar-usuario') ?>
+    <?php endif ?>
+    <?php if ($podeAdministrarAcessos) : ?>
+        <?= $this->include('acesso/modals/modal-resetar-senha') ?>
+        <?= $this->include('acesso/modals/modal-alterar-grupos') ?>
+    <?php endif ?>
+    <?php if ($podeEditarConta || $podeDesativarConta || $podeReativarConta || $podeAdministrarAcessos) : ?>
+        <?= $this->include('acesso/modals/modal-confirmar-senha-admin') ?>
+    <?php endif ?>
 <?php endif ?>
 
 <div class="page-header mb-3">
@@ -46,7 +56,7 @@
                         </button>
                     <?php endif ?>
 
-                    <?php if ($podeAdministrarAcessos) : ?>
+                     <?php if ($podeConsultarContas) : ?>
                         <?php if ($situacao === 'inativos') : ?>
                             <a href="<?= esc(url_to('acessos.index'), 'attr') ?>?situacao=ativos" class="btn btn-secondary btn-icon-text">
                                 <i class="mdi mdi-account-check btn-icon-prepend" aria-hidden="true"></i> Usuários Ativos
@@ -63,7 +73,7 @@
     </div>
 </div>
 
-<?php if ($podeAdministrarAcessos) : ?>
+<?php if ($podeConsultarContas) : ?>
 <div class="row">
     <div class="col-12 grid-margin stretch-card">
         <div class="card">
@@ -73,9 +83,16 @@
                            aria-label="Listagem e gerenciamento de usuários"
                            data-url="<?= esc(url_to('acessos.listar'), 'attr') ?>"
                            data-marcador-conta="999999999"
-                           data-url-atualizar="<?= esc(url_to('contas.atualizar', 999999999), 'attr') ?>"
-                           data-url-desativar="<?= esc(url_to('contas.desativar', 999999999), 'attr') ?>"
-                           data-url-reativar="<?= esc(url_to('contas.reativar', 999999999), 'attr') ?>"
+                           <?php if ($podeEditarConta) : ?>
+                               data-url-atualizar="<?= esc(url_to('contas.atualizar', 999999999), 'attr') ?>"
+                           <?php endif ?>
+                           <?php if ($podeDesativarConta) : ?>
+                               data-url-desativar="<?= esc(url_to('contas.desativar', 999999999), 'attr') ?>"
+                           <?php endif ?>
+                           <?php if ($podeReativarConta) : ?>
+                               data-url-reativar="<?= esc(url_to('contas.reativar', 999999999), 'attr') ?>"
+                           <?php endif ?>
+                           data-pode-administrar-acessos="<?= $podeAdministrarAcessos ? 'true' : 'false' ?>"
                            data-situacao="<?= esc($situacao, 'attr') ?>"
                            data-traducao="<?= esc(base_url('assets/js/traducao-dataTable/pt_br.json'), 'attr') ?>">
                         <thead>
@@ -98,7 +115,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<?php if ($podeAdministrarAcessos) : ?>
+<?php if ($podeConsultarContas) : ?>
 <script src="<?= esc(base_url('assets/vendor/datatables.net/jquery.dataTables.js'), 'attr') ?>"></script>
 <script src="<?= esc(base_url('assets/vendor/datatables.net-bs4/dataTables.bootstrap4.js'), 'attr') ?>"></script>
 <?php endif ?>

@@ -1,0 +1,15 @@
+| Permissão | Situação da operação | Uso da chave de [`AuthGroups.php`](app/Config/AuthGroups.php) | Para quê |
+| --- | --- | --- | --- |
+| `contas.consultar` | Listagem implementada | **Em uso.** Protege a listagem e controla a exibição da tabela e dos filtros. | Listar, buscar e filtrar contas dentro do escopo autorizado. Sem `acessos.administrar`, a consulta inclui a própria conta e contas de nível inferior. |
+| `contas.criar` | Emissão de convites implementada | **Em uso.** Protege a emissão de convites. | Emitir convites de cadastro. A seleção de grupos além do padrão exige `acessos.administrar`. |
+| `contas.editar` | Edição implementada | **Em uso.** Protege a consulta para edição e a atualização, e controla o botão e o formulário. | Abrir o formulário de edição e alterar dados de outra conta, respeitando a hierarquia e a confirmação de senha do operador. |
+| `contas.desativar` | Desativação implementada | **Em uso.** Protege a operação e controla a exibição da ação. | Desativar contas ativas, respeitando as proteções contra autodesativação e perda do último acesso administrativo essencial. |
+| `contas.reativar` | Reativação implementada | **Em uso.** Protege a operação e controla a exibição da ação. | Reativar contas inativas, com confirmação de senha do operador. |
+| `contas.solicitar_troca_email` | Troca de e-mail implementada junto com a edição | **Não cadastrada.** A solicitação e a confirmação ainda usam `contas.editar` para autorizar o operador. | Autorizar a solicitação de troca excepcional de e-mail separadamente da edição de nome. Revalidar a autorização do operador antes de efetivar a troca. |
+| `acessos.administrar` | Proteção dos fluxos administrativos existentes implementada | **Em uso.** Protege o formulário de grupos e a escolha de grupos em convites. Com `contas.consultar`, permite consultar todas as contas. | Administrar a concessão e a revogação de grupos e permissões. |
+| `grupos.consultar` | Listagem implementada | **Em uso.** Protege a tela e a listagem de grupos e controla a exibição do item de menu. | Listar e buscar grupos ativos e inativos e consultar a contagem de integrantes. |
+| `grupos.criar` | Formulário existente; falta persistir o cadastro | **Cadastrada.** Pode ser usada quando o salvamento for implementado. | Criar grupos. A atribuição de permissões exige autorização para conceder os acessos selecionados. |
+| `grupos.editar` | Edição ainda não implementada | **Cadastrada.** Pode ser usada quando a edição for implementada. | Alterar nome e descrição de grupos. Mudanças nas permissões vinculadas exigem autorização adicional. |
+| `grupos.desativar` | Desativação ainda não implementada | **Cadastrada.** Pode ser usada quando a desativação for implementada. | Desativar grupos ativos. |
+| `grupos.reativar` | Reativação implementada | **Em uso.** Protege a rota e a operação no Service, e controla o botão e o modal. | Reativar grupos inativos. |
+| `contas.excluir` | Fora do escopo; a operação não existe | **Não cadastrada.** | Excluir uma conta. O fluxo disponível é desativar ou reativar. |

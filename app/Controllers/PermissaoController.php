@@ -13,7 +13,7 @@ use Throwable;
 /**
  * Tela de Grupos e permissões (listagem server-side e formulário de criação de grupo).
  *
- * A rota exige `session` e `permission:acessos.administrar`.
+ * As rotas exigem `session` e a permissão de cada operação.
  */
 class PermissaoController extends BaseController
 {
@@ -29,26 +29,30 @@ class PermissaoController extends BaseController
     public function index(): string
     {
         $situacao = $this->request->getGet('situacao') === 'inativos' ? 'inativos' : 'ativos';
+        $operador = auth()->user();
 
         return view('permissao/index', [
-            'situacao'          => $situacao,
-            'urlListar'         => url_to('permissoes.grupos.listar'),
-            'urlReativar'       => url_to('permissoes.grupos.reativar', '999999999'),
-            'destinoCriarGrupo' => url_to('permissoes.grupos.novo'),
-            'versaoCss'         => $this->versaoAsset('assets/css/permissao/index.css'),
-            'versaoJs'          => $this->versaoAsset('assets/js/permissao/index.js'),
+            'situacao'               => $situacao,
+            'urlListar'              => url_to('permissoes.grupos.listar'),
+            'urlReativar'            => url_to('permissoes.grupos.reativar', '999999999'),
+            'destinoCriarGrupo'      => url_to('permissoes.grupos.novo'),
+            'podeReativarGrupo'      => ($operador?->can('grupos.reativar') ?? false) && $situacao === 'inativos',
+            'podeAdministrarAcessos' => $operador?->can('acessos.administrar') ?? false,
+            'versaoCss'              => $this->versaoAsset('assets/css/permissao/index.css'),
+            'versaoJs'               => $this->versaoAsset('assets/js/permissao/index.js'),
         ]);
     }
 
     public function criarGrupo(): string
     {
+        $operador = auth()->user();
         $selecionadas = old('permissoes');
         if (! is_array($selecionadas)) {
             $selecionadas = [];
         }
 
         $categorias = array_merge(
-            $this->permissaoService->listarPermissoesPorCategoria(auth()->user()),
+            $this->permissaoService->listarPermissoesPorCategoria($operador),
             $this->categoriasComplementaresVisuais(),
         );
 
@@ -57,7 +61,7 @@ class PermissaoController extends BaseController
             'permissoesSelecionadas' => array_values(array_filter($selecionadas, 'is_string')),
             'errosCampos'            => session('errors') ?? [],
             'urlSalvar'              => url_to('permissoes.grupos.salvar'),
-            'urlVoltar'              => url_to('permissoes.index'),
+            'urlVoltar'              => url_to($operador?->can('grupos.consultar') ? 'permissoes.index' : 'dashboard'),
             'versaoCss'              => $this->versaoAsset('assets/css/permissao/formulario_grupo.css'),
             'versaoJs'               => $this->versaoAsset('assets/js/permissao/formulario_grupo.js'),
         ]);

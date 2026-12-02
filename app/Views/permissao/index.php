@@ -8,7 +8,9 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('conteudo') ?>
-<?= $this->include('permissao/modals/modal-reativar-grupo') ?>
+<?php if ($podeReativarGrupo) : ?>
+    <?= $this->include('permissao/modals/modal-reativar-grupo') ?>
+<?php endif ?>
 
 <div class="page-header mb-3">
     <h3 class="page-title">Grupos e permissões</h3>
@@ -30,12 +32,14 @@
             <div class="card-body acoes-cabecalho">
                 <h4 class="card-title">Ações</h4>
                 <div class="d-flex flex-wrap gap-2">
-                    <a href="<?= esc($destinoCriarGrupo, 'attr') ?>"
-                       class="btn btn-primary btn-icon-text"
-                       data-destino="<?= esc($destinoCriarGrupo, 'attr') ?>">
-                        <i class="mdi mdi-account-multiple-plus btn-icon-prepend" aria-hidden="true"></i>
-                        Criar grupo
-                    </a>
+                    <?php if ($podeAdministrarAcessos) : ?>
+                        <a href="<?= esc($destinoCriarGrupo, 'attr') ?>"
+                           class="btn btn-primary btn-icon-text"
+                           data-destino="<?= esc($destinoCriarGrupo, 'attr') ?>">
+                            <i class="mdi mdi-account-multiple-plus btn-icon-prepend" aria-hidden="true"></i>
+                            Criar grupo
+                        </a>
+                    <?php endif ?>
 
                     <?php if (($situacao ?? 'ativos') === 'inativos') : ?>
                         <a href="<?= esc(url_to('permissoes.index'), 'attr') ?>?situacao=ativos" class="btn btn-secondary btn-icon-text">
@@ -69,7 +73,10 @@
                     <table class="table table-hover align-middle mb-0 tabela-grupos" id="tabela-grupos"
                            aria-label="Listagem de grupos e permissões"
                            data-url="<?= esc($urlListar, 'attr') ?>"
-                           data-url-reativar="<?= esc($urlReativar, 'attr') ?>"
+                           <?php if ($podeReativarGrupo) : ?>
+                               data-url-reativar="<?= esc($urlReativar, 'attr') ?>"
+                           <?php endif ?>
+                           data-pode-administrar-acessos="<?= $podeAdministrarAcessos ? 'true' : 'false' ?>"
                            data-marcador-grupo="999999999"
                            data-situacao="<?= esc($situacao ?? 'ativos', 'attr') ?>"
                            data-traducao="<?= esc(base_url('assets/js/traducao-dataTable/pt_br.json'), 'attr') ?>">

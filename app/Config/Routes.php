@@ -25,23 +25,37 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
         'filter' => 'permission:contas.reativar',
     ]);
 
-    $routes->group('admin/permissoes', ['filter' => 'permission:acessos.administrar'], static function (RouteCollection $routes): void {
-        $routes->get('/', 'PermissaoController::index', ['as' => 'permissoes.index']);
-        $routes->get('listar', 'PermissaoController::listarGrupos', ['as' => 'permissoes.grupos.listar']);
-        $routes->get('grupos/novo', 'PermissaoController::criarGrupo', ['as' => 'permissoes.grupos.novo']);
-        $routes->post('grupos/novo', 'PermissaoController::salvarGrupo', ['as' => 'permissoes.grupos.salvar']);
-        $routes->post('grupos/(:segment)/reativar', 'PermissaoController::reativarGrupo/$1', ['as' => 'permissoes.grupos.reativar']);
+    $routes->group('admin/permissoes', static function (RouteCollection $routes): void {
+        $routes->get('/', 'PermissaoController::index', [
+            'as'     => 'permissoes.index',
+            'filter' => 'permission:grupos.consultar',
+        ]);
+        $routes->get('listar', 'PermissaoController::listarGrupos', [
+            'as'     => 'permissoes.grupos.listar',
+            'filter' => 'permission:grupos.consultar',
+        ]);
+        $routes->get('grupos/novo', 'PermissaoController::criarGrupo', [
+            'as'     => 'permissoes.grupos.novo',
+            'filter' => 'permission:acessos.administrar',
+        ]);
+        $routes->post('grupos/novo', 'PermissaoController::salvarGrupo', [
+            'as'     => 'permissoes.grupos.salvar',
+            'filter' => 'permission:acessos.administrar',
+        ]);
+        $routes->post('grupos/(:segment)/reativar', 'PermissaoController::reativarGrupo/$1', [
+            'as'     => 'permissoes.grupos.reativar',
+            'filter' => 'permission:grupos.reativar',
+        ]);
     });
 
-    // A tela aceita uma das permissões; a listagem continua restrita à administração de acessos.
     $routes->group('admin/acessos', static function (RouteCollection $routes): void {
         $routes->get('/', 'AcessoController::index', [
             'as'     => 'acessos.index',
-            'filter' => 'permission:contas.criar,acessos.administrar',
+            'filter' => 'permission:contas.consultar,contas.criar,acessos.administrar',
         ]);
         $routes->get('listar', 'AcessoController::listar', [
             'as'     => 'acessos.listar',
-            'filter' => 'permission:acessos.administrar',
+            'filter' => 'permission:contas.consultar',
         ]);
     });
 

@@ -194,7 +194,8 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $ator = auth()->getProvider()->findById($this->usuarioId);
         $this->assertNotNull($ator);
         $ator->activate();
-        $ator->addPermission('acessos.administrar');
+        $ator->removeGroup('superadmin');
+        $ator->addPermission('grupos.reativar');
 
         $resultado = $this->service->reativarGrupo('beta', $this->usuarioId);
         $this->assertTrue($resultado['sucesso'], $resultado['mensagem'] ?? '');
@@ -227,7 +228,8 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $ator = auth()->getProvider()->findById($this->usuarioId);
         $this->assertNotNull($ator);
         $ator->activate();
-        $ator->addPermission('acessos.administrar');
+        $ator->removeGroup('superadmin');
+        $ator->addPermission('grupos.reativar');
 
         $auditoriaComFalha = $this->createMock(\App\Services\AuditoriaService::class);
         $auditoriaComFalha->expects($this->once())
@@ -268,7 +270,14 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $ator = auth()->getProvider()->findById($this->usuarioId);
         $this->assertNotNull($ator);
         $ator->activate();
+        $ator->removeGroup('superadmin');
         $ator->addPermission('acessos.administrar');
+
+        $semPermissaoEspecifica = $this->service->reativarGrupo('alfa', $this->usuarioId);
+        $this->assertFalse($semPermissaoEspecifica['sucesso']);
+        $this->assertSame('GRUPO_REATIVACAO_NAO_AUTORIZADA', $semPermissaoEspecifica['codigo']);
+
+        $ator->addPermission('grupos.reativar');
 
         $jaAtivo = $this->service->reativarGrupo('alfa', $this->usuarioId);
         $this->assertFalse($jaAtivo['sucesso']);

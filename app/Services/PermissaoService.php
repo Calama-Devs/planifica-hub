@@ -257,7 +257,7 @@ class PermissaoService
         }
 
         $ator = $atorId > 0 ? auth()->getProvider()->findById($atorId) : null;
-        if ($ator === null || ! $ator->active || $ator->isBanned() || ! $ator->can('acessos.administrar')) {
+        if ($ator === null || ! $ator->active || $ator->isBanned() || ! $ator->can('grupos.reativar')) {
             return [
                 'sucesso'  => false,
                 'tipo'     => 'permissao',

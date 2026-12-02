@@ -27,6 +27,20 @@ class Contas extends BaseConfig
             > $this->maiorNivel($gruposAlvo ?? [], count($this->hierarquiaGrupos));
     }
 
+    /**
+     * Retorna null quando o operador não tem nível conhecido na hierarquia.
+     *
+     * @param list<string> $gruposOperador
+     *
+     * @return list<string>|null
+     */
+    public function gruposAbaixoDoOperador(array $gruposOperador): ?array
+    {
+        $nivel = $this->maiorNivel($gruposOperador, -1);
+
+        return $nivel < 0 ? null : array_slice($this->hierarquiaGrupos, 0, $nivel);
+    }
+
     /** @param list<string> $grupos */
     private function maiorNivel(array $grupos, int $nivelDesconhecido): int
     {

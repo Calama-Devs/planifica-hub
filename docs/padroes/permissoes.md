@@ -20,12 +20,11 @@ O Shield recusa (`AuthorizationException`) qualquer permissão atribuída a um u
 2. **Merge em memória sem poluição de settings:** O catálogo ativo em runtime é mantido na própria classe `Config\AuthGroups`. Em tempo de execução, o construtor lê as permissões ativas de `permissoes` e mescla em `$permissions` sem persistir no banco via `setting()`. O `sincronizarCatalogo()` assegura a limpeza de qualquer chave residual via `setting()->forget('AuthGroups.permissions')`.
 3. **Imutabilidade total e gerenciamento controlado:** Os identificadores e definições de permissão são estritamente controlados pelo sistema. A criação e a manutenção de permissões ocorrem por configurações em código (`Config\AuthGroups`), migrations e seeds, preservando permanentemente os vínculos de autorização e evitando bypass acidental ou inconsistências com regras de rotas.
 
-## Área administrativa de permissões
+## Área administrativa de grupos e permissões
 
-- **Acesso restrito:** `/admin/permissoes` exige autenticação ativa (`session`) e a permissão administrativa `acessos.administrar` no servidor (filtro de rota do Shield).
-- **Interface exclusiva de consulta:** A tela opera exclusivamente como catálogo informativo das permissões ativas no sistema, listando identificador, descrição e badge de origem (`sistema` ou `customizada`). Não há formulários ou botões de criação, edição ou exclusão manual.
-- **Blindagem de rotas:** Requisições diretas a rotas de alteração manual retornam `404 Not Found`. A alteração do catálogo de permissões é restrita aos mecanismos de desenvolvimento do sistema.
-- **Sincronização de catálogo:** Ao listar as permissões (`PermissaoService::listarPermissoes()`), o sistema concilia automaticamente permissões definidas em código (`AuthGroups.php`) ausentes na tabela `permissoes`, registrando-as como `origem = 'sistema'`.
+- **Consulta de grupos:** A tela `/admin/permissoes` e sua listagem exigem autenticação ativa e `grupos.consultar`.
+- **Operações de grupo:** A reativação exige `grupos.reativar`. O formulário de novo grupo ainda depende de `acessos.administrar` e não persiste o grupo.
+- **Catálogo de permissões:** A alteração do catálogo continua restrita ao código. Ao consultar o catálogo no formulário de grupo, `PermissaoService::listarPermissoes()` registra as permissões nativas ausentes na tabela `permissoes` com `origem = 'sistema'`.
 
 ## Convenção de nomes
 
@@ -46,8 +45,15 @@ O Shield recusa (`AuthorizationException`) qualquer permissão atribuída a um u
 | `contas.desativar` | Desativar contas de usuário | `superadmin` |
 | `contas.reativar` | Reativar contas de usuário | `superadmin` |
 | `acessos.administrar` | Conceder e remover grupos e permissões das contas de usuário | `superadmin` |
+| `grupos.consultar` | Consultar grupos e a quantidade de integrantes | `superadmin` |
+| `grupos.criar` | Criar grupos de usuários | `superadmin` |
+| `grupos.editar` | Editar o nome e a descrição de grupos | `superadmin` |
+| `grupos.desativar` | Desativar grupos ativos | `superadmin` |
+| `grupos.reativar` | Reativar grupos inativos | `superadmin` |
 
 - `acessos.administrar` fica num contexto separado de `contas` para que uma concessão a `contas` nunca libere, por engano, a administração de acessos.
+- `contas.consultar` protege a listagem de contas. Sem `acessos.administrar`, o operador pode consultar a própria conta e contas abaixo de seu nível na hierarquia, incluindo nas buscas e contagens.
+- `grupos.criar`, `grupos.editar` e `grupos.desativar` estão no catálogo para uso quando as respectivas operações forem entregues.
 - A matriz concede cada permissão de forma explícita, sem curinga (`contas.*`). Assim fica verificável quem tem cada permissão, e uma permissão nova só chega a um grupo por decisão registrada na entrega.
 - Os grupos `developer`, `user` (grupo padrão de quem se cadastra) e `beta` não têm permissões administrativas (menor privilégio, manual 11.3).
 
@@ -121,7 +127,7 @@ Todas as permissões são gerenciadas e versionadas de forma controlada pelo sis
 2. Escolha o identificador seguindo a convenção e confira no catálogo que ainda não existe permissão para a mesma ação.
 3. Acrescente em `$permissions` (`app/Config/AuthGroups.php`), com descrição em português.
 4. Conceda aos grupos em `$matrix`, explicitamente e pelo menor privilégio.
-5. Execute o seeder (`php spark db:seed PermissoesSeeder`) para atualizar a tabela local (a listagem em `/admin/permissoes` também reconcilia automaticamente permissões de código ausentes na base).
+5. Execute o seeder (`php spark db:seed PermissoesSeeder`) para atualizar a tabela local. A consulta ao catálogo de permissões no formulário de novo grupo também reconcilia permissões de código ausentes na base.
 6. Proteja a rota com `permission:` e repita a checagem no Service quando a operação for sensível.
 7. Teste (automatizado e manual), inclusive acesso direto negado, conforme o [roteiro de testes](validacao-e-testes.md), e atualize a tabela deste documento.
 8. Na descrição da entrega, marque "Altera permissões ou regras de acesso" e informe quais grupos receberam a permissão.
