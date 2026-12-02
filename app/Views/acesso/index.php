@@ -19,6 +19,10 @@
 <?= $this->include('acesso/modals/modal-alterar-grupos') ?>
 <?= $this->include('acesso/modals/modal-confirmar-senha-admin') ?>
 <?php endif ?>
+<?php if ($podeVerConvites) : ?>
+<?= $this->include('acesso/modals/modal-reenviar-convite') ?>
+<?= $this->include('acesso/modals/modal-convites') ?>
+<?php endif ?>
 
 <div class="page-header mb-3">
     <h3 class="page-title">Gerenciamento de Usuários</h3>
@@ -41,7 +45,8 @@
                 <h4 class="card-title">Ações</h4>
                 <div class="d-flex flex-wrap gap-2">
                     <?php if ($podeCriarConta) : ?>
-                        <button type="button" class="btn btn-primary btn-icon-text" data-bs-toggle="modal" data-bs-target="#modal-adicionar-usuario">
+                        <button type="button" class="btn btn-primary btn-icon-text"
+                                data-bs-toggle="modal" data-bs-target="#modal-adicionar-usuario">
                             <i class="mdi mdi-account-plus btn-icon-prepend" aria-hidden="true"></i> Adicionar Usuário
                         </button>
                     <?php endif ?>
@@ -56,6 +61,13 @@
                                 <i class="mdi mdi-account-off btn-icon-prepend" aria-hidden="true"></i> Usuários Inativos
                             </a>
                         <?php endif ?>
+                    <?php endif ?>
+
+                    <?php if ($podeVerConvites) : ?>
+                        <button type="button" class="btn btn-secondary btn-icon-text"
+                                data-bs-toggle="modal" data-bs-target="#modal-convites">
+                            <i class="mdi mdi-email-outline btn-icon-prepend" aria-hidden="true"></i> Convites
+                        </button>
                     <?php endif ?>
                 </div>
             </div>
@@ -103,4 +115,7 @@
 <script src="<?= esc(base_url('assets/vendor/datatables.net-bs4/dataTables.bootstrap4.js'), 'attr') ?>"></script>
 <?php endif ?>
 <script src="<?= esc(base_url('assets/js/acesso/index.js'), 'attr') ?>?v=<?= filemtime(FCPATH . 'assets/js/acesso/index.js') ?>"></script>
+<?php if ($podeVerConvites) : ?>
+<script src="<?= esc(base_url('assets/js/acesso/convites.js'), 'attr') ?>?v=<?= filemtime(FCPATH . 'assets/js/acesso/convites.js') ?>"></script>
+<?php endif ?>
 <?= $this->endSection() ?>

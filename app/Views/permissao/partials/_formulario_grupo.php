@@ -32,6 +32,8 @@ $rotuloBotaoSalvar      = $rotuloBotaoSalvar ?? 'Salvar grupo';
                         <div class="invalid-feedback">
                             <?= esc((string) ($errosCampos['nome'] ?? 'Informe o nome do grupo (mínimo 3 caracteres).')) ?>
                         </div>
+                        <div class="form-text text-muted">Mínimo de 3 e máximo de 80 caracteres.</div>
+                        <div id="contador-grupo-nome" class="form-text text-muted text-end"></div>
                     </div>
 
                     <div class="mb-4">
@@ -45,6 +47,8 @@ $rotuloBotaoSalvar      = $rotuloBotaoSalvar ?? 'Salvar grupo';
                         <?php if (isset($errosCampos['descricao'])) : ?>
                             <div class="invalid-feedback"><?= esc((string) $errosCampos['descricao']) ?></div>
                         <?php endif ?>
+                        <div class="form-text text-muted">Máximo de 255 caracteres.</div>
+                        <div id="contador-grupo-descricao" class="form-text text-muted text-end"></div>
                     </div>
 
                     <div class="d-flex flex-wrap justify-content-end gap-2">

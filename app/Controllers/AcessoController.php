@@ -32,15 +32,20 @@ class AcessoController extends BaseController
             $situacao = 'ativos';
         }
 
-        $operador                 = auth()->user();
+        $operador               = auth()->user();
+        $podeCriarConta         = $operador !== null && $operador->can('contas.criar');
         $podeAdministrarAcessos = $operador !== null && $operador->can('acessos.administrar');
 
+        $podeVerConvites = $podeCriarConta || $podeAdministrarAcessos;
+
         return view('acesso/index', [
-            'situacao'                => $situacao,
-            'gruposDisponiveis'       => $podeAdministrarAcessos ? $this->acessoService->gruposDisponiveis() : [],
-            'podeCriarConta'          => $operador !== null && $operador->can('contas.criar'),
+            'situacao'               => $situacao,
+            'gruposDisponiveis'      => $podeAdministrarAcessos ? $this->acessoService->gruposDisponiveis() : [],
+            'podeCriarConta'         => $podeCriarConta,
             'podeAdministrarAcessos' => $podeAdministrarAcessos,
-            'formularioEmModal'       => true,
+            'podeVerConvites'        => $podeVerConvites,
+            'convitesPendentes'      => $podeVerConvites ? service('conviteService')->contarPendentes() : 0,
+            'formularioEmModal'      => true,
         ]);
     }
 
