@@ -94,6 +94,7 @@ $(document).ready(function () {
     var $formLogout = $('#botao-sair').closest('form');
     var tipoSaida = 'link';
     var sentinelaVoltar = false;
+    var nivelSentinela = 0;
 
     function abrirModalSaida(destino, tipo) {
         tipoSaida = tipo;
@@ -103,10 +104,18 @@ $(document).ready(function () {
 
     // Ao alterar o formulario, cria uma entrada extra no historico. Assim o
     // botao Voltar do navegador fica na tela e abre o mesmo aviso das outras saidas.
+    // O nivel conta quantas entradas extras ja existem no historico (por exemplo,
+    // se a pagina foi recarregada), para voltar a quantidade certa ao sair.
+    function criarEntradaHistorico() {
+        var base = (history.state && history.state.grupoNivel) || 0;
+        nivelSentinela = base + 1;
+        history.pushState({ grupoNivel: nivelSentinela }, '', location.href);
+    }
+
     function registrarSentinelaVoltar() {
         if (sentinelaVoltar) return;
         sentinelaVoltar = true;
-        history.pushState({ grupoSentinela: true }, '', location.href);
+        criarEntradaHistorico();
     }
 
     $(window).on('popstate', function () {
@@ -115,7 +124,7 @@ $(document).ready(function () {
             history.back();
             return;
         }
-        history.pushState({ grupoSentinela: true }, '', location.href);
+        criarEntradaHistorico();
         abrirModalSaida('#', 'voltar');
     });
 
@@ -140,8 +149,8 @@ $(document).ready(function () {
             $formLogout[0].submit();
         } else if (tipoSaida === 'voltar') {
             e.preventDefault();
-            // Volta duas entradas: a extra criada por nos e a da propria tela.
-            history.go(-2);
+            // Volta as entradas extras criadas por nos e mais a da propria tela.
+            history.go(-(nivelSentinela + 1));
         }
     });
 
