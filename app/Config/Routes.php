@@ -29,6 +29,7 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
         $routes->get('/', 'PermissaoController::index', ['as' => 'permissoes.index']);
         $routes->get('grupos/novo', 'PermissaoController::criarGrupo', ['as' => 'permissoes.grupos.novo']);
         $routes->post('grupos/novo', 'PermissaoController::salvarGrupo', ['as' => 'permissoes.grupos.salvar']);
+        $routes->post('grupos/(:segment)/reativar', 'PermissaoController::reativarGrupo/$1', ['as' => 'permissoes.grupos.reativar']);
     });
 
     // A tela aceita uma das permissões; a listagem continua restrita à administração de acessos.
@@ -44,6 +45,8 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
     });
 
     $routes->post('admin/convites', 'ConviteController::emitir', ['as' => 'convites.emitir', 'filter' => 'permission:contas.criar']);
+    $routes->get('admin/convites/listar', 'ConviteController::listar', ['as' => 'convites.listar', 'filter' => 'permission:contas.criar,acessos.administrar']);
+    $routes->post('admin/convites/(:num)/reenviar', 'ConviteController::reenviar/$1', ['as' => 'convites.reenviar', 'filter' => 'permission:contas.criar']);
     // A área de acessos consome estes endpoints JSON; Controller e Service repetem a autorização.
     $routes->get('admin/contas/(:num)', 'ContaController::consultar/$1', [
         'as' => 'contas.consultar',
@@ -90,6 +93,6 @@ $routes->post('reset-password', 'RedefinirSenhaController::atualizar');
 $routes->post('reset-password/cancelar', 'RedefinirSenhaController::cancelar');
 
 // Finalização de cadastro por convite.
-$routes->get('finalizar-cadastro', 'FinalizarCadastroController::index', ['as' => 'finalizar_cadastro']);
-$routes->post('finalizar-cadastro', 'FinalizarCadastroController::concluir', ['as' => 'finalizar_cadastro.concluir', 'filter' => 'auth-rates']);
-$routes->get('convite/finalizar', 'FinalizarCadastroController::index', ['as' => 'convite.finalizar']);
+$routes->get('finalizar-cadastro', 'ConviteController::index', ['as' => 'finalizar_cadastro']);
+$routes->post('finalizar-cadastro', 'ConviteController::concluir', ['as' => 'finalizar_cadastro.concluir', 'filter' => 'auth-rates']);
+$routes->get('convite/finalizar', 'ConviteController::index', ['as' => 'convite.finalizar']);

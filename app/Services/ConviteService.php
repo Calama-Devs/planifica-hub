@@ -11,11 +11,153 @@ use Throwable;
 
 class ConviteService
 {
+    private const VALIDADE_CONVITE_MINUTOS = 30;
+
+    public const ESTADO_VALIDO = 'valido';
+    public const ESTADO_EXPIRADO = 'expirado';
+    public const ESTADO_INVALIDO = 'invalido';
+    public const ESTADO_UTILIZADO = 'utilizado';
+
     private AuditoriaService $auditoria;
 
     public function __construct(?AuditoriaService $auditoria = null)
     {
         $this->auditoria = $auditoria ?? service('auditoriaService');
+    }
+
+    public function contarPendentes(): int
+    {
+        return (int) model(ConviteModel::class, false)->where('status', 'pendente')->countAllResults();
+    }
+
+    /**
+     * @return array{
+     *     total: int,
+     *     filtrados: int,
+     *     convites: list<array{
+     *         id: int, email: string, grupos: list<string>,
+     *         status: string, expira_em: string, emitido_em: string, pode_reenviar: bool
+     *     }>
+     * }
+     */
+    public function listarConvites(
+        int $inicio = 0,
+        int $limite = 10,
+        string $pesquisa = '',
+        string $situacao = ''
+    ): array {
+        $inicio   = max(0, $inicio);
+        $limite   = max(1, min($limite, 100));
+        $pesquisa = trim($pesquisa);
+
+        $modeloTotal = model(ConviteModel::class, false);
+        if ($situacao !== '') {
+            $modeloTotal->where('status', $situacao);
+        }
+        $total = $modeloTotal->countAllResults();
+
+        $modeloFiltrado = model(ConviteModel::class, false);
+        if ($situacao !== '') {
+            $modeloFiltrado->where('status', $situacao);
+        }
+        if ($pesquisa !== '') {
+            $modeloFiltrado->like('email', $pesquisa);
+        }
+
+        $filtrados = $pesquisa === '' ? $total : $modeloFiltrado->countAllResults(false);
+
+        $registros = $modeloFiltrado
+            ->select('id, email, grupos, status, expira_em, created_at')
+            ->orderBy('created_at', 'DESC')
+            ->findAll($limite, $inicio);
+
+        $configGrupos = config(AuthGroups::class)->groups;
+        $usuario      = auth()->user();
+        $podeReenviar = $usuario !== null && $usuario->can('contas.criar');
+
+        $convites = array_map(function (array $convite) use ($configGrupos, $podeReenviar): array {
+            $grupos = [];
+            if (! empty($convite['grupos'])) {
+                $slugs = json_decode((string) $convite['grupos'], true);
+                if (is_array($slugs)) {
+                    foreach ($slugs as $slug) {
+                        $grupos[] = $configGrupos[$slug]['title'] ?? $slug;
+                    }
+                }
+            }
+
+            return [
+                'id'           => (int) $convite['id'],
+                'email'        => (string) $convite['email'],
+                'grupos'       => $grupos,
+                'status'       => (string) $convite['status'],
+                'expira_em'    => (string) $convite['expira_em'],
+                'emitido_em'   => (string) $convite['created_at'],
+                'pode_reenviar' => $podeReenviar && in_array($convite['status'], ['pendente', 'expirado'], true),
+            ];
+        }, $registros);
+
+        return [
+            'total'     => $total,
+            'filtrados' => $filtrados,
+            'convites'  => $convites,
+        ];
+    }
+
+    /** @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string} */
+    public function reenviarConvite(int $conviteId): array
+    {
+        $usuario = auth()->user();
+        if ($usuario === null || ! $usuario->can('contas.criar')) {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'permissao',
+                'codigo'   => 'CONTAS_SEM_PERMISSAO',
+                'mensagem' => 'Sem permissão para reenviar convites.',
+            ];
+        }
+
+        $convite = model(ConviteModel::class, false)->find($conviteId);
+
+        if ($convite === null) {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'nao_encontrado',
+                'codigo'   => 'CONVITE_NAO_ENCONTRADO',
+                'mensagem' => 'Convite não encontrado.',
+            ];
+        }
+
+        if (! in_array($convite['status'], ['pendente', 'expirado'], true)) {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'regra_negocio',
+                'codigo'   => 'CONVITE_NAO_REENVIVEL',
+                'mensagem' => 'Este convite não pode ser reenviado.',
+            ];
+        }
+
+        $email  = (string) $convite['email'];
+        $grupos = [];
+
+        if (! empty($convite['grupos'])) {
+            $decoded = json_decode((string) $convite['grupos'], true);
+            if (is_array($decoded)) {
+                $grupos = array_values(array_filter($decoded, 'is_string'));
+            }
+        }
+
+        // A expiração do convite anterior acontece dentro da transação de registrarEEnviar,
+        // garantindo que o rollback desfaça o estado em caso de falha no banco.
+        $anteriorId = $convite['status'] === 'pendente' ? $conviteId : null;
+
+        return $this->registrarEEnviar(
+            $email,
+            self::VALIDADE_CONVITE_MINUTOS,
+            $grupos,
+            'reenviar_convite',
+            $anteriorId
+        );
     }
 
     /** @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string} */
@@ -37,19 +179,6 @@ class ConviteService
         }
 
         $email = strtolower(trim($emailInformado));
-        if (
-            filter_var($email, FILTER_VALIDATE_EMAIL) === false
-            || ! str_ends_with($email, '@ifro.edu.br')
-            || substr_count($email, '@') !== 1
-        ) {
-            return [
-                'sucesso'  => false,
-                'tipo'     => 'validacao',
-                'codigo'   => 'CONVITE_EMAIL_INVALIDO',
-                'mensagem' => 'Informe um e-mail institucional @ifro.edu.br válido.',
-            ];
-        }
-
         if (auth()->getProvider()->findByCredentials(['email' => $email]) !== null) {
             return [
                 'sucesso'  => false,
@@ -59,12 +188,231 @@ class ConviteService
             ];
         }
 
-        return $this->registrarEEnviar($email, config('Convite')->validadeMinutos, $grupos);
+        return $this->registrarEEnviar($email, self::VALIDADE_CONVITE_MINUTOS, $grupos);
+    }
+
+    /** @return array<string, mixed> */
+    public function validarConvite(?string $token): array
+    {
+        if ($token === null || ! preg_match('/^[a-zA-Z0-9_-]{8,128}$/', trim($token))) {
+            return $this->estado(
+                self::ESTADO_INVALIDO,
+                'CONVITE_INVALIDO',
+                'Este link de convite não está disponível para utilização.'
+            );
+        }
+        try {
+            $convite = model(ConviteModel::class)->where('token_hash', hash('sha256', trim($token)))->first();
+        } catch (Throwable $erro) {
+            log_message('error', 'Falha na consulta do convite. Exceção {tipo}.', ['tipo' => $erro::class]);
+            return $this->estado(
+                'erro_temporario',
+                'CONVITE_ERRO',
+                'Não foi possível consultar o convite. Tente novamente.'
+            );
+        }
+        if ($convite === null) {
+            return $this->estado(
+                self::ESTADO_INVALIDO,
+                'CONVITE_NAO_ENCONTRADO',
+                'Este link de convite não está disponível para utilização.'
+            );
+        }
+        if ($convite['status'] === 'consumido') {
+            return $this->estado(self::ESTADO_UTILIZADO, 'CONVITE_UTILIZADO', 'Este convite já foi utilizado.');
+        }
+        if ($convite['status'] === 'expirado') {
+            return $this->estado(self::ESTADO_EXPIRADO, 'CONVITE_EXPIRADO', 'O prazo deste convite terminou.');
+        }
+        if ($convite['status'] !== 'pendente') {
+            return $this->estado(
+                self::ESTADO_INVALIDO,
+                'CONVITE_INDISPONIVEL',
+                'Este link de convite não está disponível para utilização.'
+            );
+        }
+        if (strtotime($convite['expira_em']) <= time()) {
+            return $this->estado(self::ESTADO_EXPIRADO, 'CONVITE_EXPIRADO', 'O prazo deste convite terminou.');
+        }
+        try {
+            $contaExistente = auth()->getProvider()->findByCredentials(['email' => $convite['email']]);
+        } catch (Throwable $erro) {
+            log_message('error', 'Falha na consulta da conta convidada. Exceção {tipo}.', ['tipo' => $erro::class]);
+            return $this->estado(
+                'erro_temporario',
+                'CONVITE_ERRO',
+                'Não foi possível consultar o convite. Tente novamente.'
+            );
+        }
+        if ($contaExistente !== null) {
+            return $this->estado(
+                self::ESTADO_INVALIDO,
+                'CONVITE_CONTA_EXISTENTE',
+                'Este link de convite não está disponível para utilização.'
+            );
+        }
+        $grupos = $this->gruposDoConvite($convite['grupos']);
+        if ($grupos === null) {
+            return $this->estado(
+                self::ESTADO_INVALIDO,
+                'CONVITE_GRUPO_INVALIDO',
+                'Este link de convite não está disponível para utilização.'
+            );
+        }
+        $gruposDisponiveis = config(AuthGroups::class)->groups;
+        return [
+            'sucesso'  => true,
+            'tipo'     => 'sucesso',
+            'codigo'   => 'CONVITE_VALIDO',
+            'estado'   => self::ESTADO_VALIDO,
+            'mensagem' => 'Convite válido.',
+            'dados'    => [
+                'token'  => trim($token),
+                'email'  => $convite['email'],
+                'grupos' => array_map(
+                    static fn (string $grupo): array => [
+                        'codigo' => $grupo,
+                        'rotulo' => $gruposDisponiveis[$grupo]['title'] . ' (' . $grupo . ')',
+                    ],
+                    $grupos
+                ),
+            ],
+        ];
+    }
+
+    /** @param array{token:string,nome_completo:string,password:string,password_confirm:string} $dados */
+    public function concluirCadastro(array $dados): array
+    {
+        if (auth()->loggedIn()) {
+            return [
+                'sucesso' => false,
+                'tipo' => 'regra_negocio',
+                'codigo' => 'SESSAO_ATIVA',
+                'mensagem' => 'Você já está conectado em outra conta. Saia dessa conta e abra o convite novamente, '
+                    . 'ou abra o link em uma janela anônima.',
+            ];
+        }
+        $db = db_connect();
+        $convites = model(ConviteModel::class);
+        $tokenHash = hash('sha256', trim($dados['token']));
+        try {
+            $db->transException(true)->transBegin();
+            $agora = date('Y-m-d H:i:s');
+            if (! $convites->consumirPendente($tokenHash, $agora)) {
+                $db->transRollback();
+                return [
+                    'sucesso' => false,
+                    'tipo' => 'regra_negocio',
+                    'codigo' => 'CONVITE_INDISPONIVEL',
+                    'mensagem' => 'Este convite é inválido, expirou ou já foi utilizado. '
+                        . 'Confira o link ou solicite um novo convite ao responsável.',
+                ];
+            }
+            $convite = $convites->where('token_hash', $tokenHash)->first();
+            if (
+                $convite === null
+                || auth()->getProvider()->findByCredentials(['email' => $convite['email']]) !== null
+            ) {
+                throw new \RuntimeException('Convite ou e-mail indisponível.');
+            }
+            $provider = auth()->getProvider();
+            $grupos = $this->gruposDoConvite($convite['grupos']);
+            if ($grupos === null) {
+                throw new \RuntimeException('Grupos do convite inválidos.');
+            }
+            $user = $provider->createNewUser([
+                'nome_completo' => $dados['nome_completo'],
+                'email' => $convite['email'],
+                'password' => $dados['password'],
+                'active' => true,
+            ]);
+            $validacaoSenha = service('passwords')->check($dados['password'], $user);
+            if (! $validacaoSenha->isOK()) {
+                $db->transRollback();
+                return [
+                    'sucesso' => false,
+                    'tipo' => 'validacao',
+                    'codigo' => 'SENHA_INVALIDA',
+                    'mensagem' => 'A senha não atende aos requisitos de segurança. '
+                        . 'Escolha uma senha menos comum e que não contenha dados pessoais.',
+                ];
+            }
+            if (! $provider->save($user)) {
+                throw new \RuntimeException('Falha ao criar usuário.');
+            }
+            $user = $provider->findById((int) $provider->getInsertID());
+            if ($user === null) {
+                throw new \RuntimeException('Usuário criado não encontrado.');
+            }
+            $user->addGroup(...$grupos);
+            $this->auditoria->registrar([
+                'modulo' => 'convites',
+                'acao' => 'concluir_cadastro',
+                'entidade_tipo' => 'usuario',
+                'entidade_id' => (string) $user->id,
+                'descricao' => 'Cadastro concluído por convite ' . $convite['id']
+                    . ', emitido por ' . $convite['emissor_id'] . '.',
+                'resultado' => 'concluida',
+            ]);
+            if ($db->transStatus() === false || ! $db->transCommit()) {
+                throw new \RuntimeException('Falha na transação.');
+            }
+            return [
+                'sucesso' => true,
+                'tipo' => 'sucesso',
+                'codigo' => 'CADASTRO_CONCLUIDO',
+                'mensagem' => 'Cadastro concluído. Faça login para continuar.',
+            ];
+        } catch (Throwable $erro) {
+            $db->transRollback();
+            log_message('error', 'Falha ao concluir cadastro por convite. Exceção {tipo}.', ['tipo' => $erro::class]);
+            return [
+                'sucesso' => false,
+                'tipo' => 'inesperado',
+                'codigo' => 'CADASTRO_FALHOU',
+                'mensagem' => 'Não foi possível concluir o cadastro. Tente novamente.',
+            ];
+        }
+    }
+
+    private function estado(string $estado, string $codigo, string $mensagem): array
+    {
+        return [
+            'sucesso' => false,
+            'tipo' => 'regra_negocio',
+            'codigo' => $codigo,
+            'estado' => $estado,
+            'mensagem' => $mensagem,
+            'dados' => null,
+        ];
+    }
+
+    /** @return list<string>|null */
+    private function gruposDoConvite(?string $gruposJson): ?array
+    {
+        if ($gruposJson === null) {
+            return [config(AuthGroups::class)->defaultGroup];
+        }
+        $grupos = json_decode($gruposJson, true);
+        if (! is_array($grupos) || ! array_is_list($grupos) || $grupos === []) {
+            return null;
+        }
+        foreach ($grupos as $grupo) {
+            if (! is_string($grupo) || ! isset(config(AuthGroups::class)->groups[$grupo])) {
+                return null;
+            }
+        }
+        return $grupos;
     }
 
     /** @param list<string> $grupos */
-    private function registrarEEnviar(string $email, int $validadeMinutos, array $grupos): array
-    {
+    private function registrarEEnviar(
+        string $email,
+        int $validadeMinutos,
+        array $grupos,
+        string $acao = 'emitir_convite',
+        ?int $conviteAnteriorId = null
+    ): array {
         $configuracaoEmail = config(EmailConfig::class);
         $remetenteEmail    = trim($configuracaoEmail->fromEmail);
         $remetenteNome     = trim($configuracaoEmail->fromName);
@@ -95,6 +443,13 @@ class ConviteService
                 throw new \RuntimeException('Não foi possível expirar os convites anteriores.');
             }
 
+            if ($conviteAnteriorId !== null) {
+                model(ConviteModel::class, false)->update($conviteAnteriorId, [
+                    'status'         => 'expirado',
+                    'email_pendente' => null,
+                ]);
+            }
+
             if ($convites->buscarPendenteValidoPorEmail($email, $agora) !== null) {
                 $db->transRollback();
 
@@ -122,7 +477,7 @@ class ConviteService
 
             $this->auditoria->registrar([
                 'modulo'        => 'convites',
-                'acao'          => 'emitir_convite',
+                'acao'          => $acao,
                 'entidade_tipo' => 'convite',
                 'entidade_id'   => (string) $conviteId,
                 'descricao'     => 'Convite registrado para envio.',
@@ -158,15 +513,6 @@ class ConviteService
         } catch (Throwable $erro) {
             if (! $etapaEnvio) {
                 $db->transRollback();
-            }
-
-            if (! $etapaEnvio && $convites->buscarPendenteValidoPorEmail($email, $agora) !== null) {
-                return [
-                    'sucesso'  => false,
-                    'tipo'     => 'regra_negocio',
-                    'codigo'   => 'CONVITE_PENDENTE',
-                    'mensagem' => 'Já existe um convite válido para este e-mail.',
-                ];
             }
 
             log_message(
@@ -209,7 +555,10 @@ class ConviteService
         $grupos = [];
 
         foreach ($gruposInformados as $grupo) {
-            if (! is_string($grupo) || trim($grupo) === '') {
+            if (is_string($grupo)) {
+                $grupo = trim($grupo);
+            }
+            if (! is_string($grupo) || $grupo === '') {
                 return [
                     'sucesso'  => false,
                     'tipo'     => 'validacao',
@@ -218,7 +567,7 @@ class ConviteService
                 ];
             }
 
-            $grupos[] = trim($grupo);
+            $grupos[] = $grupo;
         }
 
         $grupos = array_values(array_unique($grupos));

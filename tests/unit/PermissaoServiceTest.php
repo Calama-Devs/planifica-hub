@@ -57,7 +57,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
         if ($this->db->tableExists('eventos_auditoria')) {
             $this->db->table('eventos_auditoria')
                 ->where('modulo', 'permissoes')
-                ->whereIn('acao', ['listar_grupos', 'consultar_grupo'])
+                ->whereIn('acao', ['listar_grupos', 'consultar_grupo', 'reativar_grupo'])
                 ->delete();
         }
 
@@ -202,7 +202,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $grupoModel->insert(['identificador' => 'admin', 'ativo' => false]);
 
         $grupo = $this->service->buscarGrupoPorIdentificador('admin');
-        $listagem = $this->service->listarGrupos();
+        $listagem = $this->service->listarGrupos(0, 10, '', 'inativos');
         $grupoListagem = array_column($listagem['grupos'], null, 'identificador')['admin'];
 
         $this->assertNotNull($grupo);
@@ -405,6 +405,117 @@ final class PermissaoServiceTest extends CIUnitTestCase
             'entidade_id' => null,
             'resultado'   => 'concluida',
         ]);
+    }
+
+    public function testListarGruposFiltraAtivosEInativosEReativaGrupoComSucesso(): void
+    {
+        service('settings')->set('AuthGroups.groups', [
+            'alfa' => ['title' => 'Grupo Alfa', 'description' => 'Primeiro'],
+            'beta' => ['title' => 'Grupo Beta', 'description' => 'Segundo'],
+        ]);
+        service('settings')->set('AuthGroups.gruposInativos', ['beta']);
+        model(GrupoModel::class)->insert(['identificador' => 'beta', 'ativo' => false]);
+
+        $ativos = $this->service->listarGrupos(0, 10, '', 'ativos');
+        $this->assertCount(1, $ativos['grupos']);
+        $this->assertSame('alfa', $ativos['grupos'][0]['identificador']);
+
+        $inativos = $this->service->listarGrupos(0, 10, '', 'inativos');
+        $this->assertCount(1, $inativos['grupos']);
+        $this->assertSame('beta', $inativos['grupos'][0]['identificador']);
+        $this->assertFalse($inativos['grupos'][0]['ativo']);
+
+        $ator = auth()->getProvider()->findById($this->usuarioId);
+        $this->assertNotNull($ator);
+        $ator->activate();
+        $ator->addPermission('acessos.administrar');
+
+        $resultado = $this->service->reativarGrupo('beta', $this->usuarioId);
+        $this->assertTrue($resultado['sucesso'], $resultado['mensagem'] ?? '');
+        $this->assertSame('sucesso', $resultado['tipo']);
+        $this->assertSame('GRUPO_REATIVADO', $resultado['codigo']);
+
+        $inativosApos = $this->service->listarGrupos(0, 10, '', 'inativos');
+        $this->assertCount(0, $inativosApos['grupos']);
+        $this->seeInDatabase('grupos', ['identificador' => 'beta', 'ativo' => true]);
+
+        $ativosApos = $this->service->listarGrupos(0, 10, '', 'ativos');
+        $this->assertCount(2, $ativosApos['grupos']);
+
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo'        => 'permissoes',
+            'acao'          => 'reativar_grupo',
+            'entidade_tipo' => 'grupo',
+            'entidade_id'   => 'beta',
+            'resultado'     => 'concluida',
+        ]);
+    }
+
+    public function testReativarGrupoReverteAlteracaoQuandoAuditoriaFalha(): void
+    {
+        service('settings')->set('AuthGroups.groups', [
+            'alfa' => ['title' => 'Grupo Alfa', 'description' => 'Primeiro'],
+            'beta' => ['title' => 'Grupo Beta', 'description' => 'Segundo'],
+        ]);
+        service('settings')->set('AuthGroups.gruposInativos', ['beta']);
+        model(GrupoModel::class)->insert(['identificador' => 'beta', 'ativo' => false]);
+
+        $ator = auth()->getProvider()->findById($this->usuarioId);
+        $this->assertNotNull($ator);
+        $ator->activate();
+        $ator->addPermission('acessos.administrar');
+
+        $auditoriaComFalha = $this->createMock(\App\Services\AuditoriaService::class);
+        $auditoriaComFalha->expects($this->once())
+            ->method('registrar')
+            ->willThrowException(new \RuntimeException('Falha simulada na auditoria.'));
+
+        $servicoComFalha = new PermissaoService(auditoria: $auditoriaComFalha);
+        $resultado       = $servicoComFalha->reativarGrupo('beta', $this->usuarioId);
+
+        $this->assertFalse($resultado['sucesso']);
+        $this->assertSame('inesperado', $resultado['tipo']);
+        $this->assertSame('GRUPO_REATIVACAO_INDISPONIVEL', $resultado['codigo']);
+
+        $inativosApos = $this->service->listarGrupos(0, 10, '', 'inativos');
+        $this->assertCount(1, $inativosApos['grupos']);
+        $this->assertSame('beta', $inativosApos['grupos'][0]['identificador']);
+
+        $this->seeInDatabase('grupos', ['identificador' => 'beta', 'ativo' => false]);
+        $this->dontSeeInDatabase('eventos_auditoria', [
+            'modulo'      => 'permissoes',
+            'acao'        => 'reativar_grupo',
+            'entidade_id' => 'beta',
+            'resultado'   => 'concluida',
+        ]);
+    }
+
+    public function testReativarGrupoFalhaSemPermissaoOuParaGrupoJaAtivo(): void
+    {
+        service('settings')->set('AuthGroups.groups', [
+            'alfa' => ['title' => 'Grupo Alfa', 'description' => 'Primeiro'],
+        ]);
+        service('settings')->set('AuthGroups.gruposInativos', []);
+
+        $semPermissao = $this->service->reativarGrupo('alfa', 0);
+        $this->assertFalse($semPermissao['sucesso']);
+        $this->assertSame('permissao', $semPermissao['tipo']);
+        $this->assertSame('GRUPO_REATIVACAO_NAO_AUTORIZADA', $semPermissao['codigo']);
+
+        $ator = auth()->getProvider()->findById($this->usuarioId);
+        $this->assertNotNull($ator);
+        $ator->activate();
+        $ator->addPermission('acessos.administrar');
+
+        $jaAtivo = $this->service->reativarGrupo('alfa', $this->usuarioId);
+        $this->assertFalse($jaAtivo['sucesso']);
+        $this->assertSame('regra_negocio', $jaAtivo['tipo']);
+        $this->assertSame('GRUPO_JA_ATIVO', $jaAtivo['codigo']);
+
+        $inexistente = $this->service->reativarGrupo('nao-existe', $this->usuarioId);
+        $this->assertFalse($inexistente['sucesso']);
+        $this->assertSame('nao_encontrado', $inexistente['tipo']);
+        $this->assertSame('GRUPO_NAO_ENCONTRADO', $inexistente['codigo']);
     }
 
     public function testListarPermissoesPorCategoriaAgrupaERespeitaPermissoesDoOperador(): void

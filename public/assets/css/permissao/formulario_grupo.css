@@ -88,3 +88,10 @@
     outline: 2px solid #58a6ff;
     outline-offset: 2px;
 }
+
+#grupo-descricao {
+    min-height: 7rem;
+    max-height: 15rem;
+    resize: none;
+    overflow-y: auto;
+}

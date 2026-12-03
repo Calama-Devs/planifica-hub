@@ -107,8 +107,11 @@ Os identificadores, nomes e descrições dos grupos continuam vindo de
 respeita sobrescritas persistidas em Settings. A tabela `grupos` complementa
 essa fonte apenas com a situação (`ativo`) e timestamps; não substitui nem
 reescreve os grupos, vínculos do Shield ou a matriz de permissões. A situação
-ausente na tabela é tratada como ativa. Consultas não sincronizam nem gravam
-grupos. `GrupoUsuarioModel` conta usuários distintos em
+considera também `AuthGroups.gruposInativos` para manter a compatibilidade com
+os grupos inativados pelo Shield. O grupo está ativo quando nenhuma das duas
+fontes indica inativação. A reativação atualiza as fontes aplicáveis e grava
+a auditoria na mesma transação. Consultas não sincronizam nem gravam grupos.
+`GrupoUsuarioModel` conta usuários distintos em
 `auth_groups_users`, desconsiderando contas com soft delete.
 
 Na edição administrativa, `nome_completo` é o nome de exibição alterado; o campo `username` permanece como identificador do Shield e não é modificado.
