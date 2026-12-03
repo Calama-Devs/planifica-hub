@@ -67,6 +67,8 @@ $(document).ready(function () {
                       ' data-convite-id="' + row.id + '"' +
                       ' data-email="' + email + '"' +
                       ' data-status="' + escapeHtml(row.status) + '"' +
+                      ' data-em-intervalo="' + (row.em_intervalo ? '1' : '0') + '"' +
+                      ' data-minutos-restantes="' + (row.minutos_restantes || 0) + '"' +
                       ' aria-label="Reenviar convite para ' + email + '">' +
                       '<i class="mdi mdi-email-send btn-icon-prepend" aria-hidden="true"></i>Reenviar</button>'
                     : '<span class="text-muted">—</span>';
@@ -114,6 +116,20 @@ $(document).ready(function () {
 
     $(document).on('click', '.btn-reenviar-modal', function () {
         var btn = $(this);
+
+        if (btn.data('em-intervalo') === 1) {
+            var minutos = btn.data('minutos-restantes') || 1;
+            var aviso   = $('#aviso-intervalo-convites');
+            aviso
+                .removeClass('d-none')
+                .text('Aguarde ' + minutos + ' min antes de reenviar novamente.');
+            clearTimeout(window._timerAvisoIntervalo);
+            window._timerAvisoIntervalo = setTimeout(function () {
+                aviso.addClass('d-none');
+            }, 4000);
+            return;
+        }
+
         $('#reenviar-email').text(btn.data('email'));
         $('#reenviar-situacao').html(renderBadgeSituacao(btn.data('status')));
         $('#alerta-reenviar-convite').addClass('d-none').text('');
