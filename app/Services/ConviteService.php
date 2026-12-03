@@ -123,7 +123,7 @@ class ConviteService
         ];
     }
 
-    /** @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string} */
+    /** @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string, convite_id?: int} */
     public function reenviarConvite(int $conviteId): array
     {
         $usuario = auth()->user();
@@ -567,7 +567,7 @@ class ConviteService
                 'status'            => 'pendente',
                 'expira_em'         => $expiraEm,
                 'grupos'            => json_encode($grupos, JSON_THROW_ON_ERROR),
-                'total_reenvios'    => $conviteAnteriorId !== null ? $totalReenviosAnterior + 1 : 0,
+                'total_reenvios'    => $conviteAnteriorId !== null ? (int) $conviteBloqueado['total_reenvios'] + 1 : 0,
                 'ultimo_reenvio_em' => $conviteAnteriorId !== null ? $agora : null,
             ], true);
 
