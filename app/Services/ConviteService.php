@@ -111,7 +111,8 @@ class ConviteService
                 'minutos_restantes' => $minutosRestantes,
                 'pode_reenviar'     => $podeReenviar
                     && in_array($convite['status'], ['pendente', 'expirado'], true)
-                    && (int) $convite['total_reenvios'] < self::LIMITE_REENVIOS,
+                    && (int) $convite['total_reenvios'] < self::LIMITE_REENVIOS
+                    && ! $emIntervalo,
             ];
         }, $registros);
 
@@ -477,9 +478,10 @@ class ConviteService
         $expiraEm  = date('Y-m-d H:i:s', strtotime("+{$validadeMinutos} minutes"));
         $token     = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
         $db        = db_connect();
-        $etapaEnvio = false;
-        $conviteId  = 0;
-        $emissorId  = (int) auth()->id();
+        $etapaEnvio              = false;
+        $limpezaTransporteFeita  = false;
+        $conviteId               = 0;
+        $emissorId               = (int) auth()->id();
 
         $db->transException(true)->transBegin();
 
@@ -624,6 +626,7 @@ class ConviteService
                     'resultado'     => 'erro',
                 ]);
 
+                $limpezaTransporteFeita = true;
                 throw new \RuntimeException('Resultado do transporte de e-mail não confirmado.');
             }
         } catch (Throwable $erro) {
@@ -641,6 +644,26 @@ class ConviteService
             );
 
             if ($etapaEnvio) {
+                if (! $limpezaTransporteFeita && $conviteId > 0) {
+                    $expirado = model(ConviteModel::class, false)
+                        ->where('id', $conviteId)
+                        ->set(['status' => 'expirado', 'email_pendente' => null])
+                        ->update();
+
+                    if (! $expirado) {
+                        log_message('error', 'ConviteService: falha ao expirar convite {id} após exceção no transporte.', ['id' => $conviteId]);
+                    } else {
+                        $this->auditoria->registrar([
+                            'modulo'        => 'convites',
+                            'acao'          => $acao,
+                            'entidade_tipo' => 'convite',
+                            'entidade_id'   => (string) $conviteId,
+                            'descricao'     => 'Convite expirado por exceção no transporte de e-mail.',
+                            'resultado'     => 'erro',
+                        ]);
+                    }
+                }
+
                 return [
                     'sucesso'  => false,
                     'tipo'     => 'inesperado',

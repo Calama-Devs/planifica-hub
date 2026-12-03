@@ -397,8 +397,8 @@ final class ConviteServiceTest extends CIUnitTestCase
         $convite = $this->conviteModel->where('email', 'transporte-excecao@ifro.edu.br')->first();
 
         $this->assertSame('CONVITE_ENVIO_FALHOU', $resultado['codigo']);
-        $this->assertSame('pendente', $convite['status']);
-        $this->assertSame(1, model(EventoAuditoriaModel::class)->countAllResults());
+        $this->assertSame('expirado', $convite['status']);
+        $this->assertSame(2, model(EventoAuditoriaModel::class)->countAllResults());
         $conteudoLog = file_get_contents($arquivoLog);
         $this->assertIsString($conteudoLog);
         $log = substr($conteudoLog, $tamanhoLogInicial);
