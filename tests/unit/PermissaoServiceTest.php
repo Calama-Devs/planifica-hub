@@ -294,6 +294,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
         /** @var User $usuario */
         $usuario = $usuarios->findById($usuarios->getInsertID());
         $usuario->addGroup('user');
+        $usuario->addPermission('acessos.administrar');
         auth()->login($usuario);
 
         try {
@@ -479,10 +480,11 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertSame('inesperado', $resultado['tipo']);
         $this->assertSame('GRUPO_REATIVACAO_INDISPONIVEL', $resultado['codigo']);
 
-        $inativosApos = $this->service->listarGrupos(0, 10, '', 'inativos');
-        $this->assertCount(1, $inativosApos['grupos']);
-        $this->assertSame('beta', $inativosApos['grupos'][0]['identificador']);
-
+        $this->seeInDatabase('settings', [
+            'class' => AuthGroups::class,
+            'key'   => 'gruposInativos',
+            'value' => serialize(['beta']),
+        ]);
         $this->seeInDatabase('grupos', ['identificador' => 'beta', 'ativo' => false]);
         $this->dontSeeInDatabase('eventos_auditoria', [
             'modulo'      => 'permissoes',

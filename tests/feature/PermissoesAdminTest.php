@@ -73,6 +73,7 @@ final class PermissoesAdminTest extends CIUnitTestCase
     public function testListagemNegadaParaUsuarioSemPermissaoGruposConsultar(): void
     {
         $usuarioComum = $this->criarUsuario('user');
+        $usuarioComum->addPermission('acessos.administrar');
 
         $resposta = $this->actingAs($usuarioComum)->get('admin/permissoes/listar');
         $resposta->assertStatus(403);
@@ -265,7 +266,7 @@ final class PermissoesAdminTest extends CIUnitTestCase
     public function testPermissaoIndividualDoShieldAutorizaConsultaDeGrupo(): void
     {
         $usuario = $this->criarUsuario('user');
-        $usuario->addPermission('acessos.administrar');
+        $usuario->addPermission('grupos.consultar');
 
         $this->actingAs($usuario)
             ->get('admin/permissoes/grupos/admin')
@@ -476,12 +477,13 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $this->dontSeeInDatabase('eventos_auditoria', ['acao' => 'reativar_grupo', 'entidade_id' => 'beta']);
     }
 
-    public function testSuperadminVisualizaEReativaGrupoInativoComAuditoriaETokenCsrf(): void
+    public function testOperadorVisualizaEReativaGrupoComPermissoesEspecificasEAuditoria(): void
     {
-        $superadmin = $this->criarUsuario('superadmin');
+        $operador = $this->criarUsuario('user');
+        $operador->addPermission('grupos.consultar', 'grupos.reativar');
         service('settings')->set('AuthGroups.gruposInativos', ['beta']);
 
-        $telaInativos = $this->actingAs($superadmin)->withSession()->get('admin/permissoes?situacao=inativos');
+        $telaInativos = $this->actingAs($operador)->withSession()->get('admin/permissoes?situacao=inativos');
         $telaInativos->assertOK();
         $telaInativos->assertSee('Grupos ativos');
         $this->assertStringContainsString('data-situacao="inativos"', (string) $telaInativos->getBody());
@@ -517,6 +519,7 @@ final class PermissoesAdminTest extends CIUnitTestCase
             'acao'          => 'reativar_grupo',
             'entidade_tipo' => 'grupo',
             'entidade_id'   => 'beta',
+            'usuario_id'    => $operador->id,
             'resultado'     => 'concluida',
         ]);
     }
