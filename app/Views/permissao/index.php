@@ -8,7 +8,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('conteudo') ?>
-<?php if ($podeReativarGrupo) : ?>
+<?php if ($podeReativarGrupo && ($situacao ?? 'ativos') === 'inativos') : ?>
     <?= $this->include('permissao/modals/modal-reativar-grupo') ?>
 <?php endif ?>
 
@@ -32,7 +32,7 @@
             <div class="card-body acoes-cabecalho">
                 <h4 class="card-title">Ações</h4>
                 <div class="d-flex flex-wrap gap-2">
-                    <?php if ($podeAdministrarAcessos) : ?>
+                    <?php if ($podeCriarGrupo) : ?>
                         <a href="<?= esc($destinoCriarGrupo, 'attr') ?>"
                            class="btn btn-primary btn-icon-text"
                            data-destino="<?= esc($destinoCriarGrupo, 'attr') ?>">
@@ -55,7 +55,7 @@
         </div>
     </div>
 </div>
-
+<?php if ($podeConsultarGrupo) : ?>
 <div class="row">
     <div class="col-12 grid-margin stretch-card">
         <div class="card">
@@ -73,10 +73,21 @@
                     <table class="table table-hover align-middle mb-0 tabela-grupos" id="tabela-grupos"
                            aria-label="Listagem de grupos e permissões"
                            data-url="<?= esc($urlListar, 'attr') ?>"
-                           <?php if ($podeReativarGrupo) : ?>
+                           <?php if ($podeReativarGrupo && ($situacao ?? 'ativos') === 'inativos') : ?>
                                data-url-reativar="<?= esc($urlReativar, 'attr') ?>"
                            <?php endif ?>
+                           
+                           <?php if ($podeEditarGrupo) : ?>
+                           data-pode-editar-grupo="<?= $podeEditarGrupo ? 'true' : 'false' ?>"
+                           <?php endif ?>
+                           
+                           <?php if ($podeDesativarGrupo) : ?>
+                           data-pode-desativar-grupo="<?= $podeDesativarGrupo ? 'true' : 'false' ?>"
+                           <?php endif ?>
+                           <?php if ($podeAdministrarAcessos) : ?>
                            data-pode-administrar-acessos="<?= $podeAdministrarAcessos ? 'true' : 'false' ?>"
+                           <?php endif ?>
+                           
                            data-marcador-grupo="999999999"
                            data-situacao="<?= esc($situacao ?? 'ativos', 'attr') ?>"
                            data-traducao="<?= esc(base_url('assets/js/traducao-dataTable/pt_br.json'), 'attr') ?>">
@@ -95,6 +106,7 @@
         </div>
     </div>
 </div>
+<?php endif ?>
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>

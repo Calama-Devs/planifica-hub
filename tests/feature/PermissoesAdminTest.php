@@ -120,13 +120,21 @@ final class PermissoesAdminTest extends CIUnitTestCase
         ])->assertRedirectTo(route_to('login'));
     }
 
-    public function testUsuarioSemPermissaoNaoAcessaPaginaCriarGrupo(): void
+    public function testAcessosAdministrarNaoAutorizaAbrirNemEnviarFormularioDeGrupo(): void
     {
-        $comum = $this->criarUsuario('user');
+        $operador = $this->criarUsuario('user');
+        $operador->addPermission('acessos.administrar');
 
-        $resposta = $this->actingAs($comum)->withSession()->get('admin/permissoes/grupos/novo');
-        $resposta->assertRedirectTo(rtrim(site_url('/'), '/'));
-        $resposta->assertSessionHas('error');
+        $envio = $this->actingAs($operador)->withSession()->post('admin/permissoes/grupos/novo', [
+            'nome'       => 'Coordenador',
+            csrf_token() => csrf_hash(),
+        ]);
+        $envio->assertRedirectTo(rtrim(site_url('/'), '/'));
+        $envio->assertSessionHas('error');
+
+        $formulario = $this->withSession()->get('admin/permissoes/grupos/novo');
+        $formulario->assertRedirectTo(rtrim(site_url('/'), '/'));
+        $formulario->assertSessionHas('error');
     }
 
     public function testSuperadminAbrePaginaCriarGrupoComFormularioECatalogoPorCategoria(): void
@@ -157,14 +165,16 @@ final class PermissoesAdminTest extends CIUnitTestCase
     public function testCriarGrupoDesabilitaPermissoesQueOperadorNaoPossui(): void
     {
         $operador = $this->criarUsuario('user');
-        $operador->addPermission('acessos.administrar');
+        $operador->addPermission('grupos.criar');
 
         $resposta = $this->actingAs($operador)->withSession()->get('admin/permissoes/grupos/novo');
         $resposta->assertOK();
 
         $html = (string) $resposta->getBody();
-        $this->assertStringContainsString('value="contas.criar"', $html);
-        $this->assertStringContainsString('disabled aria-disabled="true"', $html);
+        $this->assertMatchesRegularExpression(
+            '/<input[^>]*value="contas\.criar"[^>]*\sdisabled aria-disabled="true"/',
+            $html
+        );
     }
 
     public function testSalvarGrupoRecusaDadosInvalidosEPreservaPreenchimento(): void

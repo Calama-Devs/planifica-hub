@@ -36,11 +36,11 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
         ]);
         $routes->get('grupos/novo', 'PermissaoController::criarGrupo', [
             'as'     => 'permissoes.grupos.novo',
-            'filter' => 'permission:acessos.administrar',
+            'filter' => 'permission:grupos.criar',
         ]);
         $routes->post('grupos/novo', 'PermissaoController::salvarGrupo', [
             'as'     => 'permissoes.grupos.salvar',
-            'filter' => 'permission:acessos.administrar',
+            'filter' => 'permission:grupos.criar',
         ]);
         $routes->get('grupos/(:segment)', 'PermissaoController::consultarGrupo/$1', [
             'as'     => 'permissoes.grupos.consultar',
@@ -55,7 +55,7 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
     $routes->group('admin/acessos', static function (RouteCollection $routes): void {
         $routes->get('/', 'AcessoController::index', [
             'as'     => 'acessos.index',
-            'filter' => 'permission:contas.consultar,contas.criar,acessos.administrar',
+            'filter' => 'permission:contas.consultar',
         ]);
         $routes->get('listar', 'AcessoController::listar', [
             'as'     => 'acessos.listar',

@@ -33,12 +33,12 @@ class AcessoController extends BaseController
         }
 
         $operador               = auth()->user();
-        $podeConsultarContas    = $operador?->can('contas.consultar') ?? false;
-        $podeCriarConta         = $operador?->can('contas.criar') ?? false;
-        $podeEditarConta        = $operador?->can('contas.editar') ?? false;
-        $podeDesativarConta     = $operador?->can('contas.desativar') ?? false;
-        $podeReativarConta      = $operador?->can('contas.reativar') ?? false;
-        $podeAdministrarAcessos = $operador?->can('acessos.administrar') ?? false;
+        $podeConsultarContas    = $operador?->can('contas.consultar');
+        $podeCriarConta         = $operador?->can('contas.criar');
+        $podeEditarConta        = $operador?->can('contas.editar');
+        $podeDesativarConta     = $operador?->can('contas.desativar');
+        $podeReativarConta      = $operador?->can('contas.reativar');
+        $podeAdministrarAcessos = $operador?->can('acessos.administrar');
 
         $podeVerConvites = $podeCriarConta || $podeAdministrarAcessos;
 

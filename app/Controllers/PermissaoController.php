@@ -33,13 +33,24 @@ class PermissaoController extends BaseController
         $situacao = $this->request->getGet('situacao') === 'inativos' ? 'inativos' : 'ativos';
         $operador = auth()->user();
 
+        $podeConsultarGrupo     = $operador?->can('grupos.consultar') ?? false;
+        $podeCriarGrupo         = $operador?->can('grupos.criar') ?? false;
+        $podeEditarGrupo        = $operador?->can('grupos.editar') ?? false;
+        $podeDesativarGrupo     = $operador?->can('grupos.desativar') ?? false;
+        $podeReativarGrupo      = $operador?->can('grupos.reativar') ?? false;
+        $podeAdministrarAcessos = $operador?->can('acessos.administrar') ?? false;
+
         return view('permissao/index', [
             'situacao'               => $situacao,
             'urlListar'              => url_to('permissoes.grupos.listar'),
             'urlReativar'            => url_to('permissoes.grupos.reativar', '999999999'),
             'destinoCriarGrupo'      => url_to('permissoes.grupos.novo'),
-            'podeReativarGrupo'      => ($operador?->can('grupos.reativar') ?? false) && $situacao === 'inativos',
-            'podeAdministrarAcessos' => $operador?->can('acessos.administrar') ?? false,
+            'podeConsultarGrupo'     => $podeConsultarGrupo,
+            'podeCriarGrupo'         => $podeCriarGrupo,
+            'podeEditarGrupo'        => $podeEditarGrupo,
+            'podeDesativarGrupo'     => $podeDesativarGrupo,
+            'podeReativarGrupo'      => $podeReativarGrupo,
+            'podeAdministrarAcessos' => $podeAdministrarAcessos,
             'versaoCss'              => $this->versaoAsset('assets/css/permissao/index.css'),
             'versaoJs'               => $this->versaoAsset('assets/js/permissao/index.js'),
         ]);

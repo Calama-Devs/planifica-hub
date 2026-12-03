@@ -52,7 +52,7 @@ class Menu extends BaseConfig
             'rota'          => 'acessos.index',
             'padraoAtivo'   => 'admin/acessos*',
             'icone'         => 'mdi mdi-account-key text-warning',
-            'permissao'     => ['contas.consultar', 'contas.criar', 'acessos.administrar'],
+            'permissao'     => ['contas.consultar'],
         ],
     ];
 }

@@ -106,6 +106,8 @@ $(document).ready(function () {
 
     var situacao = $tabela.data('situacao') || 'ativos';
     var urlReativar = $tabela.data('url-reativar') || '';
+    var podeEditarGrupo = $tabela.data('pode-editar-grupo') === true;
+    var podeDesativarGrupo = $tabela.data('pode-desativar-grupo') === true;
     var podeAdministrarAcessos = $tabela.data('pode-administrar-acessos') === true;
     var marcadorGrupo = String($tabela.data('marcador-grupo') || '999999999');
 
@@ -190,14 +192,16 @@ $(document).ready(function () {
                         </div>`;
                     }
 
-                    if (!podeAdministrarAcessos) return '';
+                    var botoes = [
+                        podeEditarGrupo ? linkAcao('Editar grupo', 'success', 'mdi-pencil', 'Editar grupo ' + nome, row.destinos?.editar) : '',
+                        podeAdministrarAcessos ? linkAcao('Ver integrantes', 'info', 'mdi-account-group', 'Ver integrantes do grupo ' + nome, row.destinos?.integrantes) : '',
+                        podeDesativarGrupo ? botaoAcaoDesativado('Bloquear grupo', 'warning', 'mdi-lock-outline', 'Bloquear grupo ' + nome) : '',
+                        podeDesativarGrupo ? botaoAcaoDesativado('Excluir grupo', 'danger', 'mdi-delete-outline', 'Excluir grupo ' + nome) : ''
+                    ].join('');
 
-                    return `<div class="d-flex align-items-center justify-content-center">
-                        ${linkAcao('Editar grupo', 'success', 'mdi-pencil', 'Editar grupo ' + nome, row.destinos?.editar)}
-                        ${linkAcao('Ver integrantes', 'info', 'mdi-account-group', 'Ver integrantes do grupo ' + nome, row.destinos?.integrantes)}
-                        ${botaoAcaoDesativado('Bloquear grupo', 'warning', 'mdi-lock-outline', 'Bloquear grupo ' + nome)}
-                        ${botaoAcaoDesativado('Excluir grupo', 'danger', 'mdi-delete-outline', 'Excluir grupo ' + nome)}
-                    </div>`;
+                    if (!botoes) return '';
+
+                    return `<div class="d-flex align-items-center justify-content-center">${botoes}</div>`;
                 }
             }
         ],
