@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\GrupoUsuarioModel;
+use App\Services\PermissaoService;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserModel;
@@ -11,6 +13,8 @@ use CodeIgniter\Shield\Test\AuthenticationTesting;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
+use Config\Services;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class PermissoesAdminTest extends CIUnitTestCase
@@ -37,13 +41,23 @@ final class PermissoesAdminTest extends CIUnitTestCase
     protected function tearDown(): void
     {
         $_SESSION = [];
+
+        if ($this->db->tableExists('eventos_auditoria')) {
+            $this->db->table('eventos_auditoria')
+                ->where('modulo', 'permissoes')
+                ->whereIn('acao', ['listar_grupos', 'consultar_grupo', 'reativar_grupo'])
+                ->delete();
+        }
+
         parent::tearDown();
     }
 
     public function testAcessoNegadoParaUsuarioDeslogado(): void
     {
         $this->get('admin/permissoes')->assertRedirectTo(route_to('login'));
+
         $this->get('admin/permissoes/listar')->assertRedirectTo(route_to('login'));
+        $this->get('admin/permissoes/grupos/admin')->assertRedirectTo(route_to('login'));
     }
 
     public function testAcessoNegadoParaUsuarioSemPermissaoAcessosAdministrar(): void
@@ -59,9 +73,17 @@ final class PermissoesAdminTest extends CIUnitTestCase
     {
         $usuarioComum = $this->criarUsuario('user');
 
-        $resposta = $this->actingAs($usuarioComum)->withSession()->get('admin/permissoes/listar');
-        $resposta->assertRedirectTo(rtrim(site_url('/'), '/'));
-        $resposta->assertSessionHas('error');
+        $resposta = $this->actingAs($usuarioComum)->get('admin/permissoes/listar');
+        $resposta->assertStatus(403);
+        $this->actingAs($usuarioComum)
+            ->get('admin/permissoes/grupos/admin')
+            ->assertStatus(403);
+
+        $this->seeNumRecords(2, 'eventos_auditoria', [
+            'modulo'     => 'permissoes',
+            'usuario_id' => $usuarioComum->id,
+            'resultado'  => 'recusada',
+        ]);
     }
 
     public function testSuperadminAcessaPaginaGruposEPermissoesComControlesPreparados(): void
@@ -197,6 +219,8 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $this->assertTrue($porSlug['superadmin']['protegido']);
         $this->assertSame(2, $porSlug['admin']['usuarios_vinculados']);
         $this->assertFalse($porSlug['admin']['protegido']);
+        $this->assertSame('ativo', $porSlug['admin']['situacao']);
+        $this->assertTrue($porSlug['admin']['ativo']);
         $this->assertSame(
             site_url('admin/permissoes/grupos/admin/editar'),
             $porSlug['admin']['destinos']['editar']
@@ -205,6 +229,121 @@ final class PermissoesAdminTest extends CIUnitTestCase
             site_url('admin/permissoes/grupos/admin/integrantes'),
             $porSlug['admin']['destinos']['integrantes']
         );
+        $this->seeNumRecords(1, 'eventos_auditoria', [
+            'modulo'     => 'permissoes',
+            'acao'       => 'listar_grupos',
+            'usuario_id' => $superadmin->id,
+            'resultado'  => 'concluida',
+        ]);
+    }
+
+    public function testConsultaIndividualMantemContratoEDadosDeProtecao(): void
+    {
+        $superadmin = $this->criarUsuario('superadmin');
+
+        $resposta = $this->actingAs($superadmin)->get('admin/permissoes/grupos/superadmin');
+        $resposta->assertOK();
+
+        $json = json_decode($resposta->getJSON(), true);
+        $this->assertIsArray($json);
+        $this->assertSame('CONSULTA_GRUPO_OK', $json['codigo']);
+        $this->assertSame('superadmin', $json['data']['identificador']);
+        $this->assertTrue($json['data']['protegido']);
+        $this->assertSame('ativo', $json['data']['situacao']);
+
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo'        => 'permissoes',
+            'acao'          => 'consultar_grupo',
+            'entidade_tipo' => 'grupo',
+            'entidade_id'   => 'superadmin',
+            'usuario_id'    => $superadmin->id,
+            'resultado'     => 'concluida',
+        ]);
+    }
+
+    public function testPermissaoIndividualDoShieldAutorizaConsultaDeGrupo(): void
+    {
+        $usuario = $this->criarUsuario('user');
+        $usuario->addPermission('acessos.administrar');
+
+        $this->actingAs($usuario)
+            ->get('admin/permissoes/grupos/admin')
+            ->assertOK();
+    }
+
+    public function testGrupoInexistenteRetorna404EAuditaRecusa(): void
+    {
+        $superadmin = $this->criarUsuario('superadmin');
+
+        $resposta = $this->actingAs($superadmin)->get('admin/permissoes/grupos/nao-existe');
+        $resposta->assertStatus(404);
+        $resposta->assertJSONExact([
+            'sucesso'  => false,
+            'tipo'     => 'regra_negocio',
+            'codigo'   => 'GRUPO_NAO_ENCONTRADO',
+            'mensagem' => 'Grupo não encontrado.',
+        ]);
+
+        $this->seeNumRecords(1, 'eventos_auditoria', ['acao' => 'consultar_grupo']);
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo'        => 'permissoes',
+            'acao'          => 'consultar_grupo',
+            'entidade_tipo' => 'grupo',
+            'entidade_id'   => 'nao-existe',
+            'usuario_id'    => $superadmin->id,
+            'resultado'     => 'recusada',
+        ]);
+    }
+
+    public function testIdentificadorInvalidoRetorna422EAuditaUmaRecusa(): void
+    {
+        $superadmin = $this->criarUsuario('superadmin');
+        $resposta = $this->actingAs($superadmin)->get('admin/permissoes/grupos/' . str_repeat('a', 256));
+        $resposta->assertStatus(422);
+        $resposta->assertJSONExact([
+            'sucesso'  => false,
+            'tipo'     => 'validacao',
+            'codigo'   => 'CONSULTA_GRUPO_INVALIDA',
+            'mensagem' => 'Identificador de grupo inválido.',
+        ]);
+
+        $this->seeNumRecords(1, 'eventos_auditoria', ['acao' => 'consultar_grupo']);
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo'      => 'permissoes',
+            'acao'        => 'consultar_grupo',
+            'entidade_id' => null,
+            'usuario_id'  => $superadmin->id,
+            'resultado'   => 'recusada',
+            'descricao'   => 'Consulta recusada: identificador de grupo inválido.',
+        ]);
+    }
+
+    public function testArgumentoInvalidoInternoRetorna500EAuditaErro(): void
+    {
+        $superadmin = $this->criarUsuario('superadmin');
+        $grupoUsuarioModel = $this->createMock(GrupoUsuarioModel::class);
+        $grupoUsuarioModel->expects($this->once())
+            ->method('contarUsuariosPorGrupo')
+            ->willThrowException(new InvalidArgumentException('Falha interna simulada.'));
+        Services::injectMock('permissaoService', new PermissaoService(grupoUsuarioModel: $grupoUsuarioModel));
+
+        $resposta = $this->actingAs($superadmin)->get('admin/permissoes/grupos/admin');
+        $resposta->assertStatus(500);
+        $resposta->assertJSONExact([
+            'sucesso'  => false,
+            'tipo'     => 'inesperado',
+            'codigo'   => 'CONSULTA_GRUPO_INDISPONIVEL',
+            'mensagem' => 'Não foi possível consultar o grupo.',
+        ]);
+
+        $this->seeNumRecords(1, 'eventos_auditoria', ['acao' => 'consultar_grupo']);
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo'      => 'permissoes',
+            'acao'        => 'consultar_grupo',
+            'entidade_id' => 'admin',
+            'usuario_id'  => $superadmin->id,
+            'resultado'   => 'erro',
+        ]);
     }
 
     public function testListagemServerSideFiltraPorNomeOuDescricaoEPagina(): void
@@ -243,6 +382,13 @@ final class PermissoesAdminTest extends CIUnitTestCase
 
         $this->actingAs($superadmin)->get('admin/permissoes/listar?' . http_build_query($parametros))
             ->assertStatus(422);
+
+        $this->seeNumRecords(1, 'eventos_auditoria', [
+            'modulo'     => 'permissoes',
+            'acao'       => 'listar_grupos',
+            'usuario_id' => $superadmin->id,
+            'resultado'  => 'recusada',
+        ]);
     }
 
     /**
@@ -302,130 +448,62 @@ final class PermissoesAdminTest extends CIUnitTestCase
         ]);
     }
 
-    public function testVisitanteNaoAcessaPaginaDeEditarGrupo(): void
+    public function testReativacaoDeGrupoExigeAutenticacaoEPermissaoAcessosAdministrar(): void
     {
-        $this->get('admin/permissoes/grupos/admin/editar')->assertRedirectTo(route_to('login'));
-        $this->get('admin/permissoes/grupos/admin')->assertRedirectTo(route_to('login'));
+        $this->post('admin/permissoes/grupos/beta/reativar', [
+            csrf_token() => csrf_hash(),
+        ])->assertRedirectTo(route_to('login'));
+
+        $usuarioComum = $this->criarUsuario('user');
+        $resposta     = $this->actingAs($usuarioComum)->withSession()->post('admin/permissoes/grupos/beta/reativar', [
+            csrf_token() => csrf_hash(),
+        ]);
+        $resposta->assertRedirectTo(rtrim(site_url('/'), '/'));
+        $resposta->assertSessionHas('error');
     }
 
-    public function testUsuarioSemPermissaoNaoAcessaPaginaDeEditarGrupoNemEndpointsJson(): void
-    {
-        $comum = $this->criarUsuario('user');
-
-        $pagina = $this->actingAs($comum)->withSession()->get('admin/permissoes/grupos/admin/editar');
-        $pagina->assertRedirectTo(rtrim(site_url('/'), '/'));
-        $pagina->assertSessionHas('error');
-
-        $consulta = $this->withSession()->get('admin/permissoes/grupos/admin');
-        $consulta->assertStatus(403);
-        $jsonConsulta = json_decode($consulta->getJSON(), true);
-        $this->assertFalse($jsonConsulta['sucesso']);
-        $this->assertSame('permissao', $jsonConsulta['tipo']);
-
-        $atualizacao = $this->withSession()
-            ->withHeaders(['X-CSRF-TOKEN' => csrf_hash()])
-            ->withBodyFormat('json')
-            ->post('admin/permissoes/grupos/admin', [
-                'nome'       => 'Novo nome',
-                'descricao'  => 'Descrição',
-                'permissoes' => [],
-            ]);
-        $atualizacao->assertStatus(403);
-    }
-
-    public function testSuperadminAbrePaginaEditarGrupoComComponentesReaproveitadosEConfiguracaoAjax(): void
+    public function testSuperadminVisualizaEReativaGrupoInativoComAuditoriaETokenCsrf(): void
     {
         $superadmin = $this->criarUsuario('superadmin');
+        service('settings')->set('AuthGroups.gruposInativos', ['beta']);
 
-        $resposta = $this->actingAs($superadmin)->withSession()->get('admin/permissoes/grupos/admin/editar');
-        $resposta->assertOK();
-        $resposta->assertSee('Editar grupo');
-        $resposta->assertSee('Salvar alterações');
-        $resposta->assertSee('Cancelar');
-        $resposta->assertSee('Atenção aos integrantes:');
-        $resposta->assertSee(
-            'alterar as permissões deste grupo afeta imediatamente todos os usuários vinculados a ele.'
-        );
+        $telaInativos = $this->actingAs($superadmin)->withSession()->get('admin/permissoes?situacao=inativos');
+        $telaInativos->assertOK();
+        $telaInativos->assertSee('Grupos ativos');
+        $this->assertStringContainsString('data-situacao="inativos"', (string) $telaInativos->getBody());
 
-        $html    = (string) $resposta->getBody();
-        $urlAjax = site_url('admin/permissoes/grupos/admin');
-        $this->assertStringContainsString('id="estado-carregando-grupo"', $html);
-        $this->assertStringContainsString('id="estado-erro-consulta-grupo"', $html);
-        $this->assertStringContainsString('id="form-grupo"', $html);
-        $this->assertStringContainsString('data-modo="edicao"', $html);
-        $this->assertStringContainsString('data-url-consulta="' . $urlAjax . '"', $html);
-        $this->assertStringContainsString('data-url-salvar="' . $urlAjax . '"', $html);
-        $this->assertStringContainsString('id="modal-sair-sem-salvar"', $html);
-    }
+        $listagemInativos = $this->withSession()->get('admin/permissoes/listar?situacao=inativos');
+        $listagemInativos->assertOK();
+        $jsonInativos = json_decode($listagemInativos->getJSON(), true);
+        $this->assertCount(1, $jsonInativos['data']);
+        $this->assertSame('beta', $jsonInativos['data'][0]['identificador']);
 
-    public function testConsultaJsonDeGrupoRetornaDadosAtuaisEOpcoesProtegidasOu404(): void
-    {
-        $superadmin = $this->criarUsuario('superadmin');
+        $this->withSession()
+            ->get('admin/permissoes/listar?situacao=invalida')
+            ->assertStatus(422);
 
-        $respostaAdmin = $this->actingAs($superadmin)->withSession()->get('admin/permissoes/grupos/admin');
-        $respostaAdmin->assertOK();
+        $reativacao = $this->withSession()->post('admin/permissoes/grupos/beta/reativar', [
+            csrf_token() => csrf_hash(),
+        ]);
+        $reativacao->assertOK();
         $this->assertStringContainsString(
             'no-store',
-            $respostaAdmin->response()->getHeaderLine('Cache-Control')
+            $reativacao->response()->getHeaderLine('Cache-Control')
         );
 
-        $jsonAdmin = json_decode($respostaAdmin->getJSON(), true);
-        $this->assertTrue($jsonAdmin['sucesso']);
-        $this->assertSame('admin', $jsonAdmin['grupo']['identificador']);
-        $this->assertSame('Administrador de contas', $jsonAdmin['grupo']['nome']);
-        $this->assertFalse($jsonAdmin['grupo']['protegido']);
-        $this->assertContains('contas.editar', $jsonAdmin['grupo']['permissoes_vinculadas']);
-        $this->assertArrayHasKey('csrf', $jsonAdmin);
+        $jsonReativacao = json_decode($reativacao->getJSON(), true);
+        $this->assertTrue($jsonReativacao['sucesso']);
+        $this->assertSame('GRUPO_REATIVADO', $jsonReativacao['codigo']);
+        $this->assertArrayHasKey('csrf', $jsonReativacao);
+        $this->assertNotEmpty($jsonReativacao['csrf']['hash']);
 
-        $respostaSuper = $this->withSession()->get('admin/permissoes/grupos/superadmin');
-        $respostaSuper->assertOK();
-        $jsonSuper = json_decode($respostaSuper->getJSON(), true);
-        $this->assertTrue($jsonSuper['grupo']['protegido']);
-        $this->assertContains('nome', $jsonSuper['grupo']['campos_protegidos']);
-
-        $respostaInexistente = $this->withSession()->get('admin/permissoes/grupos/grupo-inexistente');
-        $respostaInexistente->assertStatus(404);
-        $jsonInexistente = json_decode($respostaInexistente->getJSON(), true);
-        $this->assertFalse($jsonInexistente['sucesso']);
-        $this->assertSame('GRUPO_NAO_ENCONTRADO', $jsonInexistente['codigo']);
-    }
-
-    public function testAtualizacaoJsonValidaEntradaERetornaRespostaControladaComNovoCsrf(): void
-    {
-        $superadmin = $this->criarUsuario('superadmin');
-
-        $invalida = $this->actingAs($superadmin)
-            ->withSession()
-            ->withHeaders(['X-CSRF-TOKEN' => csrf_hash()])
-            ->withBodyFormat('json')
-            ->post('admin/permissoes/grupos/admin', [
-                'nome'       => 'ab',
-                'descricao'  => 'Descrição preservada',
-                'permissoes' => ['permissao.inexistente'],
-            ]);
-
-        $invalida->assertStatus(422);
-        $jsonInvalida = json_decode($invalida->getJSON(), true);
-        $this->assertFalse($jsonInvalida['sucesso']);
-        $this->assertSame('DADOS_GRUPO_INVALIDOS', $jsonInvalida['codigo']);
-        $this->assertArrayHasKey('nome', $jsonInvalida['erros']);
-        $this->assertArrayHasKey('permissoes', $jsonInvalida['erros']);
-        $this->assertArrayHasKey('csrf', $jsonInvalida);
-
-        $valida = $this->withSession()
-            ->withHeaders(['X-CSRF-TOKEN' => (string) $jsonInvalida['csrf']['hash']])
-            ->withBodyFormat('json')
-            ->post('admin/permissoes/grupos/admin', [
-                'nome'       => 'Administrador de contas atualizado',
-                'descricao'  => 'Nova descrição de teste',
-                'permissoes' => ['contas.consultar', 'contas.editar'],
-            ]);
-
-        $valida->assertStatus(409);
-        $jsonValida = json_decode($valida->getJSON(), true);
-        $this->assertFalse($jsonValida['sucesso']);
-        $this->assertSame('ATUALIZACAO_GRUPO_PENDENTE_INTEGRACAO', $jsonValida['codigo']);
-        $this->assertArrayHasKey('csrf', $jsonValida);
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo'        => 'permissoes',
+            'acao'          => 'reativar_grupo',
+            'entidade_tipo' => 'grupo',
+            'entidade_id'   => 'beta',
+            'resultado'     => 'concluida',
+        ]);
     }
 
     private function criarUsuario(string $grupo): User

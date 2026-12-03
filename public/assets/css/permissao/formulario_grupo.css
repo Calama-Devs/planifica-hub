@@ -89,38 +89,9 @@
     outline-offset: 2px;
 }
 
-.estado-consulta-grupo {
-    background-color: #191c24;
-    border: 1px solid #2c2e33;
-}
-
-.icone-estado-erro {
-    font-size: 2.5rem;
-    line-height: 1;
-}
-
-.aviso-impacto-integrantes {
-    background-color: rgba(0, 144, 231, 0.12);
-    border-color: rgba(88, 166, 255, 0.35);
-    color: #dbeafe;
-}
-
-.campo-grupo-protegido,
-.campo-grupo-protegido:focus {
-    background-color: #1e222a;
-    border-color: #363a42;
-    color: #94a3b8;
-    cursor: not-allowed;
-}
-
-.badge-opcao-protegida {
-    background-color: rgba(255, 171, 0, 0.16);
-    color: #ffab00;
-    border: 1px solid rgba(255, 171, 0, 0.35);
-    font-size: 0.7rem;
-    font-weight: 500;
-}
-
-.item-permissao-protegida {
-    opacity: 0.78;
+#grupo-descricao {
+    min-height: 7rem;
+    max-height: 15rem;
+    resize: none;
+    overflow-y: auto;
 }
