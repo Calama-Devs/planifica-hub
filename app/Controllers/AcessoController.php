@@ -33,8 +33,12 @@ class AcessoController extends BaseController
         }
 
         $operador               = auth()->user();
-        $podeCriarConta         = $operador !== null && $operador->can('contas.criar');
-        $podeAdministrarAcessos = $operador !== null && $operador->can('acessos.administrar');
+        $podeConsultarContas    = $operador?->can('contas.consultar') ?? false;
+        $podeCriarConta         = $operador?->can('contas.criar') ?? false;
+        $podeEditarConta        = $operador?->can('contas.editar') ?? false;
+        $podeDesativarConta     = $operador?->can('contas.desativar') ?? false;
+        $podeReativarConta      = $operador?->can('contas.reativar') ?? false;
+        $podeAdministrarAcessos = $operador?->can('acessos.administrar') ?? false;
 
         $podeVerConvites = $podeCriarConta || $podeAdministrarAcessos;
 
@@ -42,6 +46,10 @@ class AcessoController extends BaseController
             'situacao'               => $situacao,
             'gruposDisponiveis'      => $podeAdministrarAcessos ? $this->acessoService->gruposDisponiveis() : [],
             'podeCriarConta'         => $podeCriarConta,
+            'podeConsultarContas'    => $podeConsultarContas,
+            'podeEditarConta'       => $podeEditarConta,
+            'podeDesativarConta'    => $podeDesativarConta,
+            'podeReativarConta'     => $podeReativarConta,
             'podeAdministrarAcessos' => $podeAdministrarAcessos,
             'podeVerConvites'        => $podeVerConvites,
             'convitesPendentes'      => $podeVerConvites ? service('conviteService')->contarPendentes() : 0,

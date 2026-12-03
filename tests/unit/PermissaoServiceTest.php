@@ -494,6 +494,41 @@ final class PermissaoServiceTest extends CIUnitTestCase
         ]);
     }
 
+    public function testReativarGrupoReverteAlteracaoQuandoGravacaoFalha(): void
+    {
+        service('settings')->set('AuthGroups.gruposInativos', ['beta']);
+        model(GrupoModel::class)->insert(['identificador' => 'beta', 'ativo' => false]);
+
+        $grupos = $this->getMockBuilder(GrupoModel::class)
+            ->setConstructorArgs([$this->db])
+            ->onlyMethods(['update'])
+            ->getMock();
+        $grupos->expects($this->once())
+            ->method('update')
+            ->with('beta', ['ativo' => true])
+            ->willReturn(false);
+
+        $servico = new PermissaoService(grupoModel: $grupos);
+        $resultado = $servico->reativarGrupo('beta', $this->usuarioId);
+
+        $this->assertFalse($resultado['sucesso']);
+        $this->assertSame('inesperado', $resultado['tipo']);
+        $this->assertSame('GRUPO_REATIVACAO_INDISPONIVEL', $resultado['codigo']);
+
+        $this->seeInDatabase('settings', [
+            'class' => AuthGroups::class,
+            'key'   => 'gruposInativos',
+            'value' => serialize(['beta']),
+        ]);
+        $this->seeInDatabase('grupos', ['identificador' => 'beta', 'ativo' => false]);
+        $this->dontSeeInDatabase('eventos_auditoria', [
+            'modulo'      => 'permissoes',
+            'acao'        => 'reativar_grupo',
+            'entidade_id' => 'beta',
+            'resultado'   => 'concluida',
+        ]);
+    }
+
     public function testReativarGrupoFalhaSemPermissaoOuParaGrupoJaAtivo(): void
     {
         service('settings')->set('AuthGroups.groups', [
