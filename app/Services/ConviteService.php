@@ -606,10 +606,14 @@ class ConviteService
 
             $envioAceito = $emailService->send();
             if (! $envioAceito) {
-                model(ConviteModel::class, false)
+                $expirado = model(ConviteModel::class, false)
                     ->where('id', $conviteId)
                     ->set(['status' => 'expirado', 'email_pendente' => null])
                     ->update();
+
+                if (! $expirado) {
+                    log_message('error', 'ConviteService: falha ao expirar convite {id} após erro de transporte de e-mail.', ['id' => $conviteId]);
+                }
 
                 $this->auditoria->registrar([
                     'modulo'        => 'convites',
