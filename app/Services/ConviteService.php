@@ -484,6 +484,57 @@ class ConviteService
         $db->transException(true)->transBegin();
 
         try {
+            if ($conviteAnteriorId !== null) {
+                $sufixoBloqueio   = $db->DBDriver === 'MySQLi' ? ' FOR UPDATE' : '';
+                $tabelaConvites   = $db->protectIdentifiers($db->prefixTable('convites'));
+                $conviteBloqueado = $db->query(
+                    'SELECT total_reenvios, ultimo_reenvio_em, status FROM ' . $tabelaConvites . ' WHERE id = ?' . $sufixoBloqueio,
+                    [$conviteAnteriorId]
+                )->getRowArray();
+
+                if (
+                    $conviteBloqueado === null
+                    || ! in_array($conviteBloqueado['status'], ['pendente', 'expirado'], true)
+                ) {
+                    $db->transRollback();
+
+                    return [
+                        'sucesso'  => false,
+                        'tipo'     => 'regra_negocio',
+                        'codigo'   => 'CONVITE_NAO_REENVIVEL',
+                        'mensagem' => 'Este convite não pode mais ser reenviado.',
+                    ];
+                }
+
+                if ((int) $conviteBloqueado['total_reenvios'] >= self::LIMITE_REENVIOS) {
+                    $db->transRollback();
+
+                    return [
+                        'sucesso'  => false,
+                        'tipo'     => 'regra_negocio',
+                        'codigo'   => 'CONVITE_LIMITE_REENVIOS',
+                        'mensagem' => 'Limite de reenvios atingido para este convite.',
+                    ];
+                }
+
+                if ($conviteBloqueado['ultimo_reenvio_em'] !== null) {
+                    $segundosDecorridos = time() - strtotime((string) $conviteBloqueado['ultimo_reenvio_em']);
+                    if ($segundosDecorridos < self::INTERVALO_MINIMO_REENVIO_MINUTOS * 60) {
+                        $minutosRestantes = (int) ceil(
+                            (self::INTERVALO_MINIMO_REENVIO_MINUTOS * 60 - $segundosDecorridos) / 60
+                        );
+                        $db->transRollback();
+
+                        return [
+                            'sucesso'  => false,
+                            'tipo'     => 'regra_negocio',
+                            'codigo'   => 'CONVITE_INTERVALO',
+                            'mensagem' => "Aguarde {$minutosRestantes} min antes de reenviar novamente.",
+                        ];
+                    }
+                }
+            }
+
             if (! $convites->expirarPendentes($email, $agora)) {
                 throw new \RuntimeException('Não foi possível expirar os convites anteriores.');
             }
