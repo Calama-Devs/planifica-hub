@@ -117,7 +117,7 @@ $(document).ready(function () {
     $(document).on('click', '.btn-reenviar-modal', function () {
         var btn = $(this);
 
-        if (btn.data('em-intervalo') === 1) {
+        if (Number(btn.data('em-intervalo')) === 1) {
             var minutos = btn.data('minutos-restantes') || 1;
             var aviso   = $('#aviso-intervalo-convites');
             aviso
