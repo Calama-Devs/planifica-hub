@@ -43,10 +43,10 @@ final class AcessoServiceTest extends CIUnitTestCase
     {
         $acesso = new AcessoService(self::HIERARQUIA);
 
-        $this->assertTrue($acesso->superaAlvo(['admin'], null));
-        $this->assertFalse($acesso->superaAlvo(null, ['user']));
-        $this->assertFalse($acesso->superaAlvo(['desconhecido'], ['user']));
-        $this->assertFalse($acesso->superaAlvo(['admin', 'desconhecido'], ['superadmin']));
-        $this->assertFalse($acesso->superaAlvo(['superadmin'], ['user', 'desconhecido']));
+        $this->assertTrue($acesso->superaHierarquia(['admin'], null));
+        $this->assertFalse($acesso->superaHierarquia(null, ['user']));
+        $this->assertFalse($acesso->superaHierarquia(['desconhecido'], ['user']));
+        $this->assertFalse($acesso->superaHierarquia(['admin', 'desconhecido'], ['superadmin']));
+        $this->assertFalse($acesso->superaHierarquia(['superadmin'], ['user', 'desconhecido']));
     }
 }
