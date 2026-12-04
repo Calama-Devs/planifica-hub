@@ -62,9 +62,14 @@ final class AcessoUsuariosTest extends CIUnitTestCase
     {
         $operador = $this->criarConta('operador.convite', 'user', ['contas.criar']);
 
+        $inicio = $this->actingAs($operador)->get('/');
+        $inicio->assertSee(url_to('acessos.index'));
+        $inicio->assertSee('mdi-account-key');
+
         $resposta = $this->actingAs($operador)->get('admin/acessos');
 
         $resposta->assertOK();
+        $resposta->assertSee('Adicionar Usuário');
         $html = (string) $resposta->getBody();
         $this->assertStringContainsString('id="modal-adicionar-usuario"', $html);
         $this->assertStringContainsString('id="grupo-add-user-default"', $html);

@@ -11,7 +11,7 @@ use Throwable;
 /**
  * Gerenciamento de Usuários (listagem server-side e preparação das ações administrativas).
  *
- * A tela exige `session` e uma das permissões de consulta, convite ou administração de acessos.
+ * A tela exige sessão e permissão para consultar contas ou emitir convites.
  */
 class AcessoController extends BaseController
 {

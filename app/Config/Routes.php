@@ -55,7 +55,7 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
     $routes->group('admin/acessos', static function (RouteCollection $routes): void {
         $routes->get('/', 'AcessoController::index', [
             'as'     => 'acessos.index',
-            'filter' => 'permission:contas.consultar',
+            'filter' => 'permission:contas.consultar,contas.criar',
         ]);
         $routes->get('listar', 'AcessoController::listar', [
             'as'     => 'acessos.listar',
