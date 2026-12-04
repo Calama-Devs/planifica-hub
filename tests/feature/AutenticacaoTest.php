@@ -900,7 +900,7 @@ final class AutenticacaoTest extends CIUnitTestCase
     {
         $this->cadastrarUsuario();
         $this->iniciarRedefinicaoTemporaria();
-        session()->setTempdata('beforeLoginUrl', site_url('sobre'));
+        session()->setTempdata('beforeLoginUrl', site_url('perfil'));
         $hashAnterior = $this->buscarHashDaSenha();
 
         $resposta = $this->enviarFormulario('reset-password/cancelar', []);
@@ -908,9 +908,9 @@ final class AutenticacaoTest extends CIUnitTestCase
         $resposta->assertRedirectTo('/login');
         $this->assertFalse(auth()->loggedIn());
         $this->assertNull(session()->getTempdata('autorizacaoRedefinicaoSenha'));
-        $this->assertSame(site_url('sobre'), session()->getTempdata('beforeLoginUrl'));
+        $this->assertSame(site_url('perfil'), session()->getTempdata('beforeLoginUrl'));
         $this->assertSame($hashAnterior, $this->buscarHashDaSenha());
-        $this->withSession($_SESSION)->get('sobre')->assertRedirectTo('/login');
+        $this->withSession($_SESSION)->get('perfil')->assertRedirectTo('/login');
     }
 
     public function testRetornoAoLoginExigeCsrf(): void
@@ -955,7 +955,7 @@ final class AutenticacaoTest extends CIUnitTestCase
         $this->iniciarRedefinicaoTemporaria();
         session()->removeTempdata('autorizacaoRedefinicaoSenha');
 
-        $this->withSession($_SESSION)->get('sobre')->assertRedirectTo(site_url('login'));
+        $this->withSession($_SESSION)->get('perfil')->assertRedirectTo(site_url('login'));
 
         $this->assertFalse(auth()->loggedIn());
     }

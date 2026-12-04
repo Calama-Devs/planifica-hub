@@ -29,15 +29,6 @@ class Menu extends BaseConfig
         ],
 
         [
-            'categoria'     => 'Menu',
-            'titulo'        => 'Sobre',
-            'rota'          => 'sobre',
-            'padraoAtivo'   => 'sobre*',
-            'icone'         => 'mdi mdi-information-outline text-info',
-            'permissao'     => null,
-        ],
-
-        [
             'categoria'     => 'Administração',
             'titulo'        => 'Permissões',
             'rota'          => 'permissoes.index',
