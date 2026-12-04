@@ -106,6 +106,9 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $this->assertStringContainsString('id="tabela-grupos"', $html);
         $this->assertStringContainsString('id="alerta-erro-grupos"', $html);
         $this->assertStringContainsString('data-url="' . url_to('permissoes.grupos.listar') . '"', $html);
+        $this->assertStringContainsString('data-pode-editar-grupo="true"', $html);
+        $this->assertStringContainsString('data-pode-desativar-grupo="true"', $html);
+        $this->assertStringContainsString('data-pode-administrar-acessos="true"', $html);
         $this->assertStringContainsString('href="' . site_url('admin/permissoes/grupos/novo') . '"', $html);
         $this->assertStringContainsString('data-destino="' . site_url('admin/permissoes/grupos/novo') . '"', $html);
         $this->assertStringNotContainsString('btn-icon-text disabled', $html);
@@ -475,6 +478,9 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $html = (string) $tela->getBody();
         $this->assertStringNotContainsString('id="modal-reativar-grupo"', $html);
         $this->assertStringNotContainsString('data-url-reativar', $html);
+        $this->assertStringNotContainsString('data-pode-editar-grupo', $html);
+        $this->assertStringNotContainsString('data-pode-desativar-grupo', $html);
+        $this->assertStringContainsString('data-pode-administrar-acessos="false"', $html);
         $tela->assertDontSee('Criar grupo');
         $this->withSession()->get('admin/permissoes/listar?situacao=inativos')->assertOK();
 

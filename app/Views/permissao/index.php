@@ -76,18 +76,13 @@
                            <?php if ($podeReativarGrupo && ($situacao ?? 'ativos') === 'inativos') : ?>
                                data-url-reativar="<?= esc($urlReativar, 'attr') ?>"
                            <?php endif ?>
-                           
                            <?php if ($podeEditarGrupo) : ?>
-                           data-pode-editar-grupo="<?= $podeEditarGrupo ? 'true' : 'false' ?>"
+                               data-pode-editar-grupo="true"
                            <?php endif ?>
-                           
                            <?php if ($podeDesativarGrupo) : ?>
-                           data-pode-desativar-grupo="<?= $podeDesativarGrupo ? 'true' : 'false' ?>"
+                               data-pode-desativar-grupo="true"
                            <?php endif ?>
-                           <?php if ($podeAdministrarAcessos) : ?>
                            data-pode-administrar-acessos="<?= $podeAdministrarAcessos ? 'true' : 'false' ?>"
-                           <?php endif ?>
-                           
                            data-marcador-grupo="999999999"
                            data-situacao="<?= esc($situacao ?? 'ativos', 'attr') ?>"
                            data-traducao="<?= esc(base_url('assets/js/traducao-dataTable/pt_br.json'), 'attr') ?>">
