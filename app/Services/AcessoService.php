@@ -9,12 +9,22 @@ use CodeIgniter\Shield\Authentication\Authenticators\Session;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserIdentityModel;
 use CodeIgniter\Shield\Models\UserModel;
+use Config\Contas;
 
 /**
- * Consulta paginada de contas e catálogo de grupos para a tela de Gerenciamento de Usuários.
+ * Consulta de contas, catálogo de grupos e regras de escopo hierárquico.
  */
 class AcessoService
 {
+    /** @var list<string> */
+    private readonly array $hierarquiaGrupos;
+
+    /** @param list<string>|null $hierarquiaGrupos Do menor para o maior nível de acesso. */
+    public function __construct(?array $hierarquiaGrupos = null)
+    {
+        $this->hierarquiaGrupos = $hierarquiaGrupos ?? config(Contas::class)->hierarquiaGrupos;
+    }
+
     /**
      * Lista contas com paginação, filtro de situação e busca no servidor (compatível com DataTables server-side).
      *
@@ -108,6 +118,44 @@ class AcessoService
     }
 
     /**
+     * Grupos desconhecidos não elevam o operador e protegem a conta alvo.
+     *
+     * @param list<string>|null $gruposOperador
+     * @param list<string>|null $gruposAlvo
+     */
+    public function superaHierarquia(?array $gruposOperador, ?array $gruposAlvo): bool
+    {
+        return $this->obterMaiorNivel($gruposOperador ?? [], -1)
+            > $this->obterMaiorNivel($gruposAlvo ?? [], count($this->hierarquiaGrupos));
+    }
+
+    /**
+     * Retorna null quando o operador não tem nível conhecido na hierarquia.
+     *
+     * @param list<string> $gruposOperador
+     *
+     * @return list<string>|null
+     */
+    public function listarGruposAbaixoDoOperador(array $gruposOperador): ?array
+    {
+        $nivel = $this->obterMaiorNivel($gruposOperador, -1);
+
+        return $nivel < 0 ? null : array_slice($this->hierarquiaGrupos, 0, $nivel);
+    }
+
+    /** @param list<string> $grupos */
+    private function obterMaiorNivel(array $grupos, int $nivelDesconhecido): int
+    {
+        $maior = -1;
+        foreach ($grupos as $grupo) {
+            $nivel = array_search($grupo, $this->hierarquiaGrupos, true);
+            $maior = max($maior, $nivel === false ? $nivelDesconhecido : $nivel);
+        }
+
+        return $maior;
+    }
+
+    /**
      * Filtra pela coluna canônica `users.active` do CodeIgniter Shield (1 = ativo, 0 = inativo),
      * adotada no PlanIFica Hub (ex.: RedefinirSenhaController e RedefinirSenhaService).
      */
@@ -127,7 +175,7 @@ class AcessoService
 
     private function restringirAoEscopoDoOperador(UserModel $modelo, User $operador): void
     {
-        $gruposPermitidos = config('Contas')->gruposAbaixoDoOperador($operador->getGroups());
+        $gruposPermitidos = $this->listarGruposAbaixoDoOperador($operador->getGroups());
 
         if ($gruposPermitidos === null) {
             $modelo->where('id', (int) $operador->id);
