@@ -7,12 +7,10 @@ use CodeIgniter\Router\RouteCollection;
  */
 $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (RouteCollection $routes): void {
     $routes->get('/', 'Home::index', ['as' => 'dashboard']);
-    $routes->get('sobre', 'Home::sobre', ['as' => 'sobre']);
 
     // Alteração de senha pelo perfil autenticado.
     $routes->post('perfil/alterar-senha', 'RedefinirSenhaController::atualizarPeloPerfil', ['as' => 'atualizar-senha-perfil']);
 
-    $routes->post('sobre', 'Home::testarValidacao', ['as' => 'sobre.testar']);
     $routes->get('perfil', 'PerfilController::index', ['as' => 'perfil']);
     $routes->post('perfil', 'PerfilController::atualizar', ['as' => 'perfil.atualizar']);
 
@@ -27,7 +25,6 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
 
     $routes->group('admin/permissoes', ['filter' => 'permission:acessos.administrar'], static function (RouteCollection $routes): void {
         $routes->get('/', 'PermissaoController::index', ['as' => 'permissoes.index']);
-        $routes->get('listar', 'PermissaoController::listarGrupos', ['as' => 'permissoes.grupos.listar']);
         $routes->get('grupos/novo', 'PermissaoController::criarGrupo', ['as' => 'permissoes.grupos.novo']);
         $routes->post('grupos/(:segment)/reativar', 'PermissaoController::reativarGrupo/$1', ['as' => 'permissoes.grupos.reativar']);
     });
@@ -49,6 +46,8 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
     });
 
     $routes->post('admin/convites', 'ConviteController::emitir', ['as' => 'convites.emitir', 'filter' => 'permission:contas.criar']);
+    $routes->get('admin/convites/listar', 'ConviteController::listar', ['as' => 'convites.listar', 'filter' => 'permission:contas.criar,acessos.administrar']);
+    $routes->post('admin/convites/(:num)/reenviar', 'ConviteController::reenviar/$1', ['as' => 'convites.reenviar', 'filter' => 'permission:contas.criar']);
     // A área de acessos consome estes endpoints JSON; Controller e Service repetem a autorização.
     $routes->get('admin/contas/(:num)', 'ContaController::consultar/$1', [
         'as' => 'contas.consultar',
@@ -57,6 +56,14 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
     $routes->post('admin/contas/(:num)', 'ContaController::atualizar/$1', [
         'as' => 'contas.atualizar',
         'filter' => 'permissao-json:contas.editar',
+    ]);
+    $routes->get('admin/permissoes/listar', 'PermissaoController::listarGrupos', [
+        'as'     => 'permissoes.grupos.listar',
+        'filter' => 'permissao-grupos-json:listar_grupos',
+    ]);
+    $routes->get('admin/permissoes/grupos/(:segment)', 'PermissaoController::consultarGrupo/$1', [
+        'as'     => 'permissoes.grupos.consultar',
+        'filter' => 'permissao-grupos-json:consultar_grupo',
     ]);
 });
 

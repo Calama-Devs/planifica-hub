@@ -41,7 +41,6 @@ final class MenuPermissoesTest extends CIUnitTestCase
 
         $resposta->assertOK();
         $resposta->assertSee('Dashboard');
-        $resposta->assertSee('Sobre');
         $resposta->assertDontSee('Contas');
         $resposta->assertDontSee('Permissões');
         $resposta->assertDontSee('Acessos');
@@ -55,7 +54,6 @@ final class MenuPermissoesTest extends CIUnitTestCase
 
         $resposta->assertOK();
         $resposta->assertSee('Dashboard');
-        $resposta->assertSee('Sobre');
         $resposta->assertSee('Administração');
         $resposta->assertSee('Permissões');
     }
@@ -74,17 +72,17 @@ final class MenuPermissoesTest extends CIUnitTestCase
 
     public function testDestacaItemAtivoCorrespondenteARotaAtual(): void
     {
-        $usuarioComum = $this->criarUsuarioNoGrupo('user');
+        $superadmin = $this->criarUsuarioNoGrupo('superadmin');
 
-        $resposta = $this->actingAs($usuarioComum)->withSession()->get('sobre');
+        $resposta = $this->actingAs($superadmin)->withSession()->get('admin/permissoes');
 
         $resposta->assertOK();
-        $itens = service('menu')->filtrarItensVisiveis($usuarioComum);
+        $itens = service('menu')->filtrarItensVisiveis($superadmin);
 
         $mapaAtivos = array_column($itens, 'ativo', 'titulo');
 
         $this->assertFalse($mapaAtivos['Dashboard'] ?? true);
-        $this->assertTrue($mapaAtivos['Sobre'] ?? false);
+        $this->assertTrue($mapaAtivos['Permissões'] ?? false);
     }
 
     public function testNaoDuplicaCabecalhoDeCategoriaEmItensConsecutivos(): void
