@@ -30,9 +30,9 @@ final class HomeTest extends CIUnitTestCase
         $resposta->assertRedirectTo(site_url('login'));
     }
 
-    public function testRedirecionaSobreParaLoginQuandoNaoAutenticado(): void
+    public function testRedirecionaPerfilParaLoginQuandoNaoAutenticado(): void
     {
-        $resposta = $this->get('sobre');
+        $resposta = $this->get('perfil');
 
         $resposta->assertRedirectTo(site_url('login'));
     }
@@ -48,14 +48,14 @@ final class HomeTest extends CIUnitTestCase
         $resposta->assertSee('Dashboard');
     }
 
-    public function testExibeSobreReutilizandoLayoutQuandoAutenticado(): void
+    public function testExibePerfilReutilizandoLayoutQuandoAutenticado(): void
     {
         $usuario = $this->criarUsuario();
 
-        $resposta = $this->actingAs($usuario)->withSession()->get('sobre');
+        $resposta = $this->actingAs($usuario)->withSession()->get('perfil');
 
         $resposta->assertOK();
-        $resposta->assertSee('Sobre o PlanIFica Hub');
+        $resposta->assertSee('Meu perfil');
         $resposta->assertSee('Dashboard');
     }
 
@@ -76,7 +76,7 @@ final class HomeTest extends CIUnitTestCase
         $usuario = $this->criarUsuario();
         $this->actingAs($usuario);
 
-        foreach (['/', 'sobre'] as $rota) {
+        foreach (['/', 'perfil'] as $rota) {
             $resposta = $this->withSession()->get($rota);
 
             $resposta->assertOK();
