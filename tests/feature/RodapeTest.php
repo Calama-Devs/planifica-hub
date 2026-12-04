@@ -90,11 +90,11 @@ final class RodapeTest extends CIUnitTestCase
         $this->assertStringContainsString(date('Y'), $corpo);
     }
 
-    public function testRodapeEstaPresenteNaPaginaSobreAutenticada(): void
+    public function testRodapeEstaPresenteNaPaginaDePerfilAutenticada(): void
     {
         $usuario = $this->criarUsuario();
 
-        $resposta = $this->actingAs($usuario)->withSession()->get('sobre');
+        $resposta = $this->actingAs($usuario)->withSession()->get('perfil');
 
         $resposta->assertOK();
         $resposta->assertSeeElement('footer.footer');

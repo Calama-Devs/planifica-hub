@@ -37,7 +37,7 @@ A coluna "Before Filters" de `php spark routes` mostra os filtros efetivos de ca
 
 | Rotas | Filtros | Quem acessa |
 |---|---|---|
-| `GET /` (nome `dashboard`) e `GET sobre` | `csrf` (global) e `session` (grupo em `Routes.php`) | Quem fez login |
+| `GET /` (nome `dashboard`) | `csrf` (global) e `session` (grupo em `Routes.php`) | Quem fez login |
 | `GET admin/permissoes` (nome `permissoes.index`) | `csrf` (global), `session` (grupo em `Routes.php`) e `permission:acessos.administrar` | Quem tem `acessos.administrar` (por padrão, o `superadmin`) |
 | `GET` e `POST` de `login`, `register` e `login/magic-link`; `GET login/verify-magic-link`; `auth/a/*` (rotas do Shield) | `csrf` (global) | Qualquer pessoa: são as portas de entrada |
 | `POST logout` | `csrf` (global) | Quem está logado, para encerrar a própria sessão |
@@ -72,7 +72,6 @@ As rotas autenticadas ficam em um grupo com o filtro `session`. Uma rota adminis
 ```php
 $routes->group('', ['filter' => 'session'], static function (RouteCollection $routes): void {
     $routes->get('/', 'Home::index', ['as' => 'dashboard']);
-    $routes->get('sobre', 'Home::sobre', ['as' => 'sobre']);
 
     // Exemplo: rotas da tela de contas
     $routes->get('contas', 'ContaController::index', ['as' => 'contas', 'filter' => 'permission:contas.consultar']);
@@ -123,8 +122,8 @@ Teste de URL direta é acessar a página ou a ação **sem passar pela interface
 | 3 | Logado, com a permissão (ex.: grupo `admin`) | Responde 200 com o conteúdo |
 | 4 | Ação (POST) sem a permissão, com token CSRF válido | Redireciona; a ação não é executada e nada é gravado |
 | 5 | Ação (POST) com a permissão | Executa (prova que o cenário 4 foi barrado pela permissão e não por outro motivo) |
-| 6 | URL sem rota declarada (ex.: `/home/sobre`), mesmo logado | 404 |
-| 7 | Verbo não declarado (ex.: `POST /sobre`, `GET /logout`) | 404 |
+| 6 | URL sem rota declarada (ex.: `/home/index`), mesmo logado | 404 |
+| 7 | Verbo não declarado (ex.: `POST /`, `GET /logout`) | 404 |
 | 8 | `id` de outro usuário na URL, quando a rota tem `id` | Não devolve o registro: nega ou 404 |
 
 ### 8.2 Teste Automatizado
@@ -239,14 +238,14 @@ final class ContasAcessoTest extends CIUnitTestCase
 Os cenários 5 a 7 seguem o mesmo molde:
 
 - **Cenário 5:** igual ao 4, com `criarUsuario('admin')`; espere `assertOK()` e `assertCount(1, $execucoes)`.
-- **Cenário 6:** `$this->expectException(PageNotFoundException::class);` seguido de `$this->actingAs($usuario)->get('home/sobre');` (importe `CodeIgniter\Exceptions\PageNotFoundException`).
-- **Cenário 7:** igual ao 6, com `$this->actingAs($usuario)->post('sobre');`.
+- **Cenário 6:** `$this->expectException(PageNotFoundException::class);` seguido de `$this->actingAs($usuario)->get('home/index');` (importe `CodeIgniter\Exceptions\PageNotFoundException`).
+- **Cenário 7:** igual ao 6, com `$this->actingAs($usuario)->post('/');`.
 
 ### 8.3 Roteiro Manual no Navegador
 
 1. Suba o MySQL do XAMPP e o servidor (`php spark serve`) e abra `http://localhost:8080/index.php/login`.
 2. Prepare duas contas com dados fictícios (manual 11.9): cadastre as duas em `/register` (elas caem no grupo `user`) e promova a segunda com `php spark shield:user addgroup -n <username> -g admin`.
-3. Em **janela anônima**, cole a URL da rota (por exemplo, `/sobre`): deve abrir `/login`. Entre: o Shield leva a pessoa de volta à página pedida.
+3. Em **janela anônima**, cole a URL da rota (por exemplo, `/perfil`): deve abrir `/login`. Entre: o Shield leva a pessoa de volta à página pedida.
 4. Em uma rota com `permission:`, entre com a conta **sem** permissão e cole a URL: deve cair em `/` com a mensagem de erro, sem mostrar o conteúdo.
 5. Entre com a conta **com** permissão e cole a mesma URL: a página abre.
 6. Repita para a ação (formulário ou requisição direta) e para as URLs alternativas dos cenários 4 a 8.

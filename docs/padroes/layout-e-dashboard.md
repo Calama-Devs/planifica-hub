@@ -25,7 +25,6 @@ app/Views/
     rodape.php          # Rodapé institucional oficial e ano dinâmico
   home/
     index.php           # View do método index() (Dashboard/Início) estendendo o layout
-    sobre.php           # View do método sobre() (Segunda tela de demonstração do reuso)
   <controller>/         # Nome do Controller sem o sufixo, em minúsculas (PerfilController: perfil/)
     <metodo>.php        # Telas dos futuros controllers do sistema
 ```
