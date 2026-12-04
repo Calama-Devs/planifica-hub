@@ -30,6 +30,7 @@
                 </div>
 
                 <div class="alert alert-danger d-none" id="erro-convites-modal" role="alert"></div>
+                <div class="alert alert-warning d-none" id="aviso-intervalo-convites" role="alert"></div>
 
                 <div class="table-responsive d-none" id="container-tabela-convites-modal">
                     <table class="table table-hover table-sm align-middle mb-0">
