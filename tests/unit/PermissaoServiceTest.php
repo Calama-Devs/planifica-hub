@@ -539,4 +539,70 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertFalse($permissoesContas['contas.criar']['habilitada']);
         $this->assertTrue($permissoesAcessos['acessos.administrar']['habilitada']);
     }
+
+    public function testConsultarGrupoParaEdicaoRetornaDadosEPermissoesAtuais(): void
+    {
+        $usuarios = model(UserModel::class);
+        /** @var User $superadmin */
+        $superadmin = $usuarios->findById($this->usuarioId);
+
+        $resultado = $this->service->consultarGrupoParaEdicao('admin', $superadmin);
+
+        $this->assertTrue($resultado['sucesso']);
+        $this->assertSame('GRUPO_CONSULTADO', $resultado['codigo']);
+        $this->assertArrayHasKey('grupo', $resultado);
+
+        $grupo = $resultado['grupo'];
+        $this->assertSame('admin', $grupo['identificador']);
+        $this->assertSame('Administrador de contas', $grupo['nome']);
+        $this->assertFalse($grupo['protegido']);
+        $this->assertSame([], $grupo['campos_protegidos']);
+        $this->assertContains('contas.consultar', $grupo['permissoes_vinculadas']);
+        $this->assertContains('contas.editar', $grupo['permissoes_vinculadas']);
+    }
+
+    public function testConsultarGrupoParaEdicaoDiferenciaOpcoesProtegidas(): void
+    {
+        $usuarios = model(UserModel::class);
+        $usuarios->save(new User(['username' => 'operador.restrito.edicao', 'active' => true]));
+        /** @var User $operador */
+        $operador = $usuarios->findById($usuarios->getInsertID());
+        $operador->addPermission('acessos.administrar');
+
+        $consultaAdmin = $this->service->consultarGrupoParaEdicao('admin', $operador);
+        $this->assertTrue($consultaAdmin['sucesso']);
+
+        $porCategoria      = array_column($consultaAdmin['grupo']['categorias_permissoes'], null, 'chave');
+        $permissoesContas  = array_column($porCategoria['contas']['permissoes'], null, 'identificador');
+        $permissoesAcessos = array_column($porCategoria['acessos']['permissoes'], null, 'identificador');
+
+        $this->assertTrue($permissoesContas['contas.criar']['protegida']);
+        $this->assertFalse($permissoesContas['contas.criar']['editavel']);
+        $this->assertFalse($permissoesAcessos['acessos.administrar']['protegida']);
+        $this->assertTrue($permissoesAcessos['acessos.administrar']['editavel']);
+
+        /** @var User $superadmin */
+        $superadmin         = $usuarios->findById($this->usuarioId);
+        $consultaSuperadmin = $this->service->consultarGrupoParaEdicao('superadmin', $superadmin);
+        $this->assertTrue($consultaSuperadmin['sucesso']);
+        $this->assertTrue($consultaSuperadmin['grupo']['protegido']);
+        $this->assertContains('nome', $consultaSuperadmin['grupo']['campos_protegidos']);
+
+        $catSuper = array_column($consultaSuperadmin['grupo']['categorias_permissoes'], null, 'chave');
+        $permSuper = array_column($catSuper['acessos']['permissoes'], null, 'identificador');
+        $this->assertTrue($permSuper['acessos.administrar']['protegida']);
+        $this->assertFalse($permSuper['acessos.administrar']['editavel']);
+    }
+
+    public function testConsultarGrupoParaEdicaoRetornaNaoEncontradoParaSlugInexistenteOuInvalido(): void
+    {
+        $inexistente = $this->service->consultarGrupoParaEdicao('grupo-que-nao-existe');
+        $this->assertFalse($inexistente['sucesso']);
+        $this->assertSame('nao_encontrado', $inexistente['tipo']);
+        $this->assertSame('GRUPO_NAO_ENCONTRADO', $inexistente['codigo']);
+
+        $invalido = $this->service->consultarGrupoParaEdicao('grupo invalido!');
+        $this->assertFalse($invalido['sucesso']);
+        $this->assertSame('GRUPO_NAO_ENCONTRADO', $invalido['codigo']);
+    }
 }
