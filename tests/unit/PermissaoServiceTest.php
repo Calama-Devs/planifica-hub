@@ -437,6 +437,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
 
         $inativosApos = $this->service->listarGrupos(0, 10, '', 'inativos');
         $this->assertCount(0, $inativosApos['grupos']);
+        $this->assertSame([], setting('AuthGroups.gruposInativos'));
         $this->seeInDatabase('grupos', ['identificador' => 'beta', 'ativo' => true]);
 
         $ativosApos = $this->service->listarGrupos(0, 10, '', 'ativos');
@@ -480,6 +481,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $inativosApos = $this->service->listarGrupos(0, 10, '', 'inativos');
         $this->assertCount(1, $inativosApos['grupos']);
         $this->assertSame('beta', $inativosApos['grupos'][0]['identificador']);
+        $this->assertSame(['beta'], setting('AuthGroups.gruposInativos'));
 
         $this->seeInDatabase('grupos', ['identificador' => 'beta', 'ativo' => false]);
         $this->dontSeeInDatabase('eventos_auditoria', [
