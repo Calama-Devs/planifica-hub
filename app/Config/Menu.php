@@ -34,7 +34,7 @@ class Menu extends BaseConfig
             'rota'          => 'permissoes.index',
             'padraoAtivo'   => 'admin/permissoes*',
             'icone'         => 'mdi mdi-shield-key-outline text-warning',
-            'permissao'     => 'acessos.administrar',
+            'permissao'     => 'grupos.consultar',
         ],
 
         [
@@ -43,7 +43,7 @@ class Menu extends BaseConfig
             'rota'          => 'acessos.index',
             'padraoAtivo'   => 'admin/acessos*',
             'icone'         => 'mdi mdi-account-key text-warning',
-            'permissao'     => ['contas.criar', 'acessos.administrar'],
+            'permissao'     => ['contas.consultar', 'contas.criar'],
         ],
     ];
 }
