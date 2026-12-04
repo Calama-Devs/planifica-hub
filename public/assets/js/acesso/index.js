@@ -114,7 +114,15 @@ $(document).ready(function () {
     }
 
     if (tableElement.length && $.fn.DataTable) {
-        tableElement.DataTable({
+        var alertaErro = $('#alerta-erro-usuarios');
+        var mensagemErro = $('#mensagem-erro-usuarios');
+        var requisicaoListagem;
+
+        tableElement.on('xhr.dt', function (evento, configuracao, dados) {
+            return dados === null;
+        });
+
+        var tabelaUsuarios = tableElement.DataTable({
             serverSide: true,
             processing: true,
             searchDelay: 400,
@@ -128,6 +136,24 @@ $(document).ready(function () {
                 url: tableElement.data('url'),
                 data: function (d) {
                     d.situacao = tableElement.data('situacao');
+                },
+                beforeSend: function (requisicao) {
+                    requisicaoListagem = requisicao;
+                },
+                complete: function (requisicao, situacao) {
+                    if (requisicao !== requisicaoListagem) {
+                        return;
+                    }
+
+                    if (situacao === 'success' || situacao === 'nocontent' || situacao === 'notmodified') {
+                        alertaErro.addClass('d-none');
+                        return;
+                    }
+
+                    var mensagem = requisicao.responseJSON?.mensagem
+                        || 'Não foi possível carregar os usuários. Tente novamente.';
+                    mensagemErro.text(mensagem);
+                    alertaErro.removeClass('d-none');
                 }
             },
             columns: [
@@ -240,6 +266,11 @@ $(document).ready(function () {
                 aplicarDestaqueTabela(api);
                 guardarEstadoNaUrl(api);
             }
+        });
+
+        $('#btn-tentar-novamente-usuarios').on('click', function () {
+            alertaErro.addClass('d-none');
+            tabelaUsuarios.ajax.reload(null, false);
         });
     }
 

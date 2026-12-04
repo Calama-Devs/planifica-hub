@@ -94,6 +94,15 @@
     <div class="col-12 grid-margin stretch-card">
         <div class="card">
             <div class="card-body">
+                <div id="alerta-erro-usuarios" class="alert alert-danger d-none" role="alert">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <span id="mensagem-erro-usuarios"></span>
+                        <button type="button" id="btn-tentar-novamente-usuarios" class="btn btn-sm btn-outline-light">
+                            Tentar novamente
+                        </button>
+                    </div>
+                </div>
+
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0 tabela-acessos" id="tabela-usuarios"
                            aria-label="Listagem e gerenciamento de usuários"
