@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Controllers\Traits\RespostaAdministrativaTrait;
+use App\Exceptions\IdentificadorGrupoInvalidoException;
 use App\Services\PermissaoService;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
+use CodeIgniter\Shield\Entities\User;
 use Throwable;
 
 /**
@@ -16,6 +19,8 @@ use Throwable;
  */
 class PermissaoController extends BaseController
 {
+    use RespostaAdministrativaTrait;
+
     private PermissaoService $permissaoService;
 
     public function __construct()
@@ -25,8 +30,12 @@ class PermissaoController extends BaseController
 
     public function index(): string
     {
+        $situacao = $this->request->getGet('situacao') === 'inativos' ? 'inativos' : 'ativos';
+
         return view('permissao/index', [
+            'situacao'          => $situacao,
             'urlListar'         => url_to('permissoes.grupos.listar'),
+            'urlReativar'       => url_to('permissoes.grupos.reativar', '999999999'),
             'destinoCriarGrupo' => url_to('permissoes.grupos.novo'),
             'versaoCss'         => $this->versaoAsset('assets/css/permissao/index.css'),
             'versaoJs'          => $this->versaoAsset('assets/js/permissao/index.js'),
@@ -74,7 +83,11 @@ class PermissaoController extends BaseController
             ],
         ];
 
-        $valido = $this->validate($regras, $mensagens);
+        $entrada = $this->request->getPost();
+        if (is_string($entrada['descricao'] ?? null)) {
+            $entrada['descricao'] = str_replace("\r\n", "\n", $entrada['descricao']);
+        }
+        $valido = $this->validateData($entrada, $regras, $mensagens);
         $erros  = $valido ? [] : $this->validator->getErrors();
 
         $erroPermissoes = $this->validarPermissoesSelecionadas($this->request->getPost('permissoes'));
@@ -107,6 +120,13 @@ class PermissaoController extends BaseController
      */
     public function listarGrupos(): ResponseInterface
     {
+        $this->response->setHeader('Cache-Control', 'no-store');
+
+        $operador = $this->obterOperadorAutorizado('listar_grupos');
+        if ($operador instanceof ResponseInterface) {
+            return $operador;
+        }
+
         $pesquisa = $this->extrairTermoBusca();
         if ($pesquisa === null) {
             return $this->erroValidacaoListagem();
@@ -117,9 +137,10 @@ class PermissaoController extends BaseController
             'start'    => $this->request->getGet('start'),
             'length'   => $this->request->getGet('length'),
             'pesquisa' => $pesquisa,
+            'situacao' => $this->request->getGet('situacao'),
         ];
 
-        foreach (['draw', 'start', 'length'] as $campo) {
+        foreach (['draw', 'start', 'length', 'situacao'] as $campo) {
             if ($entrada[$campo] !== null && ! is_string($entrada[$campo])) {
                 return $this->erroValidacaoListagem();
             }
@@ -130,6 +151,7 @@ class PermissaoController extends BaseController
             'start'    => 'permit_empty|is_natural|less_than_equal_to[999999999]',
             'length'   => 'permit_empty|is_natural_no_zero|less_than_equal_to[100]',
             'pesquisa' => 'permit_empty|string|max_length[100]',
+            'situacao' => 'permit_empty|in_list[ativos,inativos]',
         ];
 
         if (! $this->validateData($entrada, $regras)) {
@@ -142,8 +164,9 @@ class PermissaoController extends BaseController
             $inicio    = (int) ($validados['start'] ?? 0);
             $limite    = (int) ($validados['length'] ?? 10);
             $termo     = trim((string) ($validados['pesquisa'] ?? ''));
+            $situacao  = (string) ($validados['situacao'] ?? 'ativos');
 
-            $listagem = $this->permissaoService->listarGrupos($inicio, $limite, $termo);
+            $listagem = $this->permissaoService->listarGrupos($inicio, $limite, $termo, $situacao);
             $grupos   = array_map(
                 static function (array $grupo): array {
                     $slug              = rawurlencode($grupo['identificador']);
@@ -179,6 +202,35 @@ class PermissaoController extends BaseController
                 'mensagem' => 'Não foi possível carregar os grupos. Tente novamente.',
             ]);
         }
+    }
+
+    /**
+     * Reativa um grupo previamente inativado.
+     */
+    public function reativarGrupo(string $identificador): ResponseInterface
+    {
+        $slug   = trim(rawurldecode($identificador));
+        $regras = ['identificador' => 'required|string|max_length[100]|regex_match[/\A[a-zA-Z0-9._-]+\z/]'];
+
+        if (! $this->validateData(['identificador' => $slug], $regras)) {
+            return $this->responderOperacaoAdministrativa([
+                'sucesso'  => false,
+                'tipo'     => 'validacao',
+                'codigo'   => 'GRUPO_IDENTIFICADOR_INVALIDO',
+                'mensagem' => 'Identificador de grupo inválido.',
+            ], 422);
+        }
+
+        $resultado = $this->permissaoService->reativarGrupo($slug, (int) auth()->id());
+
+        $statusFalha = match ($resultado['tipo']) {
+            'permissao'      => 403,
+            'nao_encontrado' => 404,
+            'validacao', 'regra_negocio' => 422,
+            default          => 500,
+        };
+
+        return $this->responderOperacaoAdministrativa($resultado, $statusFalha);
     }
 
     /**
@@ -281,21 +333,32 @@ class PermissaoController extends BaseController
 
     private function extrairTermoBusca(): ?string
     {
-        $searchParam = $this->request->getGet('search');
+        $parametroBusca = $this->request->getGet('search');
 
-        if (is_array($searchParam)) {
-            if (! array_key_exists('value', $searchParam)) {
-                return '';
+        if (is_array($parametroBusca)) {
+            if (! array_key_exists('value', $parametroBusca) || ! is_string($parametroBusca['value'])) {
+                return null;
             }
 
-            return is_string($searchParam['value']) ? $searchParam['value'] : null;
+            if (
+                isset($parametroBusca['regex'])
+                && ! in_array(
+                    $parametroBusca['regex'],
+                    ['false', '0', false, 0],
+                    true
+                )
+            ) {
+                return null;
+            }
+
+            return $parametroBusca['value'];
         }
 
-        if (is_string($searchParam)) {
-            return $searchParam;
+        if (is_string($parametroBusca)) {
+            return $parametroBusca;
         }
 
-        if ($searchParam !== null) {
+        if ($parametroBusca !== null) {
             return null;
         }
 
@@ -322,11 +385,106 @@ class PermissaoController extends BaseController
 
     private function erroValidacaoListagem(): ResponseInterface
     {
+        $this->permissaoService->registrarRecusaConsultaDeGrupos(
+            'listar_grupos',
+            null,
+            'Consulta recusada: parâmetros de listagem inválidos.'
+        );
+
         return $this->response->setStatusCode(422)->setJSON([
             'sucesso'  => false,
             'tipo'     => 'validacao',
             'codigo'   => 'LISTAGEM_GRUPOS_INVALIDA',
             'mensagem' => 'Parâmetros de listagem inválidos.',
         ]);
+    }
+
+    public function consultarGrupo(
+        string $identificador
+    ): ResponseInterface {
+        $this->response->setHeader('Cache-Control', 'no-store');
+
+        $operador = $this->obterOperadorAutorizado('consultar_grupo');
+        if ($operador instanceof ResponseInterface) {
+            return $operador;
+        }
+
+        try {
+            $grupo = $this->permissaoService->buscarGrupoPorIdentificador($identificador);
+
+            if ($grupo === null) {
+                return $this->response->setStatusCode(404)->setJSON([
+                    'sucesso'  => false,
+                    'tipo'     => 'regra_negocio',
+                    'codigo'   => 'GRUPO_NAO_ENCONTRADO',
+                    'mensagem' => 'Grupo não encontrado.',
+                ]);
+            }
+
+            return $this->response->setJSON([
+                'sucesso'  => true,
+                'tipo'     => 'sucesso',
+                'codigo'   => 'CONSULTA_GRUPO_OK',
+                'mensagem' => 'Grupo consultado com sucesso.',
+                'data'     => $grupo,
+            ]);
+        } catch (IdentificadorGrupoInvalidoException) {
+            return $this->response->setStatusCode(422)->setJSON([
+                'sucesso'  => false,
+                'tipo'     => 'validacao',
+                'codigo'   => 'CONSULTA_GRUPO_INVALIDA',
+                'mensagem' => 'Identificador de grupo inválido.',
+            ]);
+        } catch (Throwable $erro) {
+            log_message(
+                'error',
+                'Falha ao consultar grupo ({tipo}).',
+                ['tipo' => $erro::class]
+            );
+
+            return $this->response->setStatusCode(500)->setJSON([
+                'sucesso'  => false,
+                'tipo'     => 'inesperado',
+                'codigo'   => 'CONSULTA_GRUPO_INDISPONIVEL',
+                'mensagem' => 'Não foi possível consultar o grupo.',
+            ]);
+        }
+    }
+
+    private function obterOperadorAutorizado(string $acao): User|ResponseInterface
+    {
+        $operador = auth()->user();
+
+        if (! $operador instanceof User) {
+            $this->permissaoService->registrarRecusaConsultaDeGrupos(
+                $acao,
+                null,
+                'Consulta recusada: autenticação necessária.'
+            );
+
+            return $this->response->setStatusCode(401)->setJSON([
+                'sucesso'  => false,
+                'tipo'     => 'permissao',
+                'codigo'   => 'AUTENTICACAO_NECESSARIA',
+                'mensagem' => 'Entre novamente para continuar.',
+            ]);
+        }
+
+        if (! $operador->can('acessos.administrar')) {
+            $this->permissaoService->registrarRecusaConsultaDeGrupos(
+                $acao,
+                null,
+                'Consulta recusada: operador sem permissão.'
+            );
+
+            return $this->response->setStatusCode(403)->setJSON([
+                'sucesso'  => false,
+                'tipo'     => 'permissao',
+                'codigo'   => 'GRUPOS_SEM_PERMISSAO',
+                'mensagem' => 'Sem permissão para consultar grupos.',
+            ]);
+        }
+
+        return $operador;
     }
 }
