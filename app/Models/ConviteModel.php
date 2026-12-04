@@ -22,6 +22,8 @@ class ConviteModel extends Model
         'expira_em',
         'utilizado_em',
         'grupos',
+        'total_reenvios',
+        'ultimo_reenvio_em',
     ];
 
     protected $validationRules = [
