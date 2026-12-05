@@ -21,6 +21,7 @@ use CodeIgniter\Test\FeatureTestTrait;
 use CodeIgniter\Test\Mock\MockCache;
 use CodeIgniter\Test\TestResponse;
 use Config\Database;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhp;
 use Tests\Support\Fakes\EmailContaFake;
 
@@ -1126,39 +1127,57 @@ final class ContaTest extends CIUnitTestCase
         $this->dontSeeInDatabase('auditoria_edicao_contas', ['conta_id' => $alvo->id]);
     }
 
-    public function testAceitaDominiosInstitucionaisPermitidos(): void
+    #[DataProvider('provedoresDeEmail')]
+    public function testAceitaEmailDeQualquerProvedorValido(string $emailNovo): void
     {
         $operador = $this->criarUsuario('operador', true);
-        $alvo1 = $this->criarUsuario('conta.alvo1');
-        $alvo2 = $this->criarUsuario('conta.alvo2');
+        $alvo = $this->criarUsuario('conta.alvo');
 
-        $resposta1 = $this->enviarAtualizacao($operador, (int) $alvo1->id, [
-            'nome' => 'Servidor IFRO',
+        $resposta = $this->enviarAtualizacao($operador, (int) $alvo->id, [
+            'nome' => 'Pessoa de Teste',
             'senha_admin' => $this->senha,
-            'email' => 'guilherme.guimaraes@ifro.edu.br',
-            'justificativa' => 'Atualização para e-mail funcional.',
-        ]);
-        $resposta1->assertOK();
-        $this->seeInDatabase('auth_identities', ['user_id' => $alvo1->id, 'secret' => 'conta2@example.com']);
-        $this->confirmarEmailDaMensagem(0);
-        $this->seeInDatabase('auth_identities', [
-            'user_id' => $alvo1->id,
-            'secret' => 'guilherme.guimaraes@ifro.edu.br',
+            'email' => $emailNovo,
+            'justificativa' => 'Atualização para o e-mail informado pela pessoa.',
         ]);
 
-        $resposta2 = $this->enviarAtualizacao($operador, (int) $alvo2->id, [
-            'nome' => 'Estudante IFRO',
+        $resposta->assertOK();
+        $this->seeInDatabase('auth_identities', ['user_id' => $alvo->id, 'secret' => 'conta2@example.com']);
+        $this->confirmarEmailDaMensagem(0)->assertOK();
+        $this->seeInDatabase('auth_identities', ['user_id' => $alvo->id, 'secret' => $emailNovo]);
+    }
+
+    #[DataProvider('provedoresDeEmail')]
+    public function testUsuarioSemPermissaoNaoTrocaEmailParaQualquerProvedor(string $emailNovo): void
+    {
+        $operador = $this->criarUsuario('operador.sem.permissao');
+        $alvo = $this->criarUsuario('conta.alvo');
+
+        $resposta = $this->enviarAtualizacao($operador, (int) $alvo->id, [
+            'nome' => 'Pessoa de Teste',
             'senha_admin' => $this->senha,
-            'email' => 'guilherme.guimaraes@estudante.ifro.edu.br',
-            'justificativa' => 'Atualização para e-mail discente.',
+            'email' => $emailNovo,
+            'justificativa' => 'Atualização para o e-mail informado pela pessoa.',
         ]);
-        $resposta2->assertOK();
-        $this->seeInDatabase('auth_identities', ['user_id' => $alvo2->id, 'secret' => 'conta3@example.com']);
-        $this->confirmarEmailDaMensagem(2);
-        $this->seeInDatabase('auth_identities', [
-            'user_id' => $alvo2->id,
-            'secret' => 'guilherme.guimaraes@estudante.ifro.edu.br',
-        ]);
+
+        $resposta->assertStatus(403);
+        self::assertSame('CONTA_SEM_PERMISSAO', json_decode($resposta->getJSON(), true)['codigo']);
+        self::assertSame([], $this->emailFake->corpos);
+        $this->seeInDatabase('auth_identities', ['user_id' => $alvo->id, 'secret' => 'conta2@example.com']);
+        $this->dontSeeInDatabase('solicitacoes_troca_email', ['conta_id' => $alvo->id]);
+        $this->dontSeeInDatabase('auditoria_edicao_contas', ['conta_id' => $alvo->id]);
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function provedoresDeEmail(): array
+    {
+        return [
+            'domínio institucional' => ['guilherme.guimaraes@ifro.edu.br'],
+            'domínio de estudante' => ['guilherme.guimaraes@estudante.ifro.edu.br'],
+            'Gmail' => ['guilherme.guimaraes@gmail.com'],
+            'Outlook' => ['guilherme.guimaraes@outlook.com'],
+        ];
     }
 
     public function testConfirmaEmailExternoSemAlterarNomeDeContaLegada(): void

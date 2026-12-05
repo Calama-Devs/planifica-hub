@@ -20,6 +20,7 @@ use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserModel;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
 final class ConviteServiceTest extends CIUnitTestCase
@@ -76,7 +77,15 @@ final class ConviteServiceTest extends CIUnitTestCase
 
     public function testConviteModelAceitaEnderecosDeDiferentesDominios(): void
     {
-        foreach (['pessoa@example.com', 'contato@example.org', 'usuario@outro.edu.br'] as $indice => $email) {
+        $enderecos = [
+            'pessoa@example.com',
+            'contato@example.org',
+            'usuario@outro.edu.br',
+            'pessoa@gmail.com',
+            'pessoa@outlook.com',
+        ];
+
+        foreach ($enderecos as $indice => $email) {
             $resultado = $this->conviteModel->insert([
                 'emissor_id' => $this->operadorId,
                 'email' => $email,
@@ -801,6 +810,49 @@ final class ConviteServiceTest extends CIUnitTestCase
         $this->assertFalse($servico->validarConvite($token)['sucesso']);
         $this->assertSame('CONVITE_INDISPONIVEL', $servico->concluirCadastro($dados)['codigo']);
         $this->assertSame(1, $eventos->where('acao', 'concluir_cadastro')->countAllResults());
+    }
+
+    #[DataProvider('provedoresDeEmail')]
+    public function testEmiteEConcluiCadastroComEmailDeQualquerProvedor(string $email): void
+    {
+        $mensagem = '';
+        $this->configurarEmail(true, $mensagem);
+        $servico = new ConviteService();
+
+        $emissao = $servico->emitirConvite($email);
+        preg_match('/href="[^"]*token=([^"&]+)"/', html_entity_decode($mensagem, ENT_QUOTES, 'UTF-8'), $partes);
+        $token = rawurldecode($partes[1] ?? '');
+        auth()->logout();
+
+        $this->assertTrue($emissao['sucesso']);
+        $this->assertNotSame('', $token);
+        $this->assertTrue($servico->validarConvite($token)['sucesso']);
+
+        $dados = [
+            'token' => $token,
+            'nome_completo' => 'Pessoa de Teste',
+            'password' => 'SenhaSegura#987654',
+            'password_confirm' => 'SenhaSegura#987654',
+        ];
+        $resultado = $servico->concluirCadastro($dados);
+        $usuario = auth()->getProvider()->findByCredentials(['email' => $email]);
+
+        $this->assertSame('CADASTRO_CONCLUIDO', $resultado['codigo']);
+        $this->assertNotNull($usuario);
+        $this->assertTrue($usuario->inGroup('user'));
+        $this->assertTrue(password_verify($dados['password'], (string) $usuario->getPasswordHash()));
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function provedoresDeEmail(): array
+    {
+        return [
+            'Gmail' => ['pessoa.externa@gmail.com'],
+            'Outlook' => ['pessoa.externa@outlook.com'],
+            'domínio institucional' => ['pessoa.interna@ifro.edu.br'],
+        ];
     }
 
     public function testConclusaoRecusaConviteExpiradoSemCriarConta(): void

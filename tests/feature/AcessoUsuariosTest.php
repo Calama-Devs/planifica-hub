@@ -96,6 +96,21 @@ final class AcessoUsuariosTest extends CIUnitTestCase
         $this->assertStringNotContainsString('id="contas-data"', $html);
     }
 
+    public function testModalDeConviteNaoSugereEmailInstitucional(): void
+    {
+        $admin = $this->criarConta('admin.convite', 'admin');
+
+        $resposta = $this->actingAs($admin)->get('admin/acessos');
+
+        $resposta->assertOK();
+        $html = html_entity_decode((string) $resposta->getBody(), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $this->assertMatchesRegularExpression(
+            '/<input[^>]*id="convite-email"[^>]*placeholder="email@exemplo\.com"/',
+            $html,
+        );
+        $this->assertStringNotContainsString('@ifro.edu.br', $html);
+    }
+
     public function testOperadorSemPermissaoContasCriarNaoVeBotaoNemModalAdicionarUsuario(): void
     {
         $operador = $this->criarConta('operador.somente.acesso', 'user', ['acessos.administrar']);
