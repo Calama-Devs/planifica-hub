@@ -12,6 +12,7 @@ use Config\Services;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class FinalizarCadastroTest extends CIUnitTestCase
 {
@@ -81,8 +82,8 @@ final class FinalizarCadastroTest extends CIUnitTestCase
         $resposta->assertSeeElement('input[id=nome-completo]');
 
         // Campo E-mail em somente leitura e acessível por teclado (sem tabindex="-1")
-        $resposta->assertSeeElement('label[for=email-institucional]');
-        $resposta->assertSeeElement('input[id=email-institucional]');
+        $resposta->assertSeeElement('label[for=email]');
+        $resposta->assertSeeElement('input[id=email]');
         $this->assertStringContainsString('readonly', $resposta->getBody());
         $this->assertStringNotContainsString('tabindex="-1"', $resposta->getBody());
         $resposta->assertSee('convidado.teste@example.com');
@@ -104,6 +105,49 @@ final class FinalizarCadastroTest extends CIUnitTestCase
         $resposta->assertSeeElement('button[id=btn-finalizar-cadastro]');
         $resposta->assertSee('Finalizar cadastro');
         $resposta->assertSee('Voltar ao login');
+    }
+
+    #[DataProvider('provedoresDeEmailDoConvite')]
+    public function testFormularioNaoExigeNemSugereEmailInstitucional(string $email): void
+    {
+        $mockService = $this->createMock(ConviteService::class);
+        $mockService->method('validarConvite')->willReturn([
+            'sucesso'  => true,
+            'tipo'     => 'sucesso',
+            'codigo'   => 'CONVITE_VALIDO',
+            'estado'   => 'valido',
+            'mensagem' => 'Convite válido.',
+            'dados'    => [
+                'token'  => 'token-valido-123456',
+                'email'  => $email,
+                'grupos' => [
+                    ['codigo' => 'user', 'rotulo' => 'Usuário (user)'],
+                ],
+            ],
+        ]);
+        Services::injectMock('conviteService', $mockService);
+
+        $resposta = $this->get('finalizar-cadastro?token=token-valido-123456');
+
+        $resposta->assertOK();
+        $resposta->assertSee($email);
+        $corpo = html_entity_decode((string) $resposta->getBody(), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $this->assertMatchesRegularExpression('/<label for="email"[^>]*>\s*E-mail\s*<\/label>/', $corpo);
+        $this->assertStringNotContainsString('E-mail institucional', $corpo);
+        $this->assertStringNotContainsString('conta institucional', $corpo);
+        $this->assertStringNotContainsString('email_institucional', $corpo);
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function provedoresDeEmailDoConvite(): array
+    {
+        return [
+            'Gmail'                 => ['convidado.teste@gmail.com'],
+            'Outlook'               => ['convidado.teste@outlook.com'],
+            'domínio institucional' => ['convidado.teste@ifro.edu.br'],
+        ];
     }
 
     public function testAcessoComConviteValidoExibeMultiplosGruposSomenteLeitura(): void
