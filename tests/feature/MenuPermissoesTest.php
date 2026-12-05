@@ -61,13 +61,13 @@ final class MenuPermissoesTest extends CIUnitTestCase
     public function testExibeItemRestritoQuandoUsuarioPossuiPermissaoDireta(): void
     {
         $usuario = $this->criarUsuarioNoGrupo('user');
-        $usuario->addPermission('acessos.administrar');
+        $usuario->addPermission('grupos.consultar');
 
         $resposta = $this->actingAs($usuario)->withSession()->get('admin/permissoes');
 
         $resposta->assertOK();
         $resposta->assertSee('Administração');
-        $resposta->assertSee('Permissões');
+        $resposta->assertSee(url_to('permissoes.index'));
     }
 
     public function testDestacaItemAtivoCorrespondenteARotaAtual(): void

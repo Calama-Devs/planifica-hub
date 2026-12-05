@@ -106,6 +106,9 @@ $(document).ready(function () {
 
     var situacao = $tabela.data('situacao') || 'ativos';
     var urlReativar = $tabela.data('url-reativar') || '';
+    var podeEditarGrupo = $tabela.data('pode-editar-grupo') === true;
+    var podeDesativarGrupo = $tabela.data('pode-desativar-grupo') === true;
+    var podeAdministrarAcessos = $tabela.data('pode-administrar-acessos') === true;
     var marcadorGrupo = String($tabela.data('marcador-grupo') || '999999999');
 
     var dt = $tabela.DataTable({
@@ -154,7 +157,7 @@ $(document).ready(function () {
                 render: function (data, type, row) {
                     var total = parseInt(data, 10) || 0;
                     var texto = total === 0 ? 'Nenhum usuário' : (total === 1 ? '1 usuário' : total + ' usuários');
-                    if (situacao === 'inativos') {
+                    if (situacao === 'inativos' || !podeAdministrarAcessos) {
                         return escapeHtml(texto);
                     }
                     var destino = escapeHtml(row.destinos?.integrantes || '#');
@@ -173,6 +176,8 @@ $(document).ready(function () {
                     var descricao = row.descricao || '';
 
                     if (situacao === 'inativos') {
+                        if (!urlReativar) return '';
+
                         return `<div class="d-flex align-items-center justify-content-center">
                             <span data-bs-toggle="tooltip" title="Reativar grupo">
                                 <button type="button" class="btn btn-inverse-success button-trans-success btn-icon btn-reativar-grupo"
@@ -187,12 +192,16 @@ $(document).ready(function () {
                         </div>`;
                     }
 
-                    return `<div class="d-flex align-items-center justify-content-center">
-                        ${linkAcao('Editar grupo', 'success', 'mdi-pencil', 'Editar grupo ' + nome, row.destinos?.editar)}
-                        ${linkAcao('Ver integrantes', 'info', 'mdi-account-group', 'Ver integrantes do grupo ' + nome, row.destinos?.integrantes)}
-                        ${botaoAcaoDesativado('Bloquear grupo', 'warning', 'mdi-lock-outline', 'Bloquear grupo ' + nome)}
-                        ${botaoAcaoDesativado('Excluir grupo', 'danger', 'mdi-delete-outline', 'Excluir grupo ' + nome)}
-                    </div>`;
+                    var botoes = [
+                        podeEditarGrupo ? linkAcao('Editar grupo', 'success', 'mdi-pencil', 'Editar grupo ' + nome, row.destinos?.editar) : '',
+                        podeAdministrarAcessos ? linkAcao('Ver integrantes', 'info', 'mdi-account-group', 'Ver integrantes do grupo ' + nome, row.destinos?.integrantes) : '',
+                        podeDesativarGrupo ? botaoAcaoDesativado('Bloquear grupo', 'warning', 'mdi-lock-outline', 'Bloquear grupo ' + nome) : '',
+                        podeDesativarGrupo ? botaoAcaoDesativado('Excluir grupo', 'danger', 'mdi-delete-outline', 'Excluir grupo ' + nome) : ''
+                    ].join('');
+
+                    if (!botoes) return '';
+
+                    return `<div class="d-flex align-items-center justify-content-center">${botoes}</div>`;
                 }
             }
         ],
