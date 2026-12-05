@@ -17,7 +17,7 @@ class PermissaoGruposJsonFilter implements FilterInterface
     {
         $operador = auth()->user();
 
-        if ($operador instanceof User && $operador->can('acessos.administrar')) {
+        if ($operador instanceof User && $operador->can('grupos.consultar')) {
             return null;
         }
 
