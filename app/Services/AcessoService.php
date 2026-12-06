@@ -4,27 +4,42 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\GrupoUsuarioModel;
 use CodeIgniter\Shield\Authentication\Authenticators\Session;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserIdentityModel;
 use CodeIgniter\Shield\Models\UserModel;
+use Config\Contas;
 
 /**
- * Consulta paginada de contas e catálogo de grupos para a tela de Gerenciamento de Usuários.
+ * Consulta de contas, catálogo de grupos e regras de escopo hierárquico.
  */
 class AcessoService
 {
+    /** @var list<string> */
+    private readonly array $hierarquiaGrupos;
+
+    /** @param list<string>|null $hierarquiaGrupos Do menor para o maior nível de acesso. */
+    public function __construct(?array $hierarquiaGrupos = null)
+    {
+        $this->hierarquiaGrupos = $hierarquiaGrupos ?? config(Contas::class)->hierarquiaGrupos;
+    }
+
     /**
      * Lista contas com paginação, filtro de situação e busca no servidor (compatível com DataTables server-side).
      *
-     * @return array{
+     * @return array{sucesso: false, tipo: 'permissao', codigo: string, mensagem: string}|array{
+     *     sucesso: true,
+     *     tipo: 'sucesso',
+     *     codigo: string,
+     *     mensagem: string,
      *     contas: list<array{
      *         id: int,
      *         rotulo: string,
      *         username: string,
      *         email: string,
      *         grupos: list<string>,
-     *         raw_grupos: list<string>,
+     *         raw_grupos?: list<string>,
      *         ativo: bool
      *     }>,
      *     total: int,
@@ -32,19 +47,33 @@ class AcessoService
      * }
      */
     public function listarContas(
+        ?User $operador,
         int $inicio = 0,
         int $limite = 10,
         string $pesquisa = '',
         string $situacao = 'ativos',
     ): array {
-        $inicio   = max(0, $inicio);
-        $limite   = max(1, min($limite, 100));
-        $pesquisa = trim($pesquisa);
+        if (
+            $operador === null || ! $operador->active || $operador->isBanned()
+            || ! $operador->can('contas.consultar')
+        ) {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'permissao',
+                'codigo'   => 'CONSULTA_CONTAS_NAO_AUTORIZADA',
+                'mensagem' => 'Sem permissão para consultar contas.',
+            ];
+        }
 
-        $modeloTotal = $this->criarConsultaPorSituacao($situacao);
-        $total       = $modeloTotal->countAllResults();
-
+        $inicio         = max(0, $inicio);
+        $limite         = max(1, min($limite, 100));
+        $pesquisa       = trim($pesquisa);
+        $podeAdministrar = $operador->can('acessos.administrar');
         $modeloFiltrado = $this->criarConsultaPorSituacao($situacao);
+        if (! $podeAdministrar) {
+            $this->restringirAoEscopoDoOperador($modeloFiltrado, $operador);
+        }
+        $total = $modeloFiltrado->countAllResults(false);
         $this->filtrarContasPorPesquisa($modeloFiltrado, $pesquisa);
 
         $filtrados = $pesquisa === ''
@@ -61,11 +90,15 @@ class AcessoService
 
         foreach ($usuarios as $usuario) {
             if ($usuario instanceof User) {
-                $contas[] = $this->resumirConta($usuario);
+                $contas[] = $this->resumirConta($usuario, $podeAdministrar);
             }
         }
 
         return [
+            'sucesso'   => true,
+            'tipo'      => 'sucesso',
+            'codigo'    => 'CONSULTA_CONTAS_OK',
+            'mensagem'  => 'Contas listadas com sucesso.',
             'contas'    => $contas,
             'total'     => $total,
             'filtrados' => $filtrados,
@@ -85,6 +118,44 @@ class AcessoService
     }
 
     /**
+     * Grupos desconhecidos não elevam o operador e protegem a conta alvo.
+     *
+     * @param list<string>|null $gruposOperador
+     * @param list<string>|null $gruposAlvo
+     */
+    public function superaHierarquia(?array $gruposOperador, ?array $gruposAlvo): bool
+    {
+        return $this->obterMaiorNivel($gruposOperador ?? [], -1)
+            > $this->obterMaiorNivel($gruposAlvo ?? [], count($this->hierarquiaGrupos));
+    }
+
+    /**
+     * Retorna null quando o operador não tem nível conhecido na hierarquia.
+     *
+     * @param list<string> $gruposOperador
+     *
+     * @return list<string>|null
+     */
+    public function listarGruposAbaixoDoOperador(array $gruposOperador): ?array
+    {
+        $nivel = $this->obterMaiorNivel($gruposOperador, -1);
+
+        return $nivel < 0 ? null : array_slice($this->hierarquiaGrupos, 0, $nivel);
+    }
+
+    /** @param list<string> $grupos */
+    private function obterMaiorNivel(array $grupos, int $nivelDesconhecido): int
+    {
+        $maior = -1;
+        foreach ($grupos as $grupo) {
+            $nivel = array_search($grupo, $this->hierarquiaGrupos, true);
+            $maior = max($maior, $nivel === false ? $nivelDesconhecido : $nivel);
+        }
+
+        return $maior;
+    }
+
+    /**
      * Filtra pela coluna canônica `users.active` do CodeIgniter Shield (1 = ativo, 0 = inativo),
      * adotada no PlanIFica Hub (ex.: RedefinirSenhaController e RedefinirSenhaService).
      */
@@ -100,6 +171,24 @@ class AcessoService
         }
 
         return $modelo;
+    }
+
+    private function restringirAoEscopoDoOperador(UserModel $modelo, User $operador): void
+    {
+        $gruposPermitidos = $this->listarGruposAbaixoDoOperador($operador->getGroups());
+
+        if ($gruposPermitidos === null) {
+            $modelo->where('id', (int) $operador->id);
+
+            return;
+        }
+
+        $foraDoEscopo = model(GrupoUsuarioModel::class, false)->consultaUsuariosForaDosGrupos($gruposPermitidos);
+
+        $modelo->groupStart()
+            ->where('id', (int) $operador->id)
+            ->orWhereNotIn('id', $foraDoEscopo)
+            ->groupEnd();
     }
 
     private function filtrarContasPorPesquisa(UserModel $modelo, string $pesquisa): void
@@ -144,23 +233,28 @@ class AcessoService
      *     username: string,
      *     email: string,
      *     grupos: list<string>,
-     *     raw_grupos: list<string>,
+     *     raw_grupos?: list<string>,
      *     ativo: bool
      * }
      */
-    private function resumirConta(User $conta): array
+    private function resumirConta(User $conta, bool $podeAdministrar): array
     {
         $rawGrupos = array_values($conta->getGroups() ?? []);
 
-        return [
+        $resumo = [
             'id'         => (int) $conta->id,
             'rotulo'     => $this->rotular($conta),
             'username'   => (string) $conta->username,
             'email'      => (string) $conta->email,
             'grupos'     => $this->titulosDosGrupos($rawGrupos),
-            'raw_grupos' => $rawGrupos,
             'ativo'      => (bool) $conta->active,
         ];
+
+        if ($podeAdministrar) {
+            $resumo['raw_grupos'] = $rawGrupos;
+        }
+
+        return $resumo;
     }
 
     private function rotular(User $conta): string

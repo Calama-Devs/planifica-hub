@@ -11,7 +11,7 @@ use Throwable;
 /**
  * Gerenciamento de Usuários (listagem server-side e preparação das ações administrativas).
  *
- * A rota exige `session` e uma das permissões de convite ou administração de acessos.
+ * A tela exige sessão e permissão para consultar contas ou emitir convites.
  */
 class AcessoController extends BaseController
 {
@@ -33,8 +33,12 @@ class AcessoController extends BaseController
         }
 
         $operador               = auth()->user();
-        $podeCriarConta         = $operador !== null && $operador->can('contas.criar');
-        $podeAdministrarAcessos = $operador !== null && $operador->can('acessos.administrar');
+        $podeConsultarContas    = $operador?->can('contas.consultar');
+        $podeCriarConta         = $operador?->can('contas.criar');
+        $podeEditarConta        = $operador?->can('contas.editar');
+        $podeDesativarConta     = $operador?->can('contas.desativar');
+        $podeReativarConta      = $operador?->can('contas.reativar');
+        $podeAdministrarAcessos = $operador?->can('acessos.administrar');
 
         $podeVerConvites = $podeCriarConta || $podeAdministrarAcessos;
 
@@ -42,6 +46,10 @@ class AcessoController extends BaseController
             'situacao'               => $situacao,
             'gruposDisponiveis'      => $podeAdministrarAcessos ? $this->acessoService->gruposDisponiveis() : [],
             'podeCriarConta'         => $podeCriarConta,
+            'podeConsultarContas'    => $podeConsultarContas,
+            'podeEditarConta'       => $podeEditarConta,
+            'podeDesativarConta'    => $podeDesativarConta,
+            'podeReativarConta'     => $podeReativarConta,
             'podeAdministrarAcessos' => $podeAdministrarAcessos,
             'podeVerConvites'        => $podeVerConvites,
             'convitesPendentes'      => $podeVerConvites ? service('conviteService')->contarPendentes() : 0,
@@ -102,7 +110,10 @@ class AcessoController extends BaseController
                 : 'ativos';
             $termo     = trim((string) ($validados['pesquisa'] ?? ''));
 
-            $listagem = $this->acessoService->listarContas($inicio, $limite, $termo, $situacao);
+            $listagem = $this->acessoService->listarContas(auth()->user(), $inicio, $limite, $termo, $situacao);
+            if (! $listagem['sucesso']) {
+                return $this->response->setStatusCode(403)->setJSON($listagem);
+            }
 
             return $this->response->setJSON([
                 'draw'            => $draw,

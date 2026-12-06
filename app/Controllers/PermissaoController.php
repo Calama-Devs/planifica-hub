@@ -15,7 +15,7 @@ use Throwable;
 /**
  * Tela de Grupos e permissões (listagem server-side e formulário de criação de grupo).
  *
- * A rota exige `session` e `permission:acessos.administrar`.
+ * As rotas exigem `session` e a permissão de cada operação.
  */
 class PermissaoController extends BaseController
 {
@@ -31,32 +31,50 @@ class PermissaoController extends BaseController
     public function index(): string
     {
         $situacao = $this->request->getGet('situacao') === 'inativos' ? 'inativos' : 'ativos';
+        $operador = auth()->user();
+
+        $podeConsultarGrupo     = $operador?->can('grupos.consultar') ?? false;
+        $podeCriarGrupo         = $operador?->can('grupos.criar') ?? false;
+        $podeEditarGrupo        = $operador?->can('grupos.editar') ?? false;
+        $podeDesativarGrupo     = $operador?->can('grupos.desativar') ?? false;
+        $podeReativarGrupo      = $operador?->can('grupos.reativar') ?? false;
+        $podeAdministrarAcessos = $operador?->can('acessos.administrar') ?? false;
 
         return view('permissao/index', [
-            'situacao'          => $situacao,
-            'urlListar'         => url_to('permissoes.grupos.listar'),
-            'urlReativar'       => url_to('permissoes.grupos.reativar', '999999999'),
-            'destinoCriarGrupo' => url_to('permissoes.grupos.novo'),
-            'versaoCss'         => $this->versaoAsset('assets/css/permissao/index.css'),
-            'versaoJs'          => $this->versaoAsset('assets/js/permissao/index.js'),
+            'situacao'               => $situacao,
+            'urlListar'              => url_to('permissoes.grupos.listar'),
+            'urlReativar'            => url_to('permissoes.grupos.reativar', '999999999'),
+            'destinoCriarGrupo'      => url_to('permissoes.grupos.novo'),
+            'podeConsultarGrupo'     => $podeConsultarGrupo,
+            'podeCriarGrupo'         => $podeCriarGrupo,
+            'podeEditarGrupo'        => $podeEditarGrupo,
+            'podeDesativarGrupo'     => $podeDesativarGrupo,
+            'podeReativarGrupo'      => $podeReativarGrupo,
+            'podeAdministrarAcessos' => $podeAdministrarAcessos,
+            'versaoCss'              => $this->versaoAsset('assets/css/permissao/index.css'),
+            'versaoJs'               => $this->versaoAsset('assets/js/permissao/index.js'),
         ]);
     }
 
     public function criarGrupo(): string
     {
+        $operador = auth()->user();
         $selecionadas = old('permissoes');
         if (! is_array($selecionadas)) {
             $selecionadas = [];
         }
 
-        $categorias = $this->permissaoService->listarPermissoesPorCategoria(auth()->user());
+        $categorias = array_merge(
+            $this->permissaoService->listarPermissoesPorCategoria($operador),
+            $this->categoriasComplementaresVisuais(),
+        );
 
         return view('permissao/criar_grupo', [
             'categoriasPermissoes'   => $categorias,
             'permissoesSelecionadas' => array_values(array_filter($selecionadas, 'is_string')),
             'errosCampos'            => session('errors') ?? [],
             'urlSalvar'              => url_to('permissoes.grupos.salvar'),
-            'urlVoltar'              => url_to('permissoes.index'),
+            'urlVoltar'              => url_to($operador?->can('grupos.consultar') ? 'permissoes.index' : 'dashboard'),
             'versaoCss'              => $this->versaoAsset('assets/css/permissao/formulario_grupo.css'),
             'versaoJs'               => $this->versaoAsset('assets/js/permissao/formulario_grupo.js'),
         ]);
@@ -77,7 +95,9 @@ class PermissaoController extends BaseController
                 ->with('error', $resultado['mensagem']);
         }
 
-        return redirect()->route('permissoes.index')->with('success', $resultado['mensagem']);
+        $destino = auth()->user()?->can('grupos.consultar') ? 'permissoes.index' : 'dashboard';
+
+        return redirect()->route($destino)->with('success', $resultado['mensagem']);
     }
 
     /**
@@ -200,6 +220,76 @@ class PermissaoController extends BaseController
         };
 
         return $this->responderOperacaoAdministrativa($resultado, $statusFalha);
+    }
+
+    /**
+     * Categorias visuais complementares (sem vínculo com o catálogo do Shield)
+     * para compor o protótipo enquanto os demais módulos são integrados.
+     *
+     * @return list<array{
+     *     chave: string,
+     *     titulo: string,
+     *     icone: string,
+     *     somenteVisual: bool,
+     *     permissoes: list<array{identificador: string, descricao: string, habilitada: bool}>
+     * }>
+     */
+    private function categoriasComplementaresVisuais(): array
+    {
+        $item = static fn (string $id, string $desc): array => [
+            'identificador' => $id,
+            'descricao'     => $desc,
+            'habilitada'    => true,
+        ];
+
+        return [
+            [
+                'chave'         => 'modulos_sistemas',
+                'titulo'        => 'Módulos e sistemas',
+                'icone'         => 'mdi-apps',
+                'somenteVisual' => true,
+                'permissoes'    => [
+                    $item('modulos.rif', 'RIF'),
+                    $item('modulos.roboto', 'ROBOTO'),
+                    $item('modulos.alunos_pwa', 'ALUNOS-PWA'),
+                    $item('modulos.planifica_hub', 'PLANIFICA-HUB'),
+                ],
+            ],
+            [
+                'chave'         => 'participantes',
+                'titulo'        => 'Participantes',
+                'icone'         => 'mdi-account-multiple-outline',
+                'somenteVisual' => true,
+                'permissoes'    => [
+                    $item('participantes.visualizar', 'Visualizar participantes'),
+                    $item('participantes.adicionar', 'Adicionar participantes'),
+                    $item('participantes.editar', 'Editar participantes'),
+                    $item('participantes.remover', 'Remover participantes'),
+                ],
+            ],
+            [
+                'chave'         => 'configuracoes',
+                'titulo'        => 'Configurações',
+                'icone'         => 'mdi-cog-outline',
+                'somenteVisual' => true,
+                'permissoes'    => [
+                    $item('configuracoes.visualizar', 'Visualizar configurações'),
+                    $item('configuracoes.gerais', 'Alterar configurações gerais'),
+                    $item('configuracoes.integracoes', 'Gerenciar integrações'),
+                ],
+            ],
+            [
+                'chave'         => 'code_review',
+                'titulo'        => 'Code Review',
+                'icone'         => 'mdi-code-tags',
+                'somenteVisual' => true,
+                'permissoes'    => [
+                    $item('codereview.visualizar', 'Visualizar revisões'),
+                    $item('codereview.comentar', 'Comentar revisões'),
+                    $item('codereview.aprovar', 'Aprovar revisões'),
+                ],
+            ],
+        ];
     }
 
     private function extrairTermoBusca(): ?string
@@ -341,7 +431,7 @@ class PermissaoController extends BaseController
             ]);
         }
 
-        if (! $operador->can('acessos.administrar')) {
+        if (! $operador->can('grupos.consultar')) {
             $this->permissaoService->registrarRecusaConsultaDeGrupos(
                 $acao,
                 null,

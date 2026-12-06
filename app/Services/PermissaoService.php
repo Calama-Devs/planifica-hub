@@ -199,7 +199,7 @@ class PermissaoService
     {
         try {
             $operador = auth()->user();
-            if (! $operador instanceof User || ! $operador->can('acessos.administrar')) {
+            if (! $operador instanceof User || ! $operador->can('grupos.criar')) {
                 return $this->recusarCadastroGrupo(
                     'permissao',
                     self::GRUPO_SEM_PERMISSAO,
@@ -687,7 +687,7 @@ class PermissaoService
     {
         $operador = auth()->user();
 
-        if ($operador instanceof User && $operador->can('acessos.administrar')) {
+        if ($operador instanceof User && $operador->can('grupos.consultar')) {
             return;
         }
 
@@ -754,7 +754,7 @@ class PermissaoService
         }
 
         $ator = $atorId > 0 ? auth()->getProvider()->findById($atorId) : null;
-        if ($ator === null || ! $ator->active || $ator->isBanned() || ! $ator->can('acessos.administrar')) {
+        if ($ator === null || ! $ator->active || $ator->isBanned() || ! $ator->can('grupos.reativar')) {
             return [
                 'sucesso'  => false,
                 'tipo'     => 'permissao',
