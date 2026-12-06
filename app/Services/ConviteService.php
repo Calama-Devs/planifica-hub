@@ -490,7 +490,8 @@ class ConviteService
                 $sufixoBloqueio   = $db->DBDriver === 'MySQLi' ? ' FOR UPDATE' : '';
                 $tabelaConvites   = $db->protectIdentifiers($db->prefixTable('convites'));
                 $conviteBloqueado = $db->query(
-                    'SELECT total_reenvios, ultimo_reenvio_em, status FROM ' . $tabelaConvites . ' WHERE id = ?' . $sufixoBloqueio,
+                    'SELECT total_reenvios, ultimo_reenvio_em, status FROM ' . $tabelaConvites
+                        . ' WHERE id = ?' . $sufixoBloqueio,
                     [$conviteAnteriorId]
                 )->getRowArray();
 
@@ -614,7 +615,11 @@ class ConviteService
                     ->update();
 
                 if (! $expirado) {
-                    log_message('error', 'ConviteService: falha ao expirar convite {id} após erro de transporte de e-mail.', ['id' => $conviteId]);
+                    log_message(
+                        'error',
+                        'ConviteService: falha ao expirar convite {id} após erro de transporte de e-mail.',
+                        ['id' => $conviteId]
+                    );
                 }
 
                 $this->auditoria->registrar([
@@ -651,7 +656,11 @@ class ConviteService
                         ->update();
 
                     if (! $expirado) {
-                        log_message('error', 'ConviteService: falha ao expirar convite {id} após exceção no transporte.', ['id' => $conviteId]);
+                        log_message(
+                            'error',
+                            'ConviteService: falha ao expirar convite {id} após exceção no transporte.',
+                            ['id' => $conviteId]
+                        );
                     } else {
                         $this->auditoria->registrar([
                             'modulo'        => 'convites',

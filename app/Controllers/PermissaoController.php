@@ -64,10 +64,7 @@ class PermissaoController extends BaseController
             $selecionadas = [];
         }
 
-        $categorias = array_merge(
-            $this->permissaoService->listarPermissoesPorCategoria($operador),
-            // $this->categoriasComplementaresVisuais(),
-        );
+        $categorias = $this->permissaoService->listarPermissoesPorCategoria($operador);
 
         return view('permissao/criar_grupo', [
             'categoriasPermissoes'   => $categorias,
@@ -234,6 +231,7 @@ class PermissaoController extends BaseController
      *     permissoes: list<array{identificador: string, descricao: string, habilitada: bool}>
      * }>
      */
+    // @phpstan-ignore method.unused (Categorias do protótipo preservadas para uso futuro.)
     private function categoriasComplementaresVisuais(): array
     {
         $item = static fn (string $id, string $desc): array => [
