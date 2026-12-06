@@ -199,7 +199,7 @@ class PermissaoService
             );
             return [
                 'sucesso' => false,
-                'tipo' => 'interno',
+                'tipo' => 'inesperado',
                 'codigo' => 'ERRO_INTERNO',
                 'mensagem' => 'Não foi possível carregar os dados atuais do grupo.',
             ];
