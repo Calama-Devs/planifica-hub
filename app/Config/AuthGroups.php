@@ -70,8 +70,13 @@ class AuthGroups extends ShieldAuthGroups
      * --------------------------------------------------------------------
      * Permissions
      * --------------------------------------------------------------------
-     * Catálogo de permissões do sistema. O Shield recusa qualquer permissão
-     * que não esteja listada aqui.
+     * Catálogo de permissões do sistema, complementado pelas permissões
+     * ativas da tabela `permissoes` no carregamento da configuração.
+     *
+     * Ao adicionar uma permissão nativa, declare o identificador e a descrição
+     * em `$permissions` e inclua o mesmo identificador em `PERMISSOES_NATIVAS`
+     * e em `$matrix['superadmin']`. Um registro em `permissoes` não concede
+     * acesso ao SuperAdmin por si só.
      *
      * Identificadores no formato `contexto.acao`, em minúsculas e sem acento.
      * Depois de integrados, não devem ser renomeados: o código e os vínculos

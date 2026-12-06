@@ -10,8 +10,11 @@ Base: Manual Calama Devs, capítulo 6 (camadas e Filters) e item 11.3 (permissõ
 | Persistência e catálogo completo | tabela `permissoes` | Armazena permissões de sistema e comporta permissões customizadas (`origem = 'customizada'`), com campos de autoria e exclusão lógica. |
 | Carga inicial de permissões | `app/Database/Seeds/PermissoesSeeder.php` | Seeder idempotente que popula a tabela `permissoes` a partir do código versionado. |
 | Catálogo ativo em runtime (Shield) | `Config\AuthGroups` (merge em memória) | Mantém as permissões nativas do código e acrescenta as permissões ativas do banco cujos identificadores não estão no catálogo nativo. **Nunca grave `AuthGroups.permissions` via `setting()`**: isso pode sobrepor o catálogo versionado. |
-| Matriz de grupos | `app/Config/AuthGroups.php`, propriedade `$matrix` | Concessão explícita por grupo; incluir uma permissão no catálogo não a concede automaticamente (menor privilégio). |
+| Grupos nativos e suas permissões | `app/Config/AuthGroups.php`, propriedades `$groups` e `$matrix` | `superadmin` e `admin` são definidos em código. Toda nova permissão deve ser concedida explicitamente ao `superadmin`; os demais grupos recebem apenas o necessário. |
+| Grupos cadastrados e suas permissões | tabelas `grupos` e `grupos_permissoes` | O Hub acrescenta os grupos ativos e suas permissões ativas à matriz em memória, sem sobrescrever grupos nativos. |
 | Vínculos de usuário | tabelas do Shield `auth_groups_users` e `auth_permissions_users` | Associação individual ou por grupo. |
+
+O Shield lê os vínculos da conta em `auth_groups_users` e consulta a matriz em memória para determinar as permissões herdadas. Um vínculo com `superadmin` ou `admin` continua no banco, mas esses grupos não precisam de registros em `grupos` ou `grupos_permissoes`. As concessões diretas em `auth_permissions_users` também são consideradas por `can()`.
 
 ### Processo de Reconciliação e Prevenção de Inconsistências (Anti-drift)
 
@@ -64,7 +67,7 @@ As rotas desta área exigem sessão autenticada e conta ativa.
 - `acessos.administrar` fica num contexto separado de `contas` para que uma concessão a `contas` nunca libere, por engano, a administração de acessos.
 - `contas.consultar` protege a listagem de contas. Sem `acessos.administrar`, o operador pode consultar a própria conta e contas abaixo de seu nível na hierarquia, incluindo nas buscas e contagens.
 - `grupos.criar` já protege o formulário de novo grupo. `grupos.editar` e `grupos.desativar` estão no catálogo, mas as operações correspondentes ainda não estão disponíveis.
-- A matriz concede cada permissão de forma explícita, sem curinga (`contas.*`). Assim fica verificável quem tem cada permissão, e uma permissão nova só chega a um grupo por decisão registrada na entrega.
+- A matriz concede cada permissão de forma explícita, sem curinga (`contas.*`). Toda nova permissão entra em `$matrix['superadmin']`; para os demais grupos, a concessão depende da necessidade e deve ser registrada na entrega.
 - Os grupos `developer`, `user` (grupo padrão de quem se cadastra) e `beta` não têm permissões administrativas (menor privilégio, manual 11.3).
 
 ## Como checar
@@ -131,13 +134,16 @@ No ambiente local, também dá para usar o comando do Shield: `php spark shield:
 
 ## Como acrescentar uma permissão
 
-As permissões nativas são declaradas e versionadas no código.
+As permissões de novas funcionalidades são versionadas no código e persistidas em `permissoes` para uso no catálogo administrativo e nos grupos cadastrados no banco. Um registro ativo que já existe só no banco é carregado no catálogo, mas não concede acesso ao SuperAdmin. Ao incorporar esse identificador à funcionalidade, siga os mesmos passos abaixo.
 
 1. Confirme que a issue entrega a funcionalidade que vai usar a permissão.
-2. Escolha o identificador seguindo a convenção e confira no catálogo que ainda não existe permissão para a mesma ação.
-3. Acrescente em `$permissions` (`app/Config/AuthGroups.php`), com descrição em português.
-4. Conceda aos grupos em `$matrix`, explicitamente e pelo menor privilégio.
-5. Execute o seeder (`php spark db:seed PermissoesSeeder`) para atualizar a tabela local. A consulta ao catálogo de permissões no formulário de novo grupo também reconcilia permissões de código ausentes na base.
+2. Confira se o catálogo já tem uma permissão para a mesma ação. Use o identificador existente se for a mesma permissão; caso contrário, escolha um novo seguindo a convenção.
+3. Em [`app/Config/AuthGroups.php`](../../app/Config/AuthGroups.php), registre o mesmo identificador em três lugares:
+   - `$permissions`: declare a permissão e sua descrição em português.
+   - `PERMISSOES_NATIVAS`: preserve a definição do código quando o mesmo identificador for carregado do banco.
+   - `$matrix['superadmin']`: conceda a permissão a todas as contas já vinculadas ao SuperAdmin. Inclua em `$matrix['admin']` ou em outro grupo nativo apenas se ele precisar desse acesso.
+4. Para disponibilizar a permissão em `permissoes` no ambiente local, abra o formulário **Novo grupo**, que sincroniza os registros ausentes, ou execute o seeder existente (`php spark db:seed PermissoesSeeder`). Ambos inserem apenas identificadores ausentes e não reativam registros excluídos logicamente. Não é preciso criar um seeder por funcionalidade.
+5. Ao cadastrar um grupo que precisa da permissão, selecione-a no formulário. O Hub grava o vínculo em `grupos_permissoes`; a presença no catálogo por si só não concede acesso.
 6. Proteja a rota com `permission:` e repita a checagem no Service quando a operação for sensível.
-7. Teste (automatizado e manual), inclusive acesso direto negado, conforme o [roteiro de testes](validacao-e-testes.md), e atualize a tabela deste documento.
+7. Nos testes automatizados e manuais, confira o acesso com uma conta do SuperAdmin sem concessão individual e a negação de acesso direto para uma conta sem a permissão, conforme o [roteiro de testes](validacao-e-testes.md). Atualize a tabela deste documento.
 8. Na descrição da entrega, marque "Altera permissões ou regras de acesso" e informe quais grupos receberam a permissão.
