@@ -204,6 +204,26 @@ class PermissaoController extends BaseController
         }
     }
 
+    public function atualizarGrupo(string $identificador): ResponseInterface
+    {
+        $dados = $this->request->getJSON(true);
+        if (! is_array($dados)) {
+            $dados = $this->request->getPost();
+        }
+        $dados = is_array($dados) ? $dados : [];
+
+        $dados['identificador'] = trim(rawurldecode($identificador));
+        $resultado = $this->permissaoService->atualizarGrupo($dados, (int) auth()->id());
+        $statusFalha = match ($resultado['tipo']) {
+            'permissao'                    => 403,
+            'nao_encontrado'               => 404,
+            'validacao', 'regra_negocio'   => 422,
+            default                        => 500,
+        };
+
+        return $this->responderOperacaoAdministrativa($resultado, $statusFalha);
+    }
+
     /**
      * Reativa um grupo previamente inativado.
      */

@@ -64,6 +64,10 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
         'as'     => 'permissoes.grupos.consultar',
         'filter' => 'permissao-grupos-json:consultar_grupo',
     ]);
+    $routes->post('admin/permissoes/grupos/(:segment)', 'PermissaoController::atualizarGrupo/$1', [
+        'as'     => 'permissoes.grupos.atualizar',
+        'filter' => 'permissao-json:acessos.administrar',
+    ]);
 });
 
 // Confirmação pública por link enviada ao novo endereço; o GET só mostra o formulário.

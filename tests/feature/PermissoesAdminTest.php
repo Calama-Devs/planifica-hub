@@ -45,7 +45,7 @@ final class PermissoesAdminTest extends CIUnitTestCase
         if ($this->db->tableExists('eventos_auditoria')) {
             $this->db->table('eventos_auditoria')
                 ->where('modulo', 'permissoes')
-                ->whereIn('acao', ['listar_grupos', 'consultar_grupo', 'reativar_grupo'])
+                ->whereIn('acao', ['listar_grupos', 'consultar_grupo', 'reativar_grupo', 'editar_grupo'])
                 ->delete();
         }
 
@@ -504,6 +504,76 @@ final class PermissoesAdminTest extends CIUnitTestCase
             'entidade_id'   => 'beta',
             'resultado'     => 'concluida',
         ]);
+    }
+
+    public function testAtualizacaoDeGrupoExigeAutenticacaoEPermissaoAcessosAdministrar(): void
+    {
+        $semLogin = $this->withSession()->post('admin/permissoes/grupos/beta', [
+            'nome'       => 'Beta Editado',
+            csrf_token() => csrf_hash(),
+        ]);
+        $semLogin->assertRedirectTo(route_to('login'));
+
+        $usuarioComum = $this->criarUsuario('user');
+        $semPermissao = $this->actingAs($usuarioComum)->withSession()->post('admin/permissoes/grupos/beta', [
+            'nome'       => 'Beta Editado',
+            csrf_token() => csrf_hash(),
+        ]);
+        $semPermissao->assertStatus(403);
+    }
+
+    public function testSuperadminAtualizaGrupoComSucessoAuditoriaECsrf(): void
+    {
+        $superadmin = $this->criarUsuario('superadmin');
+
+        $resposta = $this->actingAs($superadmin)->withSession()->post('admin/permissoes/grupos/beta', [
+            'nome'       => 'Beta Atualizado',
+            'descricao'  => 'Descrição atualizada via HTTP',
+            'permissoes' => ['contas.consultar', 'contas.editar'],
+            csrf_token() => csrf_hash(),
+        ]);
+
+        $resposta->assertOK();
+        $this->assertStringContainsString(
+            'no-store',
+            $resposta->response()->getHeaderLine('Cache-Control')
+        );
+
+        $json = json_decode($resposta->getJSON(), true);
+        $this->assertTrue($json['sucesso']);
+        $this->assertArrayHasKey('csrf', $json);
+        $this->assertNotEmpty($json['csrf']['hash']);
+
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo'        => 'permissoes',
+            'acao'          => 'editar_grupo',
+            'entidade_tipo' => 'grupo',
+            'entidade_id'   => 'beta',
+            'resultado'     => 'concluida',
+        ]);
+    }
+
+    public function testAtualizacaoDeGrupoRetorna404ParaInexistenteE422ParaDadosInvalidos(): void
+    {
+        $superadmin = $this->criarUsuario('superadmin');
+
+        $naoEncontrado = $this->actingAs($superadmin)->withSession()->post('admin/permissoes/grupos/inexistente', [
+            'nome'       => 'Qualquer Nome',
+            csrf_token() => csrf_hash(),
+        ]);
+        $naoEncontrado->assertStatus(404);
+        $jsonNaoEncontrado = json_decode($naoEncontrado->getJSON(), true);
+        $this->assertFalse($jsonNaoEncontrado['sucesso']);
+        $this->assertSame('nao_encontrado', $jsonNaoEncontrado['tipo']);
+
+        $invalido = $this->withSession()->post('admin/permissoes/grupos/beta', [
+            'nome'       => '',
+            csrf_token() => csrf_hash(),
+        ]);
+        $invalido->assertStatus(422);
+        $jsonInvalido = json_decode($invalido->getJSON(), true);
+        $this->assertFalse($jsonInvalido['sucesso']);
+        $this->assertArrayHasKey('nome', $jsonInvalido['erros']);
     }
 
     private function criarUsuario(string $grupo): User
