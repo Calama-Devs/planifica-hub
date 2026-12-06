@@ -9,6 +9,7 @@ use App\Models\EventoAuditoriaModel;
 use App\Models\GrupoModel;
 use App\Models\GrupoUsuarioModel;
 use App\Models\PermissaoModel;
+use App\Models\ConfiguracaoModel;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Settings\Config\Settings as SettingsConfig;
 use CodeIgniter\Shield\Authorization\AuthorizationException;
@@ -26,6 +27,7 @@ class PermissaoService
     private const GRUPOS_PROTEGIDOS = ['superadmin', 'user'];
 
     private GrupoModel $grupoModel;
+    private ConfiguracaoModel $configuracaoModel;
     private const METADADOS_CATEGORIAS = [
         'contas'  => ['titulo' => 'Contas e acesso', 'icone' => 'mdi-key-outline'],
         'acessos' => ['titulo' => 'Acessos e segurança', 'icone' => 'mdi-shield-account-outline'],
@@ -40,12 +42,16 @@ class PermissaoService
         ?GrupoUsuarioModel $grupoUsuarioModel = null,
         ?GrupoModel $grupoModel = null,
         ?AuditoriaService $auditoria = null,
+        ?ConfiguracaoModel $configuracaoModel = null
     ) {
         $this->permissaoModel    = $permissaoModel ?? model(PermissaoModel::class);
         $this->grupoUsuarioModel = $grupoUsuarioModel ?? model(GrupoUsuarioModel::class);
         $this->grupoModel        = $grupoModel ?? model(GrupoModel::class);
         $this->auditoria         = $auditoria ?? new AuditoriaService(
             new EventoAuditoriaModel($this->grupoModel->db)
+        );
+        $this->configuracaoModel = $configuracaoModel ?? new ConfiguracaoModel(
+            $this->grupoModel->db
         );
     }
 
@@ -283,14 +289,22 @@ class PermissaoService
         try {
             if ($alteracoes !== []) {
                 $gruposExistentes[$identificador] = [...$grupoAtual, ...$alteracoes];
-                $this->persistirConfiguracaoAuthGroups($banco, 'groups', $gruposExistentes);
+                $this->configuracaoModel->salvarArray(
+                    AuthGroups::class,
+                    'groups',
+                    $gruposExistentes
+                );
             }
 
             if ($novasPermissoes !== null) {
                 $matriz = setting('AuthGroups.matrix');
                 $matriz = is_array($matriz) ? $matriz : [];
                 $matriz[$identificador] = $novasPermissoes;
-                $this->persistirConfiguracaoAuthGroups($banco, 'matrix', $matriz);
+                $this->configuracaoModel->salvarArray(
+                    AuthGroups::class,
+                    'matrix',
+                    $matriz
+                );
             }
 
             $nomeFinal = $alteracoes['title'] ?? $grupoAtual['title'];
@@ -817,7 +831,11 @@ class PermissaoService
 
         try {
             if ($inativoNoShield) {
-                $this->persistirGruposInativos($banco, $novosInativos);
+                $this->configuracaoModel->salvarArray(
+                    AuthGroups::class,
+                    'gruposInativos',
+                    $novosInativos
+                );
             }
 
             if ($bloqueado && ! $this->grupoModel->update($slug, ['ativo' => true])) {
@@ -862,97 +880,6 @@ class PermissaoService
                 'codigo'   => 'GRUPO_REATIVACAO_INDISPONIVEL',
                 'mensagem' => 'Não foi possível reativar o grupo. Tente novamente.',
             ];
-        }
-    }
-
-    /**
-     * @param BaseConnection<object, object> $banco
-     * @param array<string, mixed>           $valor
-     */
-    private function persistirConfiguracaoAuthGroups(BaseConnection $banco, string $chave, array $valor): void
-    {
-        $configSettings = config(SettingsConfig::class);
-        $tabela         = $configSettings instanceof SettingsConfig
-            ? (string) ($configSettings->database['table'] ?? 'settings')
-            : 'settings';
-        $agora          = date('Y-m-d H:i:s');
-        $existente      = $banco->table($tabela)
-            ->select('id')
-            ->where('class', AuthGroups::class)
-            ->where('key', $chave)
-            ->where('context', null)
-            ->get()
-            ->getRowArray();
-
-        $dados = [
-            'value'      => serialize($valor),
-            'type'       => 'array',
-            'context'    => null,
-            'updated_at' => $agora,
-        ];
-
-        if ($existente !== null) {
-            $ok = $banco->table($tabela)
-                ->where('id', $existente['id'])
-                ->update($dados);
-        } else {
-            $ok = $banco->table($tabela)->insert([
-                ...$dados,
-                'class'      => AuthGroups::class,
-                'key'        => $chave,
-                'created_at' => $agora,
-            ]);
-        }
-
-        if (! $ok) {
-            throw new RuntimeException('Não foi possível atualizar a configuração de grupos.');
-        }
-    }
-
-    /**
-     * Persiste a lista de grupos inativos diretamente na conexão transacional informada.
-     *
-     * @param BaseConnection<object, object> $banco
-     * @param list<string>                   $gruposInativos
-     */
-    private function persistirGruposInativos(BaseConnection $banco, array $gruposInativos): void
-    {
-        $configSettings = config(SettingsConfig::class);
-        $tabela         = $configSettings instanceof SettingsConfig
-            ? (string) ($configSettings->database['table'] ?? 'settings')
-            : 'settings';
-        $agora          = date('Y-m-d H:i:s');
-        $builder   = $banco->table($tabela);
-        $existente = $builder
-            ->select('id')
-            ->where('class', AuthGroups::class)
-            ->where('key', 'gruposInativos')
-            ->where('context', null)
-            ->get()
-            ->getRowArray();
-
-        $dados = [
-            'value'      => serialize(array_values($gruposInativos)),
-            'type'       => 'array',
-            'context'    => null,
-            'updated_at' => $agora,
-        ];
-
-        if ($existente !== null) {
-            $ok = $banco->table($tabela)
-                ->where('id', $existente['id'])
-                ->update($dados);
-        } else {
-            $ok = $banco->table($tabela)->insert([
-                ...$dados,
-                'class'      => AuthGroups::class,
-                'key'        => 'gruposInativos',
-                'created_at' => $agora,
-            ]);
-        }
-
-        if (! $ok) {
-            throw new RuntimeException('Não foi possível atualizar os grupos inativos.');
         }
     }
 
