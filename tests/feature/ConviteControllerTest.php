@@ -243,8 +243,8 @@ final class ConviteControllerTest extends CIUnitTestCase
             'sucesso' => false,
             'codigo'  => 'CONVITE_ENVIO_FALHOU',
         ]);
-        $this->assertSame('pendente', $convite['status']);
-        $this->assertSame(1, model(EventoAuditoriaModel::class)->countAllResults());
+        $this->assertSame('expirado', $convite['status']);
+        $this->assertSame(2, model(EventoAuditoriaModel::class)->countAllResults());
     }
 
     public function testEndpointImpedeEnvioQuandoAuditoriaEstaIndisponivel(): void

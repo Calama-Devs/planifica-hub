@@ -19,7 +19,7 @@ complementar de autoload do CodeIgniter; não é necessário alterá-lo.
 | `app/Config/` | `Config` | Configurações do CodeIgniter e do Shield |
 | `app/Views/layouts/` | Layouts compartilhados | Existente: `principal.php` |
 | `app/Views/partials/` | Componentes reutilizáveis | Existente: menu, cabeçalho, mensagens, paginação e rodapé |
-| `app/Views/home/` | Telas do contexto inicial | Existente: `index.php` e `sobre.php` |
+| `app/Views/home/` | Telas do contexto inicial | Existente: `index.php` |
 | `app/Views/<contexto>/` | Telas de cada contexto | Existente: `autenticacao/`, `perfil/`, `permissao/` e `redefinirsenha/`; criar novas somente com demanda aprovada |
 | `public/assets/` | Arquivos públicos estáticos | Organização descrita abaixo |
 
@@ -46,7 +46,7 @@ pastas do contexto em minúsculas e arquivos snake_case, como
 permanecem conforme o [padrão de escrita](padroes/escrita-de-codigo.md).
 
 `app/Controllers/Home.php` é uma classe existente sem o sufixo `Controller`.
-As rotas atuais utilizam seus métodos `index()` e `sobre()`. Novas classes
+A rota inicial utiliza seu método `index()`. Novas classes
 seguem a convenção de sufixos descrita acima.
 
 ## Autenticação e autorização existentes
@@ -60,7 +60,7 @@ seguem a convenção de sufixos descrita acima.
 - `app/Config/AuthGroups.php` contém grupo padrão, grupos, permissões e
   matriz de permissões do Shield. Essas configurações não implicam a
   existência de telas administrativas.
-- `app/Config/Routes.php` registra as rotas do Shield e protege `/` e `/sobre`
+- `app/Config/Routes.php` registra as rotas do Shield e protege `/`
   com o filtro `session`. As telas de `admin/acessos` e `admin/permissoes` usam
   `session` e `permission:acessos.administrar`. Os endpoints JSON de consulta
   de grupos também pertencem ao grupo autenticado, que aplica `conta-ativa` e
@@ -82,7 +82,6 @@ seguem a convenção de sufixos descrita acima.
 | Método | Caminho | Comportamento existente |
 |---|---|---|
 | GET | `/` | `Home::index`, exige autenticação e apresenta o dashboard |
-| GET | `/sobre` | `Home::sobre`, exige autenticação e reutiliza o layout |
 | GET | `/admin/permissoes` | Catálogo de permissões protegido por `acessos.administrar` |
 | GET | `/admin/permissoes/listar` | Exige sessão e conta ativa; operadores sem permissão recebem 403 JSON auditado; listagem server-side DataTables |
 | GET | `/admin/permissoes/grupos/{identificador}` | Exige sessão e conta ativa; exige `acessos.administrar` e registra auditoria |

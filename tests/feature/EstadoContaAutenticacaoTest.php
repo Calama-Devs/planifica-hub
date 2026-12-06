@@ -115,7 +115,7 @@ final class EstadoContaAutenticacaoTest extends CIUnitTestCase
 
         // A instância autenticada ainda tem active=true, como em outra aba/dispositivo.
         $this->assertTrue((bool) $this->conta->active);
-        $resposta = $this->withSession($_SESSION)->get('sobre');
+        $resposta = $this->withSession($_SESSION)->get('perfil');
 
         $resposta->assertRedirectTo('/login');
         $this->assertFalse(auth()->loggedIn());
@@ -150,7 +150,7 @@ final class EstadoContaAutenticacaoTest extends CIUnitTestCase
 
         // A primeira requisição dessa sessão ocorre só depois da reativação.
         $this->reiniciarRequisicao();
-        $resposta = $this->withSession($sessaoAnterior)->get('sobre');
+        $resposta = $this->withSession($sessaoAnterior)->get('perfil');
         $resposta->assertRedirectTo('/login');
         $resposta->assertSessionHas('error', 'Sua sessão foi encerrada. Entre novamente para continuar.');
         $this->assertFalse(auth()->loggedIn());
@@ -164,13 +164,13 @@ final class EstadoContaAutenticacaoTest extends CIUnitTestCase
         // Outra requisição com a sessão antiga não pode invalidar nem o login nem o token novos.
         $this->reiniciarRequisicao();
         $resposta = $this->withSession($sessaoAnterior)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->get('sobre');
+            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->get('perfil');
         $resposta->assertStatus(403);
         $resposta->assertJSONFragment(['sucesso' => false, 'codigo' => 'SESSAO_REVOGADA']);
         $this->seeInDatabase('auth_remember_tokens', ['user_id' => $this->conta->id]);
 
         $this->reiniciarRequisicao();
-        $this->withSession($sessaoNova)->withHeaders([])->get('sobre')->assertOK();
+        $this->withSession($sessaoNova)->withHeaders([])->get('perfil')->assertOK();
         $this->assertSame($this->conta->id, auth()->id());
     }
 
@@ -178,7 +178,7 @@ final class EstadoContaAutenticacaoTest extends CIUnitTestCase
     {
         $campo = setting('Auth.sessionConfig')['field'];
 
-        $this->withSession([$campo => ['id' => $this->conta->id]])->get('sobre')->assertRedirectTo('/login');
+        $this->withSession([$campo => ['id' => $this->conta->id]])->get('perfil')->assertRedirectTo('/login');
 
         $this->assertFalse(auth()->loggedIn());
         $this->assertNull(session($campo));

@@ -299,6 +299,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
         /** @var User $usuario */
         $usuario = $usuarios->findById($usuarios->getInsertID());
         $usuario->addGroup('user');
+        $usuario->addPermission('acessos.administrar');
         auth()->login($usuario);
 
         try {
@@ -433,7 +434,8 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $ator = auth()->getProvider()->findById($this->usuarioId);
         $this->assertNotNull($ator);
         $ator->activate();
-        $ator->addPermission('acessos.administrar');
+        $ator->removeGroup('superadmin');
+        $ator->addPermission('grupos.reativar');
 
         $resultado = $this->service->reativarGrupo('beta', $this->usuarioId);
         $this->assertTrue($resultado['sucesso'], $resultado['mensagem'] ?? '');
@@ -468,7 +470,8 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $ator = auth()->getProvider()->findById($this->usuarioId);
         $this->assertNotNull($ator);
         $ator->activate();
-        $ator->addPermission('acessos.administrar');
+        $ator->removeGroup('superadmin');
+        $ator->addPermission('grupos.reativar');
 
         $auditoriaComFalha = $this->createMock(\App\Services\AuditoriaService::class);
         $auditoriaComFalha->expects($this->once())
@@ -482,10 +485,46 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertSame('inesperado', $resultado['tipo']);
         $this->assertSame('GRUPO_REATIVACAO_INDISPONIVEL', $resultado['codigo']);
 
-        $inativosApos = $this->service->listarGrupos(0, 10, '', 'inativos');
-        $this->assertCount(1, $inativosApos['grupos']);
-        $this->assertSame('beta', $inativosApos['grupos'][0]['identificador']);
+        $this->seeInDatabase('settings', [
+            'class' => AuthGroups::class,
+            'key'   => 'gruposInativos',
+            'value' => serialize(['beta']),
+        ]);
+        $this->seeInDatabase('grupos', ['identificador' => 'beta', 'ativo' => false]);
+        $this->dontSeeInDatabase('eventos_auditoria', [
+            'modulo'      => 'permissoes',
+            'acao'        => 'reativar_grupo',
+            'entidade_id' => 'beta',
+            'resultado'   => 'concluida',
+        ]);
+    }
 
+    public function testReativarGrupoReverteAlteracaoQuandoGravacaoFalha(): void
+    {
+        service('settings')->set('AuthGroups.gruposInativos', ['beta']);
+        model(GrupoModel::class)->insert(['identificador' => 'beta', 'ativo' => false]);
+
+        $grupos = $this->getMockBuilder(GrupoModel::class)
+            ->setConstructorArgs([$this->db])
+            ->onlyMethods(['update'])
+            ->getMock();
+        $grupos->expects($this->once())
+            ->method('update')
+            ->with('beta', ['ativo' => true])
+            ->willReturn(false);
+
+        $servico = new PermissaoService(grupoModel: $grupos);
+        $resultado = $servico->reativarGrupo('beta', $this->usuarioId);
+
+        $this->assertFalse($resultado['sucesso']);
+        $this->assertSame('inesperado', $resultado['tipo']);
+        $this->assertSame('GRUPO_REATIVACAO_INDISPONIVEL', $resultado['codigo']);
+
+        $this->seeInDatabase('settings', [
+            'class' => AuthGroups::class,
+            'key'   => 'gruposInativos',
+            'value' => serialize(['beta']),
+        ]);
         $this->seeInDatabase('grupos', ['identificador' => 'beta', 'ativo' => false]);
         $this->dontSeeInDatabase('eventos_auditoria', [
             'modulo'      => 'permissoes',
@@ -510,7 +549,14 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $ator = auth()->getProvider()->findById($this->usuarioId);
         $this->assertNotNull($ator);
         $ator->activate();
+        $ator->removeGroup('superadmin');
         $ator->addPermission('acessos.administrar');
+
+        $semPermissaoEspecifica = $this->service->reativarGrupo('alfa', $this->usuarioId);
+        $this->assertFalse($semPermissaoEspecifica['sucesso']);
+        $this->assertSame('GRUPO_REATIVACAO_NAO_AUTORIZADA', $semPermissaoEspecifica['codigo']);
+
+        $ator->addPermission('grupos.reativar');
 
         $jaAtivo = $this->service->reativarGrupo('alfa', $this->usuarioId);
         $this->assertFalse($jaAtivo['sucesso']);

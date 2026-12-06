@@ -185,7 +185,7 @@ class ConfirmacaoEmailContaService
             if (
                 ! $operador instanceof User
                 || ! $operador->can('contas.editar')
-                || ! config('Contas')->operadorSuperaAlvo($operador->getGroups(), $conta->getGroups())
+                || ! service('acessoService')->superaHierarquia($operador->getGroups(), $conta->getGroups())
             ) {
                 log_message('warning', 'Troca de e-mail bloqueada. Operador {operador}, conta {conta}.', [
                     'operador' => $operadorId,

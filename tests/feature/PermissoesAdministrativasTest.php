@@ -24,6 +24,11 @@ final class PermissoesAdministrativasTest extends CIUnitTestCase
         'contas.desativar',
         'contas.reativar',
         'acessos.administrar',
+        'grupos.consultar',
+        'grupos.criar',
+        'grupos.editar',
+        'grupos.desativar',
+        'grupos.reativar',
     ];
 
     protected $namespace = null;

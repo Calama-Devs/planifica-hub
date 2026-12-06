@@ -60,18 +60,20 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $this->get('admin/permissoes/grupos/admin')->assertRedirectTo(route_to('login'));
     }
 
-    public function testAcessoNegadoParaUsuarioSemPermissaoAcessosAdministrar(): void
+    public function testAcessoNegadoParaUsuarioSemPermissaoGruposConsultar(): void
     {
         $usuarioComum = $this->criarUsuario('user');
+        $usuarioComum->addPermission('acessos.administrar');
 
         $resposta = $this->actingAs($usuarioComum)->withSession()->get('admin/permissoes');
         $resposta->assertRedirectTo(rtrim(site_url('/'), '/'));
         $resposta->assertSessionHas('error');
     }
 
-    public function testListagemNegadaParaUsuarioSemPermissaoAcessosAdministrar(): void
+    public function testListagemNegadaParaUsuarioSemPermissaoGruposConsultar(): void
     {
         $usuarioComum = $this->criarUsuario('user');
+        $usuarioComum->addPermission('acessos.administrar');
 
         $resposta = $this->actingAs($usuarioComum)->get('admin/permissoes/listar');
         $resposta->assertStatus(403);
@@ -104,6 +106,9 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $this->assertStringContainsString('id="tabela-grupos"', $html);
         $this->assertStringContainsString('id="alerta-erro-grupos"', $html);
         $this->assertStringContainsString('data-url="' . url_to('permissoes.grupos.listar') . '"', $html);
+        $this->assertStringContainsString('data-pode-editar-grupo="true"', $html);
+        $this->assertStringContainsString('data-pode-desativar-grupo="true"', $html);
+        $this->assertStringContainsString('data-pode-administrar-acessos="true"', $html);
         $this->assertStringContainsString('href="' . site_url('admin/permissoes/grupos/novo') . '"', $html);
         $this->assertStringContainsString('data-destino="' . site_url('admin/permissoes/grupos/novo') . '"', $html);
         $this->assertStringNotContainsString('btn-icon-text disabled', $html);
@@ -118,13 +123,21 @@ final class PermissoesAdminTest extends CIUnitTestCase
         ])->assertRedirectTo(route_to('login'));
     }
 
-    public function testUsuarioSemPermissaoNaoAcessaPaginaCriarGrupo(): void
+    public function testAcessosAdministrarNaoAutorizaAbrirNemEnviarFormularioDeGrupo(): void
     {
-        $comum = $this->criarUsuario('user');
+        $operador = $this->criarUsuario('user');
+        $operador->addPermission('acessos.administrar');
 
-        $resposta = $this->actingAs($comum)->withSession()->get('admin/permissoes/grupos/novo');
-        $resposta->assertRedirectTo(rtrim(site_url('/'), '/'));
-        $resposta->assertSessionHas('error');
+        $envio = $this->actingAs($operador)->withSession()->post('admin/permissoes/grupos/novo', [
+            'nome'       => 'Coordenador',
+            csrf_token() => csrf_hash(),
+        ]);
+        $envio->assertRedirectTo(rtrim(site_url('/'), '/'));
+        $envio->assertSessionHas('error');
+
+        $formulario = $this->withSession()->get('admin/permissoes/grupos/novo');
+        $formulario->assertRedirectTo(rtrim(site_url('/'), '/'));
+        $formulario->assertSessionHas('error');
     }
 
     public function testSuperadminAbrePaginaCriarGrupoComFormularioECatalogoPorCategoria(): void
@@ -155,14 +168,16 @@ final class PermissoesAdminTest extends CIUnitTestCase
     public function testCriarGrupoDesabilitaPermissoesQueOperadorNaoPossui(): void
     {
         $operador = $this->criarUsuario('user');
-        $operador->addPermission('acessos.administrar');
+        $operador->addPermission('grupos.criar');
 
         $resposta = $this->actingAs($operador)->withSession()->get('admin/permissoes/grupos/novo');
         $resposta->assertOK();
 
         $html = (string) $resposta->getBody();
-        $this->assertStringContainsString('value="contas.criar"', $html);
-        $this->assertStringContainsString('disabled aria-disabled="true"', $html);
+        $this->assertMatchesRegularExpression(
+            '/<input[^>]*value="contas\.criar"[^>]*\sdisabled aria-disabled="true"/',
+            $html
+        );
     }
 
     public function testSalvarGrupoRecusaDadosInvalidosEPreservaPreenchimento(): void
@@ -264,7 +279,7 @@ final class PermissoesAdminTest extends CIUnitTestCase
     public function testPermissaoIndividualDoShieldAutorizaConsultaDeGrupo(): void
     {
         $usuario = $this->criarUsuario('user');
-        $usuario->addPermission('acessos.administrar');
+        $usuario->addPermission('grupos.consultar');
 
         $this->actingAs($usuario)
             ->get('admin/permissoes/grupos/admin')
@@ -448,29 +463,47 @@ final class PermissoesAdminTest extends CIUnitTestCase
         ]);
     }
 
-    public function testReativacaoDeGrupoExigeAutenticacaoEPermissaoAcessosAdministrar(): void
+    public function testReativacaoDeGrupoExigeAutenticacaoEPermissaoGruposReativar(): void
     {
         $this->post('admin/permissoes/grupos/beta/reativar', [
             csrf_token() => csrf_hash(),
         ])->assertRedirectTo(route_to('login'));
 
         $usuarioComum = $this->criarUsuario('user');
-        $resposta     = $this->actingAs($usuarioComum)->withSession()->post('admin/permissoes/grupos/beta/reativar', [
+        $usuarioComum->addPermission('grupos.consultar');
+        service('settings')->set('AuthGroups.gruposInativos', ['beta']);
+
+        $tela = $this->actingAs($usuarioComum)->withSession()->get('admin/permissoes?situacao=inativos');
+        $tela->assertOK();
+        $html = (string) $tela->getBody();
+        $this->assertStringNotContainsString('id="modal-reativar-grupo"', $html);
+        $this->assertStringNotContainsString('data-url-reativar', $html);
+        $this->assertStringNotContainsString('data-pode-editar-grupo', $html);
+        $this->assertStringNotContainsString('data-pode-desativar-grupo', $html);
+        $this->assertStringContainsString('data-pode-administrar-acessos="false"', $html);
+        $tela->assertDontSee('Criar grupo');
+        $this->withSession()->get('admin/permissoes/listar?situacao=inativos')->assertOK();
+
+        $resposta = $this->withSession()->post('admin/permissoes/grupos/beta/reativar', [
             csrf_token() => csrf_hash(),
         ]);
         $resposta->assertRedirectTo(rtrim(site_url('/'), '/'));
         $resposta->assertSessionHas('error');
+        $this->assertSame(['beta'], setting('AuthGroups.gruposInativos'));
+        $this->dontSeeInDatabase('eventos_auditoria', ['acao' => 'reativar_grupo', 'entidade_id' => 'beta']);
     }
 
-    public function testSuperadminVisualizaEReativaGrupoInativoComAuditoriaETokenCsrf(): void
+    public function testOperadorVisualizaEReativaGrupoComPermissoesEspecificasEAuditoria(): void
     {
-        $superadmin = $this->criarUsuario('superadmin');
+        $operador = $this->criarUsuario('user');
+        $operador->addPermission('grupos.consultar', 'grupos.reativar');
         service('settings')->set('AuthGroups.gruposInativos', ['beta']);
 
-        $telaInativos = $this->actingAs($superadmin)->withSession()->get('admin/permissoes?situacao=inativos');
+        $telaInativos = $this->actingAs($operador)->withSession()->get('admin/permissoes?situacao=inativos');
         $telaInativos->assertOK();
         $telaInativos->assertSee('Grupos ativos');
         $this->assertStringContainsString('data-situacao="inativos"', (string) $telaInativos->getBody());
+        $this->assertStringContainsString('id="modal-reativar-grupo"', (string) $telaInativos->getBody());
 
         $listagemInativos = $this->withSession()->get('admin/permissoes/listar?situacao=inativos');
         $listagemInativos->assertOK();
@@ -502,6 +535,7 @@ final class PermissoesAdminTest extends CIUnitTestCase
             'acao'          => 'reativar_grupo',
             'entidade_tipo' => 'grupo',
             'entidade_id'   => 'beta',
+            'usuario_id'    => $operador->id,
             'resultado'     => 'concluida',
         ]);
     }
