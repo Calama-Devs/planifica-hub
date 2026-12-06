@@ -66,7 +66,7 @@ class PermissaoController extends BaseController
 
         $categorias = array_merge(
             $this->permissaoService->listarPermissoesPorCategoria($operador),
-            $this->categoriasComplementaresVisuais(),
+            // $this->categoriasComplementaresVisuais(),
         );
 
         return view('permissao/criar_grupo', [
