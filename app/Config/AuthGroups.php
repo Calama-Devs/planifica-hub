@@ -47,7 +47,7 @@ class AuthGroups extends ShieldAuthGroups
         ],
         'admin' => [
             'title'       => 'Administrador de contas',
-            'description' => 'Pode consultar e criar contas, mas não administrar grupos e permissões.',
+            'description' => 'Pode consultar, criar e editar dados de contas, mas não administrar grupos e permissões.',
         ],
         'developer' => [
             'title'       => 'Desenvolvedor',
@@ -78,7 +78,16 @@ class AuthGroups extends ShieldAuthGroups
     public array $permissions = [
         'contas.consultar'    => 'Consultar a lista e os dados das contas de usuário',
         'contas.criar'        => 'Criar novas contas de usuário',
+        'contas.editar'       => 'Editar nome de outras contas e solicitar troca excepcional do e-mail com justificativa, '
+            . 'efetivada após confirmação no novo endereço',
+        'contas.desativar'    => 'Desativar contas de usuário',
+        'contas.reativar'     => 'Reativar contas de usuário',
         'acessos.administrar' => 'Conceder e remover grupos e permissões das contas de usuário',
+        'grupos.consultar'    => 'Consultar grupos e a quantidade de integrantes',
+        'grupos.criar'        => 'Criar grupos de usuários',
+        'grupos.editar'       => 'Editar o nome e a descrição de grupos',
+        'grupos.desativar'    => 'Desativar grupos ativos',
+        'grupos.reativar'     => 'Reativar grupos inativos',
     ];
 
     /**
@@ -94,11 +103,20 @@ class AuthGroups extends ShieldAuthGroups
         'superadmin' => [
             'contas.consultar',
             'contas.criar',
+            'contas.editar',
+            'contas.desativar',
+            'contas.reativar',
             'acessos.administrar',
+            'grupos.consultar',
+            'grupos.criar',
+            'grupos.editar',
+            'grupos.desativar',
+            'grupos.reativar',
         ],
         'admin' => [
             'contas.consultar',
             'contas.criar',
+            'contas.editar',
         ],
         'developer' => [],
         'user'      => [],
@@ -118,7 +136,15 @@ class AuthGroups extends ShieldAuthGroups
     private const PERMISSOES_NATIVAS = [
         'contas.consultar',
         'contas.criar',
+        'contas.editar',
+        'contas.desativar',
+        'contas.reativar',
         'acessos.administrar',
+        'grupos.consultar',
+        'grupos.criar',
+        'grupos.editar',
+        'grupos.desativar',
+        'grupos.reativar',
     ];
 
     /**

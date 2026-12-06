@@ -2,6 +2,9 @@
 
 namespace Config;
 
+use App\Filters\ContaAtivaFilter;
+use App\Filters\PermissaoJsonFilter;
+use App\Filters\PermissaoGruposJsonFilter;
 use CodeIgniter\Config\Filters as BaseFilters;
 use CodeIgniter\Filters\Cors;
 use CodeIgniter\Filters\CSRF;
@@ -25,6 +28,7 @@ class Filters extends BaseFilters
      * or [filter_name => [classname1, classname2, ...]]
      */
     public array $aliases = [
+        'conta-ativa'   => ContaAtivaFilter::class,
         'csrf'          => CSRF::class,
         'toolbar'       => DebugToolbar::class,
         'honeypot'      => Honeypot::class,
@@ -34,6 +38,8 @@ class Filters extends BaseFilters
         'forcehttps'    => ForceHTTPS::class,
         'pagecache'     => PageCache::class,
         'performance'   => PerformanceMetrics::class,
+        'permissao-json' => PermissaoJsonFilter::class,
+        'permissao-grupos-json' => PermissaoGruposJsonFilter::class,
     ];
 
     /**

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use CodeIgniter\Security\Exceptions\SecurityException;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserModel;
 use CodeIgniter\Shield\Test\AuthenticationTesting;
@@ -16,10 +17,7 @@ final class PerfilTest extends CIUnitTestCase
     use FeatureTestTrait;
     use AuthenticationTesting;
 
-    protected $namespace = [
-        'CodeIgniter\Shield',
-        'CodeIgniter\Settings',
-    ];
+    protected $namespace = null;
 
     private string $senha;
 
@@ -31,6 +29,25 @@ final class PerfilTest extends CIUnitTestCase
         parent::setUp();
 
         $this->senha = bin2hex(random_bytes(24));
+
+        $banco = db_connect();
+        $tabelaUsuarios = $banco->prefixTable(config('Auth')->tables['users']);
+
+        if (! $banco->fieldExists('nome_completo', $tabelaUsuarios)) {
+            $banco->query(
+                'ALTER TABLE '
+                . $banco->escapeIdentifiers($tabelaUsuarios)
+                . ' ADD COLUMN nome_completo VARCHAR(255) NULL',
+            );
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        // A migration da auditoria bloqueia o rollback com eventos gravados pelas alterações do perfil.
+        $this->db->table('eventos_auditoria')->emptyTable();
+
+        parent::tearDown();
     }
 
     public function testBloqueiaVisitanteSemSessao(): void
@@ -52,6 +69,18 @@ final class PerfilTest extends CIUnitTestCase
         $resposta->assertSee('perfil1@example.com');
     }
 
+    public function testExibeNomeCompletoComFallbackParaUsername(): void
+    {
+        $usuario = $this->criarUsuario('usuario.nome');
+        $this->db->table('users')->where('id', $usuario->id)->update(['nome_completo' => 'Nome Completo Atual']);
+        auth()->login(model(UserModel::class)->findById($usuario->id));
+
+        $resposta = $this->withSession($_SESSION)->get('perfil');
+
+        $resposta->assertOK();
+        $resposta->assertSee('Nome Completo Atual');
+    }
+
     public function testExibePerfilComNomeAtualEProtecaoCsrf(): void
     {
         $usuario = $this->criarUsuario('usuario.teste');
@@ -66,24 +95,21 @@ final class PerfilTest extends CIUnitTestCase
         $resposta->assertSeeElement('input[name=' . csrf_token() . ']');
     }
 
-    public function testAtualizaNomeDaContaAutenticadaMesmoComIdDeOutraContaNoFormulario(): void
+    public function testAtualizaNomeDaContaAutenticadaSemAlterarIdentidadeOuOutraConta(): void
     {
         $usuarioAtual = $this->criarUsuario('usuario.atual');
         $outroUsuario = $this->criarUsuario('usuario.outro');
         auth()->login($usuarioAtual);
 
         $resposta = $this->enviarFormulario([
-            'nome'        => 'nome.atualizado',
-            'id'          => (string) $outroUsuario->id,
-            'email'       => 'adulterado@example.com',
-            'groups'      => ['admin'],
-            'permissions' => ['acessos.administrar'],
+            'nome'        => 'José da Silva',
         ]);
 
         $resposta->assertRedirect();
         $this->seeInDatabase('users', [
             'id'       => $usuarioAtual->id,
-            'username' => 'nome.atualizado',
+            'username' => 'usuario.atual',
+            'nome_completo' => 'José da Silva',
         ]);
         $this->seeInDatabase('users', [
             'id'       => $outroUsuario->id,
@@ -93,9 +119,125 @@ final class PerfilTest extends CIUnitTestCase
             'user_id' => $usuarioAtual->id,
             'secret'  => 'perfil1@example.com',
         ]);
+        auth()->logout();
+        $usuarioAtualizado = model(UserModel::class)->findById($usuarioAtual->id);
+        $paginaPerfil      = $this->actingAs($usuarioAtualizado)->get('perfil');
+        $paginaPerfil->assertOK();
+        $this->assertStringContainsString('>Jos&eacute; da Silva</span>', $paginaPerfil->getBody());
+    }
+
+    public function testRejeitaEmailEnviadoDiretamenteNoMeuPerfil(): void
+    {
+        $usuario = $this->criarUsuario('usuario.teste');
+        auth()->login($usuario);
+
+        $resposta = $this->enviarFormulario(['email' => 'adulterado@example.com']);
+
+        $resposta->assertRedirect();
+        $resposta->assertSessionHas('errors');
+        $this->seeInDatabase('users', ['id' => $usuario->id, 'nome_completo' => null]);
+        $this->seeInDatabase('auth_identities', [
+            'user_id' => $usuario->id,
+            'type' => 'email_password',
+            'secret' => 'perfil1@example.com',
+        ]);
         $this->dontSeeInDatabase('auth_identities', [
-            'user_id' => $usuarioAtual->id,
-            'secret'  => 'adulterado@example.com',
+            'user_id' => $usuario->id,
+            'secret' => 'adulterado@example.com',
+        ]);
+    }
+
+    public function testRejeitaEmailComNomeValidoSemAlterarDadosDoPerfil(): void
+    {
+        $usuario = $this->criarUsuario('usuario.teste');
+        auth()->login($usuario);
+
+        $resposta = $this->enviarFormulario([
+            'nome' => 'Nome nao deve ser salvo',
+            'email' => 'adulterado@example.com',
+        ]);
+
+        $resposta->assertRedirect();
+        $resposta->assertSessionHas('errors');
+        $this->seeInDatabase('users', ['id' => $usuario->id, 'nome_completo' => null]);
+        $this->seeInDatabase('auth_identities', [
+            'user_id' => $usuario->id,
+            'type' => 'email_password',
+            'secret' => 'perfil1@example.com',
+        ]);
+    }
+
+    public function testRejeitaCampoExtraNoPerfilSemAtualizarNome(): void
+    {
+        $usuario = $this->criarUsuario('usuario.teste');
+        auth()->login($usuario);
+
+        $camposSensiveis = [
+            ['groups' => ['admin']],
+            ['active' => '0'],
+            ['status' => 'banned'],
+            ['status_message' => 'Bloqueado'],
+            ['permissions' => ['contas.editar']],
+            ['username' => 'outro.usuario'],
+            ['password' => 'senha-nao-permitida'],
+            ['Password' => 'senha-nao-permitida'],
+            ['PASSWORD' => 'senha-nao-permitida'],
+            ['EMAIL' => 'outro@ifro.edu.br'],
+            ['Permissions' => ['contas.editar']],
+            ['permissions[]' => 'contas.editar'],
+            ['campo_extra' => 'valor nao permitido'],
+        ];
+
+        foreach ($camposSensiveis as $campoSensivel) {
+            $resposta = $this->enviarFormulario([
+                'nome' => 'Nome nao deve ser salvo',
+                ...$campoSensivel,
+            ]);
+
+            $resposta->assertRedirect();
+            $resposta->assertSessionHas('errors');
+            $this->seeInDatabase('users', [
+                'id' => $usuario->id,
+                'nome_completo' => null,
+                'username' => 'usuario.teste',
+                'active' => 1,
+                'status' => null,
+                'status_message' => null,
+            ]);
+        }
+
+        $this->dontSeeInDatabase('auth_groups_users', ['user_id' => $usuario->id, 'group' => 'admin']);
+        $this->dontSeeInDatabase('auth_permissions_users', [
+            'user_id' => $usuario->id,
+            'permission' => 'contas.editar',
+        ]);
+    }
+
+    public function testIgnoraCamposAuxiliaresInofensivosAoAtualizarNome(): void
+    {
+        $usuario = $this->criarUsuario('usuario.teste');
+        auth()->login($usuario);
+
+        $resposta = $this->enviarFormulario([
+            'nome' => 'Nome Atualizado',
+            '_method' => 'POST',
+            'botao_salvar' => 'Salvar nome',
+        ]);
+
+        $resposta->assertRedirect();
+        $resposta->assertSessionHas('success');
+        $this->seeInDatabase('users', [
+            'id' => $usuario->id,
+            'username' => 'usuario.teste',
+            'nome_completo' => 'Nome Atualizado',
+            'active' => 1,
+            'status' => null,
+            'status_message' => null,
+        ]);
+        $this->seeInDatabase('auth_identities', [
+            'user_id' => $usuario->id,
+            'type' => 'email_password',
+            'secret' => 'perfil1@example.com',
         ]);
     }
 
@@ -104,7 +246,7 @@ final class PerfilTest extends CIUnitTestCase
         $usuario = $this->criarUsuario('usuario.teste');
         auth()->login($usuario);
 
-        $resposta = $this->enviarFormulario(['nome' => 'ab']);
+        $resposta = $this->enviarFormulario(['nome' => 'a']);
 
         $resposta->assertRedirect();
         $resposta->assertSessionHas('errors');
@@ -114,23 +256,29 @@ final class PerfilTest extends CIUnitTestCase
         ]);
     }
 
-    public function testRejeitaNomeQueJaPertenceAOutroUsuario(): void
+    public function testAceitaNomeQueJaPertenceAOutroUsuario(): void
     {
         $usuarioAtual = $this->criarUsuario('usuario.atual');
         $outroUsuario = $this->criarUsuario('usuario.existente');
         auth()->login($usuarioAtual);
 
-        $resposta = $this->enviarFormulario(['nome' => 'usuario.existente']);
+        model(\App\Models\UsuarioAutenticacaoModel::class)->update(
+            $outroUsuario->id,
+            ['nome_completo' => 'Nome Compartilhado'],
+        );
+        $resposta = $this->enviarFormulario(['nome' => 'Nome Compartilhado']);
 
         $resposta->assertRedirect();
-        $resposta->assertSessionHas('errors');
+        $resposta->assertSessionHas('success');
         $this->seeInDatabase('users', [
             'id'       => $usuarioAtual->id,
             'username' => 'usuario.atual',
+            'nome_completo' => 'Nome Compartilhado',
         ]);
         $this->seeInDatabase('users', [
             'id'       => $outroUsuario->id,
             'username' => 'usuario.existente',
+            'nome_completo' => 'Nome Compartilhado',
         ]);
     }
 
@@ -146,21 +294,23 @@ final class PerfilTest extends CIUnitTestCase
         $this->seeInDatabase('users', [
             'id'       => $usuario->id,
             'username' => 'usuario.teste',
+            'nome_completo' => null,
         ]);
     }
 
-    public function testRejeitaNomeAtualComEspacosExtras(): void
+    public function testRemoveEspacosExtrasEmNomeAtualizado(): void
     {
         $usuario = $this->criarUsuario('usuario.teste');
         auth()->login($usuario);
 
-        $resposta = $this->enviarFormulario(['nome' => ' usuario.teste ']);
+        $resposta = $this->enviarFormulario(['nome' => ' José da Silva ']);
 
         $resposta->assertRedirect();
-        $resposta->assertSessionHas('errors');
+        $resposta->assertSessionHas('success');
         $this->seeInDatabase('users', [
             'id'       => $usuario->id,
             'username' => 'usuario.teste',
+            'nome_completo' => 'José da Silva',
         ]);
     }
 
@@ -169,12 +319,13 @@ final class PerfilTest extends CIUnitTestCase
         $usuario = $this->criarUsuario('usuario.teste');
         auth()->login($usuario);
 
-        $resposta = $this->enviarFormulario(['nome' => ' nome.atualizado ']);
+        $resposta = $this->enviarFormulario(['nome' => ' Maria de Souza ']);
 
         $resposta->assertRedirect();
         $this->seeInDatabase('users', [
             'id'       => $usuario->id,
-            'username' => 'nome.atualizado',
+            'username' => 'usuario.teste',
+            'nome_completo' => 'Maria de Souza',
         ]);
     }
 
@@ -193,32 +344,272 @@ final class PerfilTest extends CIUnitTestCase
         ]);
     }
 
-    public function testAceitaRegrasConfiguradasComClosures(): void
+    public function testAceitaNomeComAcentos(): void
     {
         $usuario = $this->criarUsuario('usuario.teste');
         auth()->login($usuario);
 
-        $configuracaoAuth = config('Auth');
-        $regrasOriginais   = $configuracaoAuth->usernameValidationRules;
-        $configuracaoAuth->usernameValidationRules['rules'][] = static fn ($valor): bool => is_string($valor);
+        $resposta = $this->enviarFormulario(['nome' => 'João D’Ávila']);
 
-        try {
-            $resposta = $this->enviarFormulario(['nome' => 'nome.dinamico']);
+        $resposta->assertRedirect();
+        $this->seeInDatabase('users', [
+            'id' => $usuario->id,
+            'username' => 'usuario.teste',
+            'nome_completo' => 'João D’Ávila',
+        ]);
+    }
+
+    public function testUsuarioComumConsultaEmailEGruposSomenteParaLeitura(): void
+    {
+        $usuario = $this->criarUsuario('usuario.comum', 'user');
+        auth()->login($usuario);
+
+        $resposta = $this->withSession($_SESSION)->get('perfil');
+
+        $resposta->assertOK();
+        $resposta->assertSee('perfil1@example.com');
+        $resposta->assertSee(config('AuthGroups')->groups['user']['title']);
+        $this->assertMatchesRegularExpression('/<input[^>]*id="campo-email"[^>]*\sdisabled/', $resposta->getBody());
+        $this->assertMatchesRegularExpression('/<input[^>]*id="campo-grupos"[^>]*\sdisabled/', $resposta->getBody());
+    }
+
+    public function testExibeTodosOsGruposDaContaPeloTituloConfigurado(): void
+    {
+        $usuario = $this->criarUsuario('usuario.grupos', 'user');
+        $usuario->addGroup('admin');
+        auth()->login($usuario);
+        $grupos = config('AuthGroups')->groups;
+
+        $resposta = $this->withSession($_SESSION)->get('perfil');
+
+        $resposta->assertOK();
+        $resposta->assertSee($grupos['user']['title'] . ', ' . $grupos['admin']['title']);
+    }
+
+    public function testTelaUsaComprimentoMinimoDoNomeDefinidoNoServico(): void
+    {
+        $usuario = $this->criarUsuario('usuario.teste');
+        auth()->login($usuario);
+        $minimo = service('perfilService')->obterComprimentoMinimoNome();
+
+        $resposta = $this->withSession($_SESSION)->get('perfil');
+
+        $this->assertSame(4, $minimo);
+        $resposta->assertOK();
+        $resposta->assertSee('minlength="' . $minimo . '"');
+        $resposta->assertSee('O nome deve ter pelo menos ' . $minimo . ' caracteres.');
+        $resposta->assertSeeElement('form[id=formulario-trocar-senha]');
+    }
+
+    public function testRecusaAlteracaoDeNomeSemSessao(): void
+    {
+        $usuario = $this->criarUsuario('usuario.teste');
+
+        $resposta = $this->withSession($_SESSION)->post('perfil', [
+            csrf_token() => csrf_hash(),
+            'nome'       => 'Apelido',
+        ]);
+
+        $resposta->assertRedirectTo(site_url('login'));
+        $this->seeInDatabase('users', [
+            'id'       => $usuario->id,
+            'username' => 'usuario.teste',
+        ]);
+    }
+
+    public function testAlteracaoDeNomePreservaCredenciaisGruposEPermissoes(): void
+    {
+        $usuario = $this->criarUsuario('usuario.atual', 'admin');
+        $usuario->addPermission('acessos.administrar');
+        $this->ativarUsuario($usuario);
+        auth()->login($usuario);
+        $hashAnterior = $this->buscarHashDaSenha($usuario);
+
+        $resposta = $this->enviarFormulario(['nome' => 'Apelido']);
+
+        $resposta->assertRedirectTo(url_to('perfil'));
+        $resposta->assertSessionHas('success');
+        $this->seeInDatabase('users', [
+            'id'            => $usuario->id,
+            'username'      => 'usuario.atual',
+            'nome_completo' => 'Apelido',
+        ]);
+        $this->assertSame($hashAnterior, $this->buscarHashDaSenha($usuario));
+        $this->assertContaPreservada($usuario, 'perfil1@example.com', ['admin'], ['acessos.administrar']);
+        $this->assertTrue(auth()->loggedIn());
+    }
+
+    public function testAceitaNomeComQuatroCaracteres(): void
+    {
+        $usuario = $this->criarUsuario('usuario.teste');
+        auth()->login($usuario);
+
+        $resposta = $this->enviarFormulario(['nome' => 'Luna']);
+
+        $resposta->assertRedirectTo(url_to('perfil'));
+        $resposta->assertSessionHas('success');
+        $this->seeInDatabase('users', ['id' => $usuario->id, 'nome_completo' => 'Luna']);
+    }
+
+    public function testAceitaNomeCompletoComEspacosRepetidosNormalizados(): void
+    {
+        $usuario = $this->criarUsuario('usuario.teste');
+        auth()->login($usuario);
+
+        $resposta = $this->enviarFormulario(['nome' => " Ana   Maria\tde Souza "]);
+
+        $resposta->assertRedirectTo(url_to('perfil'));
+        $resposta->assertSessionHas('success');
+        $this->seeInDatabase('users', ['id' => $usuario->id, 'nome_completo' => 'Ana Maria de Souza']);
+    }
+
+    public function testRejeitaNomeComMenosDeQuatroCaracteresDesconsiderandoEspacos(): void
+    {
+        $usuario = $this->criarUsuario('usuario.teste');
+        auth()->login($usuario);
+
+        foreach (['Léo', '  Ana  '] as $nome) {
+            $resposta = $this->enviarFormulario(['nome' => $nome]);
 
             $resposta->assertRedirect();
-            $this->seeInDatabase('users', [
-                'id'       => $usuario->id,
-                'username' => 'nome.dinamico',
-            ]);
-        } finally {
-            $configuracaoAuth->usernameValidationRules = $regrasOriginais;
+            $resposta->assertSessionHas('errors', ['nome' => 'O nome deve ter pelo menos 4 caracteres.']);
+        }
+
+        $this->seeInDatabase('users', ['id' => $usuario->id, 'nome_completo' => null]);
+        $this->seeNumRecords(0, 'eventos_auditoria', []);
+    }
+
+    public function testRejeitaNomeComConteudoInvalidoOuAcimaDoLimite(): void
+    {
+        $usuario = $this->criarUsuario('usuario.teste');
+        auth()->login($usuario);
+
+        foreach (['Maria123', '<script>alerta</script>', 'Ana_Maria', str_repeat('a', 256)] as $nome) {
+            $resposta = $this->enviarFormulario(['nome' => $nome]);
+
+            $resposta->assertRedirect();
+            $resposta->assertSessionHas('errors');
+        }
+
+        $this->seeInDatabase('users', ['id' => $usuario->id, 'nome_completo' => null]);
+    }
+
+    public function testRegistraAuditoriaDaAlteracaoDeNomeComAntesEDepois(): void
+    {
+        $usuario = $this->criarUsuario('usuario.teste');
+        $this->db->table('users')->where('id', $usuario->id)->update(['nome_completo' => 'Nome Antigo']);
+        auth()->login(model(UserModel::class)->findById($usuario->id));
+
+        $this->enviarFormulario(['nome' => 'Nome Novo'])->assertSessionHas('success');
+
+        $this->seeNumRecords(1, 'eventos_auditoria', []);
+        $this->seeInDatabase('eventos_auditoria', [
+            'usuario_id'    => $usuario->id,
+            'modulo'        => 'perfil',
+            'acao'          => 'alterar_nome',
+            'entidade_tipo' => 'usuario',
+            'entidade_id'   => (string) $usuario->id,
+            'descricao'     => 'Nome de exibição alterado de "Nome Antigo" para "Nome Novo".',
+            'resultado'     => 'concluida',
+        ]);
+    }
+
+    public function testRegistraAuditoriaDaAlteracaoDeSenhaSemExporCredenciais(): void
+    {
+        $usuario = $this->criarUsuario('conta.principal');
+        auth()->login($usuario);
+
+        $resposta = $this->withSession($_SESSION)->post('perfil/alterar-senha', [
+            csrf_token()           => csrf_hash(),
+            'senha-atual'          => $this->senha,
+            'senha-nova'           => 'NovaSenha@123',
+            'confirmar-senha-nova' => 'NovaSenha@123',
+        ]);
+
+        $resposta->assertOK();
+        $evento = $this->db->table('eventos_auditoria')->get()->getResultArray();
+
+        $this->assertCount(1, $evento);
+        $this->assertSame((string) $usuario->id, (string) $evento[0]['usuario_id']);
+        $this->assertSame('perfil', $evento[0]['modulo']);
+        $this->assertSame('alterar_senha', $evento[0]['acao']);
+        $this->assertSame((string) $usuario->id, $evento[0]['entidade_id']);
+        $this->assertSame('concluida', $evento[0]['resultado']);
+        $this->assertStringNotContainsString('NovaSenha@123', $evento[0]['descricao']);
+        $this->assertStringNotContainsString($this->senha, $evento[0]['descricao']);
+        $this->assertStringNotContainsString($this->buscarHashDaSenha($usuario), $evento[0]['descricao']);
+    }
+
+    public function testSenhaAtualIncorretaNaoAlteraSenhaNemRegistraEvento(): void
+    {
+        $usuario = $this->criarUsuario('conta.principal');
+        auth()->login($usuario);
+        $hashAnterior = $this->buscarHashDaSenha($usuario);
+
+        $resposta = $this->withSession($_SESSION)->post('perfil/alterar-senha', [
+            csrf_token()           => csrf_hash(),
+            'senha-atual'          => 'SenhaErrada@123',
+            'senha-nova'           => 'NovaSenha@123',
+            'confirmar-senha-nova' => 'NovaSenha@123',
+        ]);
+
+        $resposta->assertStatus(422);
+        $this->assertSame($hashAnterior, $this->buscarHashDaSenha($usuario));
+        $this->seeNumRecords(0, 'eventos_auditoria', []);
+    }
+
+    public function testAlteracaoDeSenhaNaoModificaOutrosDadosNemOutraConta(): void
+    {
+        $usuario      = $this->criarUsuario('conta.principal', 'admin');
+        $outroUsuario = $this->criarUsuario('conta.vizinha');
+        $usuario->addPermission('acessos.administrar');
+        $this->ativarUsuario($usuario);
+        auth()->login($usuario);
+        $hashOutraConta = $this->buscarHashDaSenha($outroUsuario);
+
+        $resposta = $this->withSession($_SESSION)->post('perfil/alterar-senha', [
+            csrf_token()           => csrf_hash(),
+            'senha-atual'          => $this->senha,
+            'senha-nova'           => 'NovaSenha@123',
+            'confirmar-senha-nova' => 'NovaSenha@123',
+            'id'                   => (string) $outroUsuario->id,
+            'user_id'              => (string) $outroUsuario->id,
+            'nome'                 => 'Apelido',
+            'username'             => 'Apelido',
+            'email'                => 'adulterado@example.com',
+            'groups'               => ['superadmin'],
+            'permissions'          => ['contas.criar'],
+            'active'               => '0',
+        ]);
+
+        $resposta->assertOK();
+        $resposta->assertJSONFragment(['sucesso' => true]);
+        $this->assertTrue(password_verify('NovaSenha@123', $this->buscarHashDaSenha($usuario)));
+        $this->assertSame($hashOutraConta, $this->buscarHashDaSenha($outroUsuario));
+        $this->seeInDatabase('users', [
+            'id'       => $usuario->id,
+            'username' => 'conta.principal',
+        ]);
+        $this->assertContaPreservada($usuario, 'perfil1@example.com', ['admin'], ['acessos.administrar']);
+    }
+
+    public function testRecusaAtualizacaoDoPerfilSemTokenCsrf(): void
+    {
+        $usuario = $this->criarUsuario('usuario.teste');
+        auth()->login($usuario);
+
+        try {
+            $this->withSession($_SESSION)->post('perfil', ['nome' => 'Nome Sem Token']);
+            $this->fail('O envio sem token CSRF deveria ser recusado.');
+        } catch (SecurityException) {
+            $this->dontSeeInDatabase('users', ['id' => $usuario->id, 'nome_completo' => 'Nome Sem Token']);
         }
     }
 
-    private function criarUsuario(string $nome): User
+    private function criarUsuario(string $nome, ?string $grupo = null): User
     {
         $usuarios = model(UserModel::class);
-        $usuario  = new User(['username' => $nome]);
+        $usuario  = new User(['username' => $nome, 'active' => true]);
         $usuarios->save($usuario);
 
         /** @var User $usuario */
@@ -228,7 +619,53 @@ final class PerfilTest extends CIUnitTestCase
             'password' => $this->senha,
         ]);
 
+        if ($grupo !== null) {
+            $usuario->addGroup($grupo);
+        }
+
         return $usuario;
+    }
+
+    private function ativarUsuario(User $usuario): void
+    {
+        $usuario->active = true;
+        $this->db->table('users')->where('id', $usuario->id)->update(['active' => 1]);
+    }
+
+    private function buscarHashDaSenha(User $usuario): string
+    {
+        $identidade = $this->db->table('auth_identities')
+            ->select('secret2')
+            ->where('user_id', $usuario->id)
+            ->where('type', 'email_password')
+            ->get()
+            ->getRowArray();
+
+        $this->assertNotNull($identidade);
+
+        return $identidade['secret2'];
+    }
+
+    /**
+     * @param list<string> $grupos
+     * @param list<string> $permissoesDiretas
+     */
+    private function assertContaPreservada(User $usuario, string $email, array $grupos, array $permissoesDiretas): void
+    {
+        /** @var User $conta */
+        $conta = model(UserModel::class)->findById($usuario->id);
+
+        $this->seeInDatabase('users', ['id' => $usuario->id, 'active' => 1]);
+        $this->seeInDatabase('auth_identities', [
+            'user_id' => $usuario->id,
+            'type'    => 'email_password',
+            'secret'  => $email,
+        ]);
+        $this->dontSeeInDatabase('auth_identities', ['secret' => 'adulterado@example.com']);
+        $this->assertSame($grupos, $conta->getGroups());
+        $this->assertSame($permissoesDiretas, $conta->getPermissions());
+        $this->assertTrue($conta->can('contas.consultar'));
+        $this->assertFalse($conta->inGroup('superadmin'));
     }
 
     private function enviarFormulario(array $campos): TestResponse

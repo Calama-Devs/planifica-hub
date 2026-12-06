@@ -50,15 +50,32 @@ final class AcessoUsuariosTest extends CIUnitTestCase
         $this->get('admin/acessos/listar')->assertRedirectTo(site_url('login'));
     }
 
-    public function testQuemNaoPodeAdministrarAcessosNaoAcessaATelaNemAListagem(): void
+    public function testUsuarioSemPermissoesNaoAcessaATelaNemAListagem(): void
     {
         $comum = $this->criarConta('comum', 'user');
-        $admin = $this->criarConta('admin.contas', 'admin');
 
-        foreach ([$comum, $admin] as $conta) {
-            $this->actingAs($conta)->get('admin/acessos')->assertRedirect();
-            $this->actingAs($conta)->get('admin/acessos/listar')->assertRedirect();
-        }
+        $this->actingAs($comum)->get('admin/acessos')->assertRedirect();
+        $this->actingAs($comum)->get('admin/acessos/listar')->assertRedirect();
+    }
+
+    public function testOperadorComContasCriarAcessaSomenteEmissaoDeConvites(): void
+    {
+        $operador = $this->criarConta('operador.convite', 'user', ['contas.criar']);
+
+        $inicio = $this->actingAs($operador)->get('/');
+        $inicio->assertSee(url_to('acessos.index'));
+        $inicio->assertSee('mdi-account-key');
+
+        $resposta = $this->actingAs($operador)->get('admin/acessos');
+
+        $resposta->assertOK();
+        $resposta->assertSee('Adicionar Usuário');
+        $html = (string) $resposta->getBody();
+        $this->assertStringContainsString('id="modal-adicionar-usuario"', $html);
+        $this->assertStringContainsString('id="grupo-add-user-default"', $html);
+        $this->assertStringNotContainsString('id="tabela-usuarios"', $html);
+        $this->assertStringNotContainsString('id="modal-atualizar-usuario"', $html);
+        $this->actingAs($operador)->get('admin/acessos/listar')->assertRedirect();
     }
 
     public function testSuperadminVeATelaComBotaoAdicionarUsuarioEModais(): void
@@ -86,7 +103,7 @@ final class AcessoUsuariosTest extends CIUnitTestCase
 
     public function testOperadorSemPermissaoContasCriarNaoVeBotaoNemModalAdicionarUsuario(): void
     {
-        $operador = $this->criarConta('operador.somente.acesso', 'user', ['acessos.administrar']);
+        $operador = $this->criarConta('operador.consulta', 'user', ['contas.consultar']);
 
         $resposta = $this->actingAs($operador)->get('admin/acessos');
 
@@ -96,7 +113,53 @@ final class AcessoUsuariosTest extends CIUnitTestCase
 
         $html = (string) $resposta->getBody();
         $this->assertStringNotContainsString('id="modal-adicionar-usuario"', $html);
+        $this->assertStringNotContainsString('id="modal-atualizar-usuario"', $html);
+        $this->assertStringContainsString('id="tabela-usuarios"', $html);
+        $this->actingAs($operador)->get('admin/acessos/listar')->assertOK();
+    }
+
+    public function testAdminConsultaApenasAPropriaContaEContasDeGruposInferiores(): void
+    {
+        $admin = $this->criarConta('admin.consulta', 'admin');
+        $inferior = $this->criarConta('conta.inferior', 'user');
+        $superior = $this->criarConta('conta.superior', 'user');
+        $superior->addGroup('superadmin');
+        $this->criarConta('conta.mesmo.nivel', 'admin');
+
+        $tela = $this->actingAs($admin)->get('admin/acessos');
+        $tela->assertOK();
+        $html = (string) $tela->getBody();
         $this->assertStringContainsString('id="modal-atualizar-usuario"', $html);
+        $this->assertStringNotContainsString('id="modal-desativar-usuario"', $html);
+        $this->assertStringNotContainsString('id="modal-reativar-usuario"', $html);
+
+        $listagem = $this->actingAs($admin)->get('admin/acessos/listar');
+        $listagem->assertOK();
+        $dados = json_decode($listagem->getJSON(), true);
+        $this->assertSame(2, $dados['recordsTotal']);
+        $this->assertSame(2, $dados['recordsFiltered']);
+        $this->assertSame([(int) $admin->id, (int) $inferior->id], array_column($dados['data'], 'id'));
+        $this->assertArrayNotHasKey('raw_grupos', $dados['data'][0]);
+
+        $busca = $this->actingAs($admin)->get('admin/acessos/listar?search[value]=conta.superior');
+        $busca->assertOK();
+        $dados = json_decode($busca->getJSON(), true);
+        $this->assertSame(2, $dados['recordsTotal']);
+        $this->assertSame(0, $dados['recordsFiltered']);
+        $this->assertSame([], $dados['data']);
+    }
+
+    public function testOperadorSemGrupoNaHierarquiaConsultaSomenteAPropriaConta(): void
+    {
+        $operador = $this->criarConta('operador.sem.grupo', null, ['contas.consultar']);
+        $this->criarConta('outra.conta.sem.grupo');
+
+        $listagem = $this->actingAs($operador)->get('admin/acessos/listar');
+        $listagem->assertOK();
+
+        $dados = json_decode($listagem->getJSON(), true);
+        $this->assertSame(1, $dados['recordsTotal']);
+        $this->assertSame([(int) $operador->id], array_column($dados['data'], 'id'));
     }
 
     public function testAlternaBotaoEntreAtivosEInativosConformeSituacao(): void
@@ -229,12 +292,14 @@ final class AcessoUsuariosTest extends CIUnitTestCase
         $this->actingAs($superadmin)->get('admin/acessos/' . $superadmin->id . '/permissoes');
     }
 
-    public function testMenuOferecePaginaDeAcessosSoParaQuemPodeAdministrar(): void
+    public function testMenuOferecePaginaDeAcessosParaCadaPermissaoDaTela(): void
     {
         $superadmin = $this->criarConta('super.menu', 'superadmin');
+        $admin      = $this->criarConta('admin.menu', 'admin');
         $comum      = $this->criarConta('comum.menu', 'user');
 
         $this->actingAs($superadmin)->get('/')->assertSee(url_to('acessos.index'));
+        $this->actingAs($admin)->get('/')->assertSee(url_to('acessos.index'));
         $this->actingAs($comum)->get('/')->assertDontSee(url_to('acessos.index'));
     }
 

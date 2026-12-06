@@ -4,18 +4,19 @@ namespace Tests\Feature;
 
 use CodeIgniter\Config\Factories;
 use CodeIgniter\Shield\Entities\User;
-use CodeIgniter\Shield\Models\UserModel;
 use CodeIgniter\Shield\Test\AuthenticationTesting;
-use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\CIUnitTestCase;
+use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
 use Config\Menu;
+use Tests\Support\Traits\CriaContasTrait;
 
-class MenuPermissoesTest extends CIUnitTestCase
+final class MenuPermissoesTest extends CIUnitTestCase
 {
     use DatabaseTestTrait;
     use FeatureTestTrait;
     use AuthenticationTesting;
+    use CriaContasTrait;
 
     protected $namespace = null;
 
@@ -36,11 +37,10 @@ class MenuPermissoesTest extends CIUnitTestCase
     {
         $usuarioComum = $this->criarUsuarioNoGrupo('user');
 
-        $resposta = $this->actingAs($usuarioComum)->get('/');
+        $resposta = $this->actingAs($usuarioComum)->withSession()->get('/');
 
         $resposta->assertOK();
         $resposta->assertSee('Dashboard');
-        $resposta->assertSee('Sobre');
         $resposta->assertDontSee('Contas');
         $resposta->assertDontSee('Permissões');
         $resposta->assertDontSee('Acessos');
@@ -50,11 +50,10 @@ class MenuPermissoesTest extends CIUnitTestCase
     {
         $superadmin = $this->criarUsuarioNoGrupo('superadmin');
 
-        $resposta = $this->actingAs($superadmin)->get('admin/permissoes');
+        $resposta = $this->actingAs($superadmin)->withSession()->get('admin/permissoes');
 
         $resposta->assertOK();
         $resposta->assertSee('Dashboard');
-        $resposta->assertSee('Sobre');
         $resposta->assertSee('Administração');
         $resposta->assertSee('Permissões');
     }
@@ -62,28 +61,28 @@ class MenuPermissoesTest extends CIUnitTestCase
     public function testExibeItemRestritoQuandoUsuarioPossuiPermissaoDireta(): void
     {
         $usuario = $this->criarUsuarioNoGrupo('user');
-        $usuario->addPermission('acessos.administrar');
+        $usuario->addPermission('grupos.consultar');
 
-        $resposta = $this->actingAs($usuario)->get('admin/permissoes');
+        $resposta = $this->actingAs($usuario)->withSession()->get('admin/permissoes');
 
         $resposta->assertOK();
         $resposta->assertSee('Administração');
-        $resposta->assertSee('Permissões');
+        $resposta->assertSee(url_to('permissoes.index'));
     }
 
     public function testDestacaItemAtivoCorrespondenteARotaAtual(): void
     {
-        $usuarioComum = $this->criarUsuarioNoGrupo('user');
+        $superadmin = $this->criarUsuarioNoGrupo('superadmin');
 
-        $resposta = $this->actingAs($usuarioComum)->get('sobre');
+        $resposta = $this->actingAs($superadmin)->withSession()->get('admin/permissoes');
 
         $resposta->assertOK();
-        $itens = service('menu')->filtrarItensVisiveis($usuarioComum);
+        $itens = service('menu')->filtrarItensVisiveis($superadmin);
 
         $mapaAtivos = array_column($itens, 'ativo', 'titulo');
 
         $this->assertFalse($mapaAtivos['Dashboard'] ?? true);
-        $this->assertTrue($mapaAtivos['Sobre'] ?? false);
+        $this->assertTrue($mapaAtivos['Permissões'] ?? false);
     }
 
     public function testNaoDuplicaCabecalhoDeCategoriaEmItensConsecutivos(): void
@@ -106,7 +105,7 @@ class MenuPermissoesTest extends CIUnitTestCase
     {
         $usuarioComum = $this->criarUsuarioNoGrupo('user');
 
-        $resposta = $this->actingAs($usuarioComum)->get('admin/permissoes');
+        $resposta = $this->actingAs($usuarioComum)->withSession()->get('admin/permissoes');
 
         $resposta->assertRedirectTo(rtrim(site_url('/'), '/'));
         $resposta->assertSessionHas('error');
@@ -127,15 +126,6 @@ class MenuPermissoesTest extends CIUnitTestCase
 
     private function criarUsuarioNoGrupo(string $grupo): User
     {
-        $usuarios = model(UserModel::class);
-        $usuarios->save(new User([
-            'username' => 'menu.' . $grupo . '.' . uniqid(),
-        ]));
-
-        /** @var User $usuario */
-        $usuario = $usuarios->findById($usuarios->getInsertID());
-        $usuario->addGroup($grupo);
-
-        return $usuario;
+        return $this->criarConta('menu.' . $grupo . '.' . uniqid(), $grupo);
     }
 }

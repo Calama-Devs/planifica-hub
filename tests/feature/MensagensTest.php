@@ -18,10 +18,7 @@ final class MensagensTest extends CIUnitTestCase
     use FeatureTestTrait;
     use AuthenticationTesting;
 
-    protected $namespace = [
-        'CodeIgniter\Shield',
-        'CodeIgniter\Settings',
-    ];
+    protected $namespace = null;
 
     protected function setUp(): void
     {
@@ -178,84 +175,30 @@ final class MensagensTest extends CIUnitTestCase
         $this->assertStringNotContainsString('invalid-feedback', $html);
     }
 
-    public function testExibeFormularioFuncionalNaTelaSobre(): void
-    {
-        $usuario = $this->criarUsuario();
-
-        $resposta = $this->actingAs($usuario)->get('sobre');
-
-        $resposta->assertOK();
-        $resposta->assertSee('Exemplo Funcional de Validação e Mensagens');
-        $resposta->assertSee('Testar Envio');
-        $resposta->assertSeeElement('input[name=nome]');
-        $resposta->assertSeeElement('input[name=email]');
-    }
-
-    public function testProcessaFormularioSobreComSucessoQuandoDadosValidos(): void
-    {
-        $usuario = $this->criarUsuario();
-
-        $dados = [
-            'nome'                => 'Servidor IFRO',
-            'email'               => 'servidor@ifro.edu.br',
-            csrf_token()          => csrf_hash(),
-        ];
-
-        $resposta = $this->actingAs($usuario)->withSession($_SESSION)->post('sobre', $dados);
-
-        $resposta->assertRedirectTo(site_url('sobre'));
-        $resposta->assertSessionHas('success', 'Formulário validado e enviado com sucesso!');
-    }
-
-    public function testProcessaFormularioSobreComErrosQuandoDadosInvalidos(): void
-    {
-        $usuario = $this->criarUsuario();
-
-        $dados = [
-            'nome'       => '',
-            'email'      => 'email-invalido',
-            csrf_token() => csrf_hash(),
-        ];
-
-        $resposta = $this->actingAs($usuario)->withSession($_SESSION)->post('sobre', $dados);
-
-        $resposta->assertRedirect();
-        $resposta->assertSessionHas('errors');
-    }
-
-    public function testRecusaEnvioDeFormularioSobreSemCsrf(): void
-    {
-        $usuario = $this->criarUsuario();
-
-        $this->expectException(\CodeIgniter\Security\Exceptions\SecurityException::class);
-
-        $this->actingAs($usuario)->post('sobre', [
-            'nome'  => 'Teste',
-            'email' => 'teste@ifro.edu.br',
-        ]);
-    }
-
-    public function testRenderizaErrosEClassesInvalidasNaTelaSobreAposFalha(): void
+    public function testRenderizaErrosEClassesInvalidasNaTelaDePerfilAposFalha(): void
     {
         $usuario = $this->criarUsuario();
 
         $_SESSION['errors'] = [
-            'email' => 'Informe um endereço de e-mail institucional válido.',
+            'nome' => 'Informe um nome válido.',
         ];
         $_SESSION['_ci_old_input'] = [
             'post' => [
-                'nome'  => 'Carlos Silva',
-                'email' => 'email-invalido',
+                'nome' => 'Carlos Silva',
             ],
         ];
 
-        $resposta = $this->actingAs($usuario)->withSession($_SESSION)->get('sobre');
+        $resposta = $this->actingAs($usuario)->withSession($_SESSION)->get('perfil');
 
         $resposta->assertOK();
-        $this->assertStringContainsString('is-invalid', $resposta->getBody());
+        $this->assertMatchesRegularExpression(
+            '/<input[^>]*name="nome"[^>]*class="form-control is-invalid"/',
+            $resposta->getBody()
+        );
+        $this->assertStringContainsString('alert-danger', $resposta->getBody());
         $this->assertStringContainsString('invalid-feedback', $resposta->getBody());
         $this->assertStringContainsString(
-            htmlentities('Informe um endereço de e-mail institucional válido.'),
+            htmlentities('Informe um nome válido.'),
             $resposta->getBody()
         );
         $this->assertStringContainsString('Carlos Silva', $resposta->getBody());
@@ -266,6 +209,7 @@ final class MensagensTest extends CIUnitTestCase
         $users = model(UserModel::class);
         $user  = new User([
             'username' => 'usuario.mensagens',
+            'active'   => true,
             'email'    => 'mensagens@example.com',
             'password' => 'SenhaForte123!',
         ]);
