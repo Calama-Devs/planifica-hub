@@ -75,8 +75,8 @@ class AuthGroups extends ShieldAuthGroups
      *
      * Ao adicionar uma permissão nativa, declare o identificador e a descrição
      * em `$permissions` e inclua o mesmo identificador em `PERMISSOES_NATIVAS`
-     * e em `$matrix['superadmin']`. Um registro em `permissoes` não concede
-     * acesso ao SuperAdmin por si só.
+     * e em `$matrix['superadmin']`. O registro no banco só amplia o catálogo:
+     * a concessão ao SuperAdmin vem da matriz, mesmo se o registro já existir.
      *
      * Identificadores no formato `contexto.acao`, em minúsculas e sem acento.
      * Depois de integrados, não devem ser renomeados: o código e os vínculos

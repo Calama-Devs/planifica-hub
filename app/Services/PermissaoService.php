@@ -155,9 +155,9 @@ class PermissaoService
      */
     public function listarPermissoesPorCategoria(?User $operador = null): array
     {
-        $permissoes   = $this->listarPermissoes();
-        $agrupadas    = [];
-        $podeAtribuir = $operador !== null && $operador->can('acessos.administrar');
+        $permissoes     = $this->listarPermissoes();
+        $agrupadas      = [];
+        $podeCriarGrupo = $operador !== null && $operador->can('grupos.criar');
 
         foreach ($permissoes as $permissao) {
             $identificador = (string) ($permissao['identificador'] ?? '');
@@ -184,7 +184,7 @@ class PermissaoService
             $agrupadas[$contexto]['permissoes'][] = [
                 'identificador' => $identificador,
                 'descricao'     => (string) ($permissao['descricao'] ?? $identificador),
-                'habilitada'    => $podeAtribuir && $operador->can($identificador),
+                'habilitada'    => $podeCriarGrupo && $operador->can($identificador),
             ];
         }
 

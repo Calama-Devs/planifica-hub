@@ -17,6 +17,7 @@ use CodeIgniter\Shield\Models\UserModel;
 use CodeIgniter\Shield\Test\AuthenticationTesting;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
+use CodeIgniter\Test\DOMParser;
 use CodeIgniter\Test\FeatureTestTrait;
 use Config\AuthGroups;
 use Config\Database;
@@ -193,19 +194,34 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $this->assertStringContainsString('contador-categoria', $html);
     }
 
-    public function testCriarGrupoDesabilitaPermissoesQueOperadorNaoPossui(): void
+    public function testOperadorSemAdministrarAcessosPodeAtribuirPermissaoQuePossuiAoCriarGrupo(): void
     {
         $operador = $this->criarUsuario('user');
-        $operador->addPermission('grupos.criar');
+        $operador->addPermission('grupos.criar', 'contas.consultar');
 
         $resposta = $this->actingAs($operador)->withSession()->get('admin/permissoes/grupos/novo');
         $resposta->assertOK();
 
-        $html = (string) $resposta->getBody();
-        $this->assertMatchesRegularExpression(
-            '/<input[^>]*value="contas\.criar"[^>]*\sdisabled aria-disabled="true"/',
-            $html
-        );
+        $formulario = (new DOMParser())->withString((string) $resposta->getBody());
+        $this->assertTrue($formulario->seeXPath('//input[@value="contas.consultar" and not(@disabled)]'));
+        $this->assertTrue($formulario->seeXPath('//input[@value="contas.criar" and @disabled]'));
+
+        $envio = $this->withSession()->post('admin/permissoes/grupos/novo', [
+            'nome'       => 'Coordenador',
+            'permissoes' => ['contas.consultar'],
+            csrf_token() => csrf_hash(),
+        ]);
+        $envio->assertRedirectTo(route_to('dashboard'));
+        $envio->assertSessionHas('success');
+
+        $grupo     = model(GrupoModel::class)->where('nome', 'Coordenador')->first();
+        $permissao = model(PermissaoModel::class)->buscarPorIdentificador('contas.consultar');
+        $this->assertNotNull($grupo);
+        $this->assertNotNull($permissao);
+        $this->seeInDatabase('grupos_permissoes', [
+            'grupo_id'     => $grupo['id'],
+            'permissao_id' => $permissao['id'],
+        ]);
     }
 
     public function testSalvarGrupoRecusaDadosInvalidosEPreservaPreenchimento(): void
