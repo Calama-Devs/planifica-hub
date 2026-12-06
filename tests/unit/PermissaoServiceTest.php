@@ -627,7 +627,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $usuarios->save($operadorLimitado);
         $operadorLimitado = $usuarios->findById((int) $usuarios->getInsertID());
         $this->assertInstanceOf(User::class, $operadorLimitado);
-        $operadorLimitado->addPermission('acessos.administrar', 'contas.consultar');
+        $operadorLimitado->addPermission('grupos.editar', 'contas.consultar');
 
         // Grupo 'admin' já possui contas.consultar, contas.criar e contas.editar.
         // O operador envia apenas contas.consultar: criar e editar devem ser preservadas.

@@ -50,7 +50,7 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
         ]);
         $routes->post('grupos/(:segment)', 'PermissaoController::atualizarGrupo/$1', [
             'as'     => 'permissoes.grupos.atualizar',
-            'filter' => 'permissao-json:acessos.administrar',
+            'filter' => 'permissao-json:grupos.editar',
         ]);
     });
 

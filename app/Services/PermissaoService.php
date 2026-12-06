@@ -151,7 +151,7 @@ class PermissaoService
         if (
             $identificador === ''
             || mb_strlen($identificador) > 255
-            || preg_match('/[\x00-\x1F\x7F]/', $identificador) === 1
+            || preg_match('/\A[a-zA-Z0-9._-]+\z/', $identificador) !== 1
         ) {
             return [
                 'sucesso'  => false,
@@ -162,7 +162,7 @@ class PermissaoService
         }
 
         $user = $userId > 0 ? auth()->getProvider()->findById($userId) : null;
-        if ($user === null || ! $user->active || $user->isBanned() || ! $user->can('acessos.administrar')) {
+        if ($user === null || ! $user->active || $user->isBanned() || ! $user->can('grupos.editar')) {
             return [
                 'sucesso'  => false,
                 'tipo'     => 'permissao',
