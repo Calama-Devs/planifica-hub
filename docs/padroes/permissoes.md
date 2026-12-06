@@ -25,7 +25,7 @@ O Shield recusa (`AuthorizationException`) qualquer permissão atribuída a um u
 As rotas desta área exigem sessão autenticada e conta ativa.
 
 - **Consulta de grupos:** O item **Permissões** na barra lateral e a tela `/admin/permissoes` exigem `grupos.consultar`, assim como a listagem JSON e a consulta individual. Os links **Grupos ativos/inativos** abrem a mesma tela com outro filtro de situação e ficam sob a mesma permissão da rota.
-- **Criação de grupo:** Abrir e enviar o formulário em `/admin/permissoes/grupos/novo` exige `grupos.criar`. O envio valida os dados e as permissões selecionadas, mas ainda não grava o grupo.
+- **Criação de grupo:** Abrir e enviar o formulário em `/admin/permissoes/grupos/novo` exige `grupos.criar`. O envio valida os dados e só permite atribuir permissões efetivas do operador. O grupo, os vínculos com as permissões e o evento de auditoria são gravados na mesma transação.
 - **Reativação de grupo:** A operação exige `grupos.reativar`. Para acessá-la pela listagem de inativos, é preciso também ter `grupos.consultar`.
 - **Catálogo de permissões:** O formulário de grupo usa `PermissaoService::listarPermissoes()` para carregar o catálogo e registrar as permissões nativas ausentes na tabela `permissoes` com `origem = 'sistema'`. A interface administrativa ainda não oferece criação nem edição de permissões.
 

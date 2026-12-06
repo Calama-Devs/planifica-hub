@@ -439,6 +439,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
 
         $inativosApos = $this->service->listarGrupos(0, 10, '', 'inativos');
         $this->assertCount(0, $inativosApos['grupos']);
+        $this->assertSame([], setting('AuthGroups.gruposInativos'));
         $this->seeInDatabase('grupos', ['identificador' => 'beta', 'ativo' => true]);
 
         $ativosApos = $this->service->listarGrupos(0, 10, '', 'ativos');
@@ -501,11 +502,11 @@ final class PermissaoServiceTest extends CIUnitTestCase
 
         $grupos = $this->getMockBuilder(GrupoModel::class)
             ->setConstructorArgs([$this->db])
-            ->onlyMethods(['update'])
+            ->onlyMethods(['reativarPorIdentificador'])
             ->getMock();
         $grupos->expects($this->once())
-            ->method('update')
-            ->with('beta', ['ativo' => true])
+            ->method('reativarPorIdentificador')
+            ->with('beta')
             ->willReturn(false);
 
         $servico = new PermissaoService(grupoModel: $grupos);
