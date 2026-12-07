@@ -18,7 +18,7 @@ class CriarVinculosDeGruposComPermissoes extends Migration
         $banco = $this->db;
         $chaveGrupo = $this->obterChaveDoGrupo();
         if ($banco->tableExists(self::TABELA)) {
-            $this->validarTabelaExistente($chaveGrupo);
+            $this->validarTabelaExistente($chaveGrupo, aceitarColunasAdicionais: $chaveGrupo === 'id');
             return;
         }
 
@@ -67,18 +67,31 @@ class CriarVinculosDeGruposComPermissoes extends Migration
         return in_array('id', $colunas, true) ? 'id' : 'identificador';
     }
 
-    private function validarTabelaExistente(string $chaveGrupo): void
+    private function validarTabelaExistente(string $chaveGrupo, bool $aceitarColunasAdicionais = false): void
     {
         /** @var BaseConnection $banco */
         $banco = $this->db;
-        $colunas = array_column($banco->getFieldData(self::TABELA), null, 'name');
+        $this->validarColunas($banco, $chaveGrupo, $aceitarColunasAdicionais);
+
         $indices = $banco->getIndexData(self::TABELA);
+        if (($indices['PRIMARY']->fields ?? []) !== ['id']) {
+            throw new RuntimeException('Tabela grupos_permissoes com chave primária incompatível.');
+        }
+
         $indicesDeVinculo = array_filter(
             $indices,
             static fn (object $indice): bool => $indice->type === 'UNIQUE'
                 && $indice->fields === ['grupo_id', 'permissao_id'],
         );
 
+        if ($indicesDeVinculo === [] || ! $this->possuiChavesEstrangeiras($banco, $chaveGrupo)) {
+            throw new RuntimeException('Tabela grupos_permissoes existente sem as restrições de vínculo esperadas.');
+        }
+    }
+
+    private function validarColunas(BaseConnection $banco, string $chaveGrupo, bool $aceitarColunasAdicionais): void
+    {
+        $colunas = array_column($banco->getFieldData(self::TABELA), null, 'name');
         $tiposInteiros = ['int', 'integer'];
         $tiposEsperados = [
             'id'           => $tiposInteiros,
@@ -86,10 +99,6 @@ class CriarVinculosDeGruposComPermissoes extends Migration
             'permissao_id' => $tiposInteiros,
             'created_at'   => ['datetime'],
         ];
-
-        if (count($colunas) !== count($tiposEsperados) || ($indices['PRIMARY']->fields ?? []) !== ['id']) {
-            throw new RuntimeException('Tabela grupos_permissoes com colunas ou chave primária incompatíveis.');
-        }
 
         foreach ($tiposEsperados as $nome => $tipos) {
             $coluna = $colunas[$nome] ?? null;
@@ -106,8 +115,17 @@ class CriarVinculosDeGruposComPermissoes extends Migration
             throw new RuntimeException('Tabela grupos_permissoes existente com identificador de grupo incompatível.');
         }
 
-        if ($indicesDeVinculo === [] || ! $this->possuiChavesEstrangeiras($banco, $chaveGrupo)) {
-            throw new RuntimeException('Tabela grupos_permissoes existente sem as restrições de vínculo esperadas.');
+        $colunasAdicionais = array_diff_key($colunas, $tiposEsperados);
+        if (! $aceitarColunasAdicionais && $colunasAdicionais !== []) {
+            throw new RuntimeException('A operação descartaria colunas adicionais da tabela grupos_permissoes.');
+        }
+
+        foreach ($colunasAdicionais as $coluna) {
+            $temValorPadrao = $coluna->default !== null
+                && ! ($banco->DBDriver === 'SQLite3' && strtoupper((string) $coluna->default) === 'NULL');
+            if (! $coluna->nullable && ! $temValorPadrao) {
+                throw new RuntimeException('Coluna adicional obrigatória sem valor padrão em grupos_permissoes.');
+            }
         }
     }
 

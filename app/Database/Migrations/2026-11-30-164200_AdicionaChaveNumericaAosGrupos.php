@@ -13,6 +13,7 @@ class AdicionaChaveNumericaAosGrupos extends Migration
 {
     private const GRUPOS_ANTERIORES = 'grupos_chave_anterior';
     private const VINCULOS_ANTERIORES = 'grupos_permissoes_chave_anterior';
+    private const COLUNAS_VINCULOS = ['id', 'grupo_id', 'permissao_id', 'created_at'];
 
     public function up(): void
     {
@@ -34,6 +35,11 @@ class AdicionaChaveNumericaAosGrupos extends Migration
         if ($temId === $numerica) {
             $this->removerTabelas($banco, self::GRUPOS_ANTERIORES, self::VINCULOS_ANTERIORES);
             return;
+        }
+
+        $colunasVinculos = array_column($banco->getFieldData('grupos_permissoes'), 'name');
+        if (array_diff($colunasVinculos, self::COLUNAS_VINCULOS) !== []) {
+            throw new RuntimeException('A conversão descartaria colunas adicionais da tabela grupos_permissoes.');
         }
 
         $grupos = $numerica ? 'grupos_por_id' : 'grupos_por_identificador';
@@ -148,9 +154,9 @@ class AdicionaChaveNumericaAosGrupos extends Migration
             $origem->join('grupos', 'grupos.id = grupos_permissoes.grupo_id');
         }
 
-        $campos = ['id', 'grupo_id', 'permissao_id', 'created_at'];
         $total = $banco->table('grupos_permissoes')->countAllResults();
-        if ($banco->table($vinculos)->setQueryAsData($origem, columns: $campos)->insertBatch() !== $total) {
+        $destino = $banco->table($vinculos)->setQueryAsData($origem, columns: self::COLUNAS_VINCULOS);
+        if ($destino->insertBatch() !== $total) {
             throw new RuntimeException('Nem todos os vínculos de permissões puderam ser convertidos.');
         }
     }
