@@ -250,14 +250,18 @@ class PermissaoService
         }
 
         $novasPermissoes = null;
-        if ($permissaoRecebida !== null && $identificador !== 'superadmin') {
-            $permissoesAtuais = $this->obterPermissoesDoGrupo($identificador);
-            $erroPermissoes   = $this->validarPermissoesGrupo($permissaoRecebida, $permissoesAtuais, $user);
-
-            if ($erroPermissoes !== null) {
-                $erros['permissoes'] = $erroPermissoes;
+        if ($permissaoRecebida !== null) {
+            if ($identificador === 'superadmin') {
+                $erros['permissoes'] = 'As permissões do grupo superadmin não podem ser alteradas.';
             } else {
-                $novasPermissoes = $this->montarPermissoesGrupo($permissaoRecebida, $permissoesAtuais, $user);
+                $permissoesAtuais = $this->obterPermissoesDoGrupo($identificador);
+                $erroPermissoes   = $this->validarPermissoesGrupo($permissaoRecebida, $permissoesAtuais, $user);
+
+                if ($erroPermissoes !== null) {
+                    $erros['permissoes'] = $erroPermissoes;
+                } else {
+                    $novasPermissoes = $this->montarPermissoesGrupo($permissaoRecebida, $permissoesAtuais, $user);
+                }
             }
         }
 

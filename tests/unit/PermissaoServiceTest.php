@@ -677,4 +677,27 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertFalse($inexistente['sucesso']);
         $this->assertSame('nao_encontrado', $inexistente['tipo']);
     }
+
+    public function testAtualizarGrupoRecusaAlteracaoDePermissoesDoSuperadmin(): void
+    {
+        $grupoAntes = $this->service->buscarGrupoPorIdentificador('superadmin');
+        $this->assertNotNull($grupoAntes);
+
+        $resultado = $this->service->atualizarGrupo([
+            'identificador' => 'superadmin',
+            'permissoes'    => ['contas.consultar'],
+        ], $this->usuarioId);
+
+        $this->assertFalse($resultado['sucesso']);
+        $this->assertSame('validacao', $resultado['tipo']);
+        $this->assertSame('GRUPO_DADOS_INVALIDOS', $resultado['codigo']);
+        $this->assertSame(
+            'As permissões do grupo superadmin não podem ser alteradas.',
+            $resultado['erros']['permissoes'] ?? null
+        );
+
+        $grupoDepois = $this->service->buscarGrupoPorIdentificador('superadmin');
+        $this->assertNotNull($grupoDepois);
+        $this->assertSame($grupoAntes['permissoes'], $grupoDepois['permissoes']);
+    }
 }
