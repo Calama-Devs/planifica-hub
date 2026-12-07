@@ -57,7 +57,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
         if ($this->db->tableExists('eventos_auditoria')) {
             $this->db->table('eventos_auditoria')
                 ->where('modulo', 'permissoes')
-                ->whereIn('acao', ['listar_grupos', 'consultar_grupo', 'reativar_grupo'])
+                ->whereIn('acao', ['listar_grupos', 'consultar_grupo', 'reativar_grupo', 'editar_grupo'])
                 ->delete();
         }
 
@@ -206,7 +206,12 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $grupoListagem = array_column($listagem['grupos'], null, 'identificador')['admin'];
 
         $this->assertNotNull($grupo);
-        $this->assertSame($grupoListagem, $grupo);
+        $this->assertSame([
+            ...$grupoListagem,
+            'permissoes'            => ['contas.consultar', 'contas.criar', 'contas.editar'],
+            'campos_protegidos'     => [],
+            'categorias_permissoes' => $this->service->listarPermissoesPorCategoria(auth()->user()),
+        ], $grupo);
         $this->assertSame('admin', $grupo['identificador']);
         $this->assertSame('bloqueado', $grupo['situacao']);
         $this->assertFalse($grupo['ativo']);
@@ -586,5 +591,115 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertTrue($permissoesContas['contas.consultar']['habilitada']);
         $this->assertFalse($permissoesContas['contas.criar']['habilitada']);
         $this->assertFalse($permissoesAcessos['acessos.administrar']['habilitada']);
+    }
+
+    public function testAtualizarGrupoEditaDadosPermissoesPreservandoIdentificadorEVinculos(): void
+    {
+        $totalGruposAntes = $this->service->listarGrupos(0, 1)['total'];
+        $resultado = $this->service->atualizarGrupo([
+            'identificador' => 'developer',
+            'nome'          => 'Desenvolvedor Pleno',
+            'descricao'     => 'Equipe técnica com leitura de contas.',
+            'permissoes'    => ['contas.consultar', 'contas.consultar'],
+        ], $this->usuarioId);
+
+        $this->assertTrue($resultado['sucesso']);
+        $this->assertSame('GRUPO_ATUALIZADO', $resultado['codigo']);
+
+        $atualizado = $this->service->buscarGrupoPorIdentificador('developer');
+        $this->assertSame($totalGruposAntes, $this->service->listarGrupos(0, 1)['total']);
+        $this->assertNotNull($atualizado);
+        $this->assertSame('Desenvolvedor Pleno', $atualizado['nome']);
+        $this->assertSame('Equipe técnica com leitura de contas.', $atualizado['descricao']);
+        $this->assertSame(['contas.consultar'], $atualizado['permissoes']);
+
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo'        => 'permissoes',
+            'acao'          => 'editar_grupo',
+            'entidade_tipo' => 'grupo',
+            'entidade_id'   => 'developer',
+            'resultado'     => 'concluida',
+        ]);
+    }
+
+    public function testAtualizarGrupoPreservaPermissoesForaDoEscopoERecusaEscalonamento(): void
+    {
+        $usuarios = model(UserModel::class);
+        $operadorLimitado = new User(['username' => 'operador.limitado', 'active' => true]);
+        $usuarios->save($operadorLimitado);
+        $operadorLimitado = $usuarios->findById((int) $usuarios->getInsertID());
+        $this->assertInstanceOf(User::class, $operadorLimitado);
+        $operadorLimitado->addPermission('grupos.editar', 'contas.consultar');
+
+        // Grupo 'admin' já possui contas.consultar, contas.criar e contas.editar.
+        // O operador envia apenas contas.consultar: criar e editar devem ser preservadas.
+        $sucesso = $this->service->atualizarGrupo([
+            'identificador' => 'admin',
+            'permissoes'    => ['contas.consultar'],
+        ], (int) $operadorLimitado->id);
+
+        $this->assertTrue($sucesso['sucesso']);
+
+        $matriz = setting('AuthGroups.matrix');
+        $this->assertContains('contas.criar', $matriz['admin']);
+        $this->assertContains('contas.editar', $matriz['admin']);
+        $this->assertContains('contas.consultar', $matriz['admin']);
+
+        // Tentar conceder contas.desativar (que o operador não tem e o grupo não tinha) deve falhar.
+        $recusa = $this->service->atualizarGrupo([
+            'identificador' => 'admin',
+            'permissoes'    => ['contas.consultar', 'contas.desativar'],
+        ], (int) $operadorLimitado->id);
+
+        $this->assertFalse($recusa['sucesso']);
+        $this->assertSame('GRUPO_DADOS_INVALIDOS', $recusa['codigo']);
+        $this->assertArrayHasKey('permissoes', $recusa['erros']);
+    }
+
+    public function testAtualizarGrupoValidaNomeDuplicadoProtegidoEInexistente(): void
+    {
+        $duplicado = $this->service->atualizarGrupo([
+            'identificador' => 'developer',
+            'nome'          => 'administrador de contas',
+        ], $this->usuarioId);
+        $this->assertFalse($duplicado['sucesso']);
+        $this->assertArrayHasKey('nome', $duplicado['erros']);
+
+        $protegido = $this->service->atualizarGrupo([
+            'identificador' => 'user',
+            'nome'          => 'Outro Nome',
+        ], $this->usuarioId);
+        $this->assertFalse($protegido['sucesso']);
+        $this->assertArrayHasKey('nome', $protegido['erros']);
+
+        $inexistente = $this->service->atualizarGrupo([
+            'identificador' => 'nao-existe',
+            'nome'          => 'Qualquer',
+        ], $this->usuarioId);
+        $this->assertFalse($inexistente['sucesso']);
+        $this->assertSame('nao_encontrado', $inexistente['tipo']);
+    }
+
+    public function testAtualizarGrupoRecusaAlteracaoDePermissoesDoSuperadmin(): void
+    {
+        $grupoAntes = $this->service->buscarGrupoPorIdentificador('superadmin');
+        $this->assertNotNull($grupoAntes);
+
+        $resultado = $this->service->atualizarGrupo([
+            'identificador' => 'superadmin',
+            'permissoes'    => ['contas.consultar'],
+        ], $this->usuarioId);
+
+        $this->assertFalse($resultado['sucesso']);
+        $this->assertSame('validacao', $resultado['tipo']);
+        $this->assertSame('GRUPO_DADOS_INVALIDOS', $resultado['codigo']);
+        $this->assertSame(
+            'As permissões do grupo superadmin não podem ser alteradas.',
+            $resultado['erros']['permissoes'] ?? null
+        );
+
+        $grupoDepois = $this->service->buscarGrupoPorIdentificador('superadmin');
+        $this->assertNotNull($grupoDepois);
+        $this->assertSame($grupoAntes['permissoes'], $grupoDepois['permissoes']);
     }
 }

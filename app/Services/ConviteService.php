@@ -490,8 +490,8 @@ class ConviteService
                 $sufixoBloqueio   = $db->DBDriver === 'MySQLi' ? ' FOR UPDATE' : '';
                 $tabelaConvites   = $db->protectIdentifiers($db->prefixTable('convites'));
                 $conviteBloqueado = $db->query(
-                    'SELECT total_reenvios, ultimo_reenvio_em, status FROM ' . $tabelaConvites
-                        . ' WHERE id = ?' . $sufixoBloqueio,
+                    'SELECT total_reenvios, ultimo_reenvio_em, status FROM '
+                    . $tabelaConvites . ' WHERE id = ?' . $sufixoBloqueio,
                     [$conviteAnteriorId]
                 )->getRowArray();
 
