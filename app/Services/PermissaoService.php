@@ -292,22 +292,35 @@ class PermissaoService
 
         try {
             if ($alteracoes !== []) {
-                $gruposExistentes[$identificador] = [...$grupoAtual, ...$alteracoes];
-                $this->configuracaoModel->salvarArray(
+                $this->configuracaoModel->atualizarArray(
                     AuthGroups::class,
                     'groups',
-                    $gruposExistentes
+                    $gruposExistentes,
+                    static function (array $grupos) use ($identificador, $grupoAtual, $alteracoes): array {
+                        $base = isset($grupos[$identificador]) && is_array($grupos[$identificador])
+                            ? $grupos[$identificador]
+                            : $grupoAtual;
+
+                        $grupos[$identificador] = [...$base, ...$alteracoes];
+
+                        return $grupos;
+                    }
                 );
             }
 
             if ($novasPermissoes !== null) {
-                $matriz = setting('AuthGroups.matrix');
-                $matriz = is_array($matriz) ? $matriz : [];
-                $matriz[$identificador] = $novasPermissoes;
-                $this->configuracaoModel->salvarArray(
+                $matrizPadrao = setting('AuthGroups.matrix');
+                $matrizPadrao = is_array($matrizPadrao) ? $matrizPadrao : [];
+
+                $this->configuracaoModel->atualizarArray(
                     AuthGroups::class,
                     'matrix',
-                    $matriz
+                    $matrizPadrao,
+                    static function (array $matriz) use ($identificador, $novasPermissoes): array {
+                        $matriz[$identificador] = $novasPermissoes;
+
+                        return $matriz;
+                    }
                 );
             }
 
@@ -816,11 +829,6 @@ class PermissaoService
             ];
         }
 
-        $novosInativos = array_values(array_filter(
-            $inativos,
-            static fn (string $item): bool => $item !== $slug
-        ));
-
         $nomeGrupo = (string) ($definidos[$slug]['title'] ?? $slug);
         $banco     = $this->grupoModel->db;
 
@@ -835,10 +843,14 @@ class PermissaoService
 
         try {
             if ($inativoNoShield) {
-                $this->configuracaoModel->salvarArray(
+                $this->configuracaoModel->atualizarArray(
                     AuthGroups::class,
                     'gruposInativos',
-                    $novosInativos
+                    $inativos,
+                    static fn (array $inativosAtuais): array => array_values(array_filter(
+                        $inativosAtuais,
+                        static fn (mixed $item): bool => $item !== $slug
+                    ))
                 );
             }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use CodeIgniter\Database\ResultInterface;
 use CodeIgniter\Database\ConnectionInterface;
 use CodeIgniter\Model;
 use CodeIgniter\Settings\Config\Settings as SettingsConfig;
@@ -44,20 +45,45 @@ class ConfiguracaoModel extends Model
     }
 
     /**
-     * Persiste uma configuração do tipo array na tabela de settings.
+     * Lê a configuração atual sob lock transacional (quando suportado),
+     * aplica a transformação informada e persiste o resultado.
      *
-     * @param array<mixed> $valor
+     * @param array<mixed>                         $padrao
+     * @param callable(array<mixed>): array<mixed> $mutador
      */
-    public function salvarArray(string $classe, string $chave, array $valor): void
+    public function atualizarArray(string $classe, string $chave, array $padrao, callable $mutador): void
     {
-        $existente = $this->select('id')
-            ->where('class', $classe)
-            ->where('key', $chave)
-            ->where('context', null)
-            ->first();
+        $nomeTabela = $this->db->prefixTable($this->table);
+        $tabela    = $this->db->escapeIdentifiers($nomeTabela);
+        $colunaKey = $this->db->escapeIdentifiers('key');
+
+        $sql = sprintf(
+            'SELECT id, value FROM %s WHERE class = ? AND %s = ? AND context IS NULL LIMIT 1',
+            is_string($tabela) ? $tabela : $nomeTabela,
+            is_string($colunaKey) ? $colunaKey : 'key'
+        );
+
+        if ($this->db->DBDriver === 'MySQLi') {
+            $sql .= ' FOR UPDATE';
+        }
+
+        $query = $this->db->query($sql, [$classe, $chave]);
+        if (! $query instanceof ResultInterface) {
+            throw new RuntimeException('Não foi possível consultar a configuração.');
+        }
+
+        $existente = $query->getRowArray();
+        $atual     = $padrao;
+
+        if (is_array($existente) && isset($existente['value']) && is_string($existente['value'])) {
+            $desserializado = @unserialize($existente['value'], ['allowed_classes' => false]);
+            if (is_array($desserializado)) {
+                $atual = $desserializado;
+            }
+        }
 
         $dados = [
-            'value'   => serialize($valor),
+            'value'   => serialize($mutador($atual)),
             'type'    => 'array',
             'context' => null,
         ];
