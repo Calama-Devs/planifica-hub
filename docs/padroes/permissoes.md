@@ -28,7 +28,11 @@ O Shield recusa (`AuthorizationException`) qualquer permissão atribuída a um u
 As rotas desta área exigem sessão autenticada e conta ativa.
 
 - **Consulta de grupos:** O item **Permissões** na barra lateral e a tela `/admin/permissoes` exigem `grupos.consultar`, assim como a listagem JSON e a consulta individual. Os links **Grupos ativos/inativos** abrem a mesma tela com outro filtro de situação e ficam sob a mesma permissão da rota.
-- **Criação de grupo:** Abrir e enviar o formulário em `/admin/permissoes/grupos/novo` exige `grupos.criar`. O envio valida os dados e só permite atribuir permissões efetivas do operador. O grupo, os vínculos com as permissões e o evento de auditoria são gravados na mesma transação.
+- **Criação de grupo:** Abrir e enviar o formulário em `/admin/permissoes/grupos/novo` exige `grupos.criar`. O catálogo e o envio usam a mesma regra: o operador pode selecionar permissões ativas que possui ou que foi autorizado a delegar. O grupo, os vínculos com as permissões e o evento de auditoria são gravados na mesma transação.
+- **Delegação na criação:** Cada permissão abaixo libera a seleção dos identificadores da sua lista, mesmo que o operador não os possua. As listas são explícitas no `PermissaoService`: novas permissões do mesmo contexto não são incluídas automaticamente. As três permissões de delegação não podem ser adicionadas a um grupo por esse cadastro.
+    - `grupos.permissoes_contas`: `contas.consultar`, `contas.criar`, `contas.editar`, `contas.desativar` e `contas.reativar`.
+    - `grupos.permissoes_acessos`: `acessos.administrar`.
+    - `grupos.permissoes_grupos`: `grupos.consultar`, `grupos.criar`, `grupos.editar`, `grupos.desativar` e `grupos.reativar`.
 - **Reativação de grupo:** A operação exige `grupos.reativar`. Para acessá-la pela listagem de inativos, é preciso também ter `grupos.consultar`.
 - **Catálogo de permissões:** O formulário de grupo usa `PermissaoService::listarPermissoes()` para carregar o catálogo e registrar as permissões nativas ausentes na tabela `permissoes` com `origem = 'sistema'`. A interface administrativa ainda não oferece criação nem edição de permissões.
 
@@ -42,6 +46,7 @@ As rotas desta área exigem sessão autenticada e conta ativa.
 ## Convenção de nomes
 
 - Formato `contexto.acao`: o contexto é o recurso, no plural (`contas`, `acessos`), e a ação é um verbo no infinitivo (`consultar`, `criar`, `administrar`).
+- Exceção: os três identificadores `grupos.permissoes_*` usam um prefixo comum para distinguir as autorizações de seleção por categoria das ações do cadastro de grupos.
 - Português, minúsculas, sem acento; `snake_case` se uma parte tiver mais de uma palavra. O Shield converte a permissão consultada para minúsculas, então um identificador com maiúscula nunca seria reconhecido.
 - Um identificador por ação. Não reaproveite uma permissão existente para outra ação.
 - Descrição em português, curta, começando com verbo e dizendo o que a permissão libera.
@@ -63,6 +68,9 @@ As rotas desta área exigem sessão autenticada e conta ativa.
 | `grupos.editar` | Editar o nome e a descrição de grupos | `superadmin` |
 | `grupos.desativar` | Desativar grupos ativos | `superadmin` |
 | `grupos.reativar` | Reativar grupos inativos | `superadmin` |
+| `grupos.permissoes_contas` | Atribuir permissões de contas ao criar grupos de usuários | `superadmin` |
+| `grupos.permissoes_acessos` | Atribuir permissões de acessos ao criar grupos de usuários | `superadmin` |
+| `grupos.permissoes_grupos` | Atribuir permissões de grupos ao criar grupos de usuários | `superadmin` |
 
 - `acessos.administrar` fica num contexto separado de `contas` para que uma concessão a `contas` nunca libere, por engano, a administração de acessos.
 - `contas.consultar` protege a listagem de contas. Sem `acessos.administrar`, o operador pode consultar a própria conta e contas abaixo de seu nível na hierarquia, incluindo nas buscas e contagens.

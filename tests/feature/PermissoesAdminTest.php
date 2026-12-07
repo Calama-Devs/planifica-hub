@@ -151,13 +151,17 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $formulario->assertSessionHas('error');
     }
 
-    public function testPostSemPermissaoNaoGravaGrupoEAuditaRecusa(): void
+    public function testDelegacaoSemPermissaoDeCriarNaoAutorizaCadastroEAuditaRecusa(): void
     {
         $operador = $this->criarUsuario('admin');
+        $operador->addPermission('grupos.permissoes_contas');
 
-        $this->actingAs($operador)->withSession()->post('admin/permissoes/grupos/novo', [
+        $this->actingAs($operador)->withSession()->get('admin/permissoes/grupos/novo')
+            ->assertRedirectTo(rtrim(site_url('/'), '/'));
+
+        $this->withSession()->post('admin/permissoes/grupos/novo', [
             'nome'       => 'Coordenador',
-            'permissoes' => ['contas.consultar'],
+            'permissoes' => ['contas.desativar'],
             csrf_token() => csrf_hash(),
         ])->assertRedirectTo(rtrim(site_url('/'), '/'));
 
@@ -221,6 +225,108 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $this->seeInDatabase('grupos_permissoes', [
             'grupo_id'     => $grupo['id'],
             'permissao_id' => $permissao['id'],
+        ]);
+    }
+
+    /** @param list<string> $delegaveis */
+    #[DataProvider('categoriasDelegaveis')]
+    public function testDelegacaoHabilitaESalvaSomentePermissoesDaCategoria(
+        string $delegacao,
+        array $delegaveis,
+        string $permissaoForaDaCategoria,
+    ): void {
+        $operador = $this->criarUsuario('user');
+        $operador->addPermission('grupos.criar', $delegacao);
+
+        $resposta = $this->actingAs($operador)->withSession()->get('admin/permissoes/grupos/novo');
+        $resposta->assertOK();
+        $formulario = (new DOMParser())->withString((string) $resposta->getBody());
+        foreach ($delegaveis as $identificador) {
+            $this->assertSame($identificador === 'grupos.criar', $operador->can($identificador));
+            $this->assertTrue($formulario->seeXPath('//input[@value="' . $identificador . '" and not(@disabled)]'));
+        }
+        $this->assertTrue($formulario->seeXPath('//input[@value="' . $delegacao . '" and @disabled]'));
+        $this->assertTrue($formulario->seeXPath('//input[@value="' . $permissaoForaDaCategoria . '" and @disabled]'));
+
+        $this->withSession()->post('admin/permissoes/grupos/novo', [
+            'nome'       => 'Grupo delegado',
+            'permissoes' => $delegaveis,
+            csrf_token() => csrf_hash(),
+        ])->assertSessionHas('success');
+
+        $grupo = model(GrupoModel::class)->where('nome', 'Grupo delegado')->first();
+        $this->assertNotNull($grupo);
+        $this->assertEqualsCanonicalizing(
+            $delegaveis,
+            setting('AuthGroups.matrix')[$grupo['identificador']],
+        );
+        $this->dontSeeInDatabase('auth_groups_users', ['group' => $grupo['identificador']]);
+        $this->seeInDatabase('eventos_auditoria', [
+            'usuario_id'  => $operador->id,
+            'acao'        => 'criar_grupo',
+            'entidade_id' => $grupo['identificador'],
+            'resultado'   => 'concluida',
+        ]);
+    }
+
+    /** @return array<string, array{string, list<string>, string}> */
+    public static function categoriasDelegaveis(): array
+    {
+        return [
+            'contas' => [
+                'grupos.permissoes_contas',
+                ['contas.consultar', 'contas.criar', 'contas.editar', 'contas.desativar', 'contas.reativar'],
+                'acessos.administrar',
+            ],
+            'acessos' => [
+                'grupos.permissoes_acessos',
+                ['acessos.administrar'],
+                'grupos.consultar',
+            ],
+            'grupos' => [
+                'grupos.permissoes_grupos',
+                ['grupos.consultar', 'grupos.criar', 'grupos.editar', 'grupos.desativar', 'grupos.reativar'],
+                'contas.consultar',
+            ],
+        ];
+    }
+
+    public function testDelegacaoRecusaPermissoesForaDaListaEAPermissaoDeDelegar(): void
+    {
+        $operador = $this->criarUsuario('user');
+        $operador->addPermission('grupos.criar', 'grupos.permissoes_contas');
+        model(PermissaoModel::class)->insert([
+            'identificador' => 'contas.exportar',
+            'descricao'     => 'Exportar contas',
+            'origem'        => 'customizada',
+        ]);
+
+        $resposta = $this->actingAs($operador)->withSession()->get('admin/permissoes/grupos/novo');
+        $resposta->assertOK();
+        $formulario = (new DOMParser())->withString((string) $resposta->getBody());
+        $recusadas = [
+            'contas.exportar',
+            'acessos.administrar',
+            'grupos.consultar',
+            'grupos.permissoes_contas',
+            'grupos.permissoes_acessos',
+            'grupos.permissoes_grupos',
+        ];
+        foreach ($recusadas as $identificador) {
+            $this->assertTrue($formulario->seeXPath('//input[@value="' . $identificador . '" and @disabled]'));
+            $this->withSession()->post('admin/permissoes/grupos/novo', [
+                'nome'       => 'Operações de contas',
+                'permissoes' => ['contas.consultar', $identificador],
+                csrf_token() => csrf_hash(),
+            ])->assertSessionHas('errors');
+        }
+
+        $this->dontSeeInDatabase('grupos', ['nome' => 'Operações de contas']);
+        $this->assertSame(0, $this->db->table('grupos_permissoes')->countAllResults());
+        $this->seeNumRecords(count($recusadas), 'eventos_auditoria', [
+            'usuario_id' => $operador->id,
+            'acao'       => 'criar_grupo',
+            'resultado'  => 'recusada',
         ]);
     }
 
@@ -351,13 +457,14 @@ final class PermissoesAdminTest extends CIUnitTestCase
 
     public function testRejeitaPermissaoInexistenteOuInativa(): void
     {
-        $superadmin = $this->criarUsuario('superadmin');
+        $operador = $this->criarUsuario('user');
+        $operador->addPermission('grupos.criar', 'grupos.permissoes_contas');
         $permissoes = model(PermissaoModel::class);
         $permissao = $permissoes->buscarPorIdentificador('contas.consultar');
         $this->assertNotNull($permissao);
         $permissoes->delete($permissao['id']);
 
-        $this->actingAs($superadmin);
+        $this->actingAs($operador);
         $servico = service('permissaoService');
         foreach (['contas.consultar', 'modulos.rif'] as $identificador) {
             $resultado = $servico->salvarGrupo(['nome' => 'Coordenador', 'permissoes' => [$identificador]]);

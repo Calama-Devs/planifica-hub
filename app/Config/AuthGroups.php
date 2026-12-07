@@ -96,6 +96,9 @@ class AuthGroups extends ShieldAuthGroups
         'grupos.editar'       => 'Editar o nome e a descrição de grupos',
         'grupos.desativar'    => 'Desativar grupos ativos',
         'grupos.reativar'     => 'Reativar grupos inativos',
+        'grupos.permissoes_contas'  => 'Atribuir permissões de contas ao criar grupos de usuários',
+        'grupos.permissoes_acessos' => 'Atribuir permissões de acessos ao criar grupos de usuários',
+        'grupos.permissoes_grupos'  => 'Atribuir permissões de grupos ao criar grupos de usuários',
     ];
 
     /**
@@ -117,6 +120,9 @@ class AuthGroups extends ShieldAuthGroups
             'acessos.administrar',
             'grupos.consultar',
             'grupos.criar',
+            'grupos.permissoes_contas',
+            'grupos.permissoes_acessos',
+            'grupos.permissoes_grupos',
             'grupos.editar',
             'grupos.desativar',
             'grupos.reativar',
@@ -197,6 +203,9 @@ class AuthGroups extends ShieldAuthGroups
         'grupos.editar',
         'grupos.desativar',
         'grupos.reativar',
+        'grupos.permissoes_contas',
+        'grupos.permissoes_acessos',
+        'grupos.permissoes_grupos',
     ];
 
     /**

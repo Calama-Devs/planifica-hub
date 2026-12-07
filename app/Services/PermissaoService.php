@@ -37,6 +37,26 @@ class PermissaoService
     private const GRUPO_SEM_PERMISSAO = 'GRUPO_SEM_PERMISSAO';
     private const GRUPO_DADOS_INVALIDOS = 'GRUPO_DADOS_INVALIDOS';
 
+    private const PERMISSOES_DELEGAVEIS = [
+        'grupos.permissoes_contas' => [
+            'contas.consultar',
+            'contas.criar',
+            'contas.editar',
+            'contas.desativar',
+            'contas.reativar',
+        ],
+        'grupos.permissoes_acessos' => [
+            'acessos.administrar',
+        ],
+        'grupos.permissoes_grupos' => [
+            'grupos.consultar',
+            'grupos.criar',
+            'grupos.editar',
+            'grupos.desativar',
+            'grupos.reativar',
+        ],
+    ];
+
     private const METADADOS_CATEGORIAS = [
         'contas'  => ['titulo' => 'Contas e acesso', 'icone' => 'mdi-key-outline'],
         'acessos' => ['titulo' => 'Acessos e segurança', 'icone' => 'mdi-shield-account-outline'],
@@ -184,7 +204,7 @@ class PermissaoService
             $agrupadas[$contexto]['permissoes'][] = [
                 'identificador' => $identificador,
                 'descricao'     => (string) ($permissao['descricao'] ?? $identificador),
-                'habilitada'    => $podeCriarGrupo && $operador->can($identificador),
+                'habilitada'    => $podeCriarGrupo && $this->podeAtribuirAoCriarGrupo($operador, $identificador),
             ];
         }
 
@@ -243,7 +263,7 @@ class PermissaoService
             }
 
             foreach ($identificadores as $permissao) {
-                if (! $operador->can($permissao)) {
+                if (! $this->podeAtribuirAoCriarGrupo($operador, $permissao)) {
                     $mensagem = 'Você não pode atribuir uma ou mais permissões selecionadas.';
                     return $this->recusarCadastroGrupo(
                         'permissao',
@@ -306,6 +326,25 @@ class PermissaoService
     {
         return strlen($identificador) <= 100
             && preg_match('/\A[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\z/', $identificador) === 1;
+    }
+
+    private function podeAtribuirAoCriarGrupo(User $operador, string $permissao): bool
+    {
+        if (isset(self::PERMISSOES_DELEGAVEIS[$permissao])) {
+            return false;
+        }
+
+        if ($operador->can($permissao)) {
+            return true;
+        }
+
+        foreach (self::PERMISSOES_DELEGAVEIS as $delegacao => $permissoes) {
+            if (in_array($permissao, $permissoes, true) && $operador->can($delegacao)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
