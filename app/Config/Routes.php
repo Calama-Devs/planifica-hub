@@ -48,6 +48,10 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
             'as'     => 'permissoes.grupos.reativar',
             'filter' => 'permission:grupos.reativar',
         ]);
+        $routes->post('grupos/(:segment)', 'PermissaoController::atualizarGrupo/$1', [
+            'as'     => 'permissoes.grupos.atualizar',
+            'filter' => 'permissao-json:grupos.editar',
+        ]);
     });
 
     $routes->group('admin/acessos', static function (RouteCollection $routes): void {
