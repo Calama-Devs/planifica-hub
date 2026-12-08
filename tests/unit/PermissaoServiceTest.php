@@ -444,6 +444,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
 
         $inativosApos = $this->service->listarGrupos(0, 10, '', 'inativos');
         $this->assertCount(0, $inativosApos['grupos']);
+        $this->assertSame([], setting('AuthGroups.gruposInativos'));
         $this->seeInDatabase('grupos', ['identificador' => 'beta', 'ativo' => true]);
 
         $ativosApos = $this->service->listarGrupos(0, 10, '', 'ativos');
@@ -506,11 +507,11 @@ final class PermissaoServiceTest extends CIUnitTestCase
 
         $grupos = $this->getMockBuilder(GrupoModel::class)
             ->setConstructorArgs([$this->db])
-            ->onlyMethods(['update'])
+            ->onlyMethods(['reativarPorIdentificador'])
             ->getMock();
         $grupos->expects($this->once())
-            ->method('update')
-            ->with('beta', ['ativo' => true])
+            ->method('reativarPorIdentificador')
+            ->with('beta')
             ->willReturn(false);
 
         $servico = new PermissaoService(grupoModel: $grupos);
@@ -575,7 +576,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $usuarios->save(new User(['username' => 'operador.restrito', 'active' => true]));
         /** @var User $operador */
         $operador = $usuarios->findById($usuarios->getInsertID());
-        $operador->addPermission('acessos.administrar');
+        $operador->addPermission('grupos.criar', 'contas.consultar');
 
         $categorias = $this->service->listarPermissoesPorCategoria($operador);
 
@@ -587,8 +588,9 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $permissoesContas  = array_column($porChave['contas']['permissoes'], null, 'identificador');
         $permissoesAcessos = array_column($porChave['acessos']['permissoes'], null, 'identificador');
 
+        $this->assertTrue($permissoesContas['contas.consultar']['habilitada']);
         $this->assertFalse($permissoesContas['contas.criar']['habilitada']);
-        $this->assertTrue($permissoesAcessos['acessos.administrar']['habilitada']);
+        $this->assertFalse($permissoesAcessos['acessos.administrar']['habilitada']);
     }
 
     public function testAtualizarGrupoEditaDadosPermissoesPreservandoIdentificadorEVinculos(): void
