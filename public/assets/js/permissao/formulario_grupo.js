@@ -2,15 +2,26 @@ $(document).ready(function () {
     var $form = $('#form-grupo');
     if (!$form.length) return;
 
+    var emEdicao = $form.data('modo') === 'edicao';
+    var urlConsulta = String($form.data('url-consulta') || '');
+    var urlSalvar = String($form.attr('action') || '');
+
     var $btnSalvar = $('#btn-salvar-grupo');
     var $spinnerSalvar = $('#spinner-salvar-grupo');
     var $iconeSalvar = $('#icone-salvar-grupo');
     var $textoSalvar = $('#texto-salvar-grupo');
+    var rotuloSalvar = $textoSalvar.text().trim();
     var $modalSair = $('#modal-sair-sem-salvar');
     var $btnConfirmarSaida = $('#btn-confirmar-saida');
+    var $campoNome = $('#grupo-nome');
+    var $campoDescricao = $('#grupo-descricao');
 
     var alteracoesPendentes = false;
     var enviando = false;
+    var salvandoEdicao = false;
+    var grupoCarregado = !emEdicao;
+    var permissoesEditaveis = true;
+    var estadoInicial = '';
 
     function atualizarContadores() {
         $('.categoria-permissoes-item').each(function () {
@@ -21,15 +32,36 @@ $(document).ready(function () {
         });
     }
 
+    function permissoesMarcadas(somenteEditaveis) {
+        var lista = [];
+        $form.find('.checkbox-permissao:checked').each(function () {
+            if (somenteEditaveis && $(this).is(':disabled')) return;
+            lista.push(String($(this).val()));
+        });
+
+        return lista.sort();
+    }
+
+    // Na edição, o formulário só fica "alterado" quando difere dos dados carregados do servidor.
+    function capturarEstado() {
+        return JSON.stringify({
+            nome: String($campoNome.val() || ''),
+            descricao: String($campoDescricao.val() || ''),
+            permissoes: permissoesMarcadas(false)
+        });
+    }
+
     function marcarAlterado() {
-        alteracoesPendentes = true;
-        registrarSentinelaVoltar();
+        if (!grupoCarregado) return;
+        alteracoesPendentes = emEdicao ? capturarEstado() !== estadoInicial : true;
+        if (alteracoesPendentes) registrarSentinelaVoltar();
     }
 
     $form.on('input change', 'input, textarea', function () {
         marcarAlterado();
         if ($(this).hasClass('checkbox-permissao')) {
             atualizarContadores();
+            $('#erro-grupo-permissoes').addClass('d-none').text('');
         } else {
             $(this).removeClass('is-invalid');
         }
@@ -160,25 +192,39 @@ $(document).ready(function () {
         return '';
     });
 
+    function mostrarSalvando(ativo) {
+        $btnSalvar.prop('disabled', ativo);
+        if (ativo) {
+            $btnSalvar.attr('aria-busy', 'true');
+        } else {
+            $btnSalvar.removeAttr('aria-busy');
+        }
+        $iconeSalvar.toggleClass('d-none', ativo);
+        $spinnerSalvar.toggleClass('d-none', !ativo);
+        $textoSalvar.text(ativo ? 'Salvando...' : rotuloSalvar);
+    }
+
     $form.on('submit', function (e) {
+        if (emEdicao) {
+            e.preventDefault();
+            enviarEdicao();
+            return;
+        }
+
         if (enviando) {
             e.preventDefault();
             return;
         }
 
-        var $nome = $('#grupo-nome');
-        if ($nome.val().trim().length < 3) {
+        if ($campoNome.val().trim().length < 3) {
             e.preventDefault();
-            $nome.addClass('is-invalid').trigger('focus');
+            $campoNome.addClass('is-invalid').trigger('focus');
             return;
         }
 
         enviando = true;
         alteracoesPendentes = false;
-        $btnSalvar.prop('disabled', true).attr('aria-busy', 'true');
-        $iconeSalvar.addClass('d-none');
-        $spinnerSalvar.removeClass('d-none');
-        $textoSalvar.text('Salvando...');
+        mostrarSalvando(true);
     });
 
     function atualizarContadorCaracteres() {
@@ -202,4 +248,232 @@ $(document).ready(function () {
 
     atualizarContadores();
     atualizarBotaoAlternar();
+
+    if (!emEdicao) return;
+
+    /* ---------- Edição de grupo ---------- */
+
+    var $estadoCarregando = $('#estado-carregando-grupo');
+    var $estadoErro = $('#estado-erro-consulta-grupo');
+    var $iconeErro = $('#icone-erro-consulta-grupo');
+    var $tituloErro = $('#titulo-erro-consulta-grupo');
+    var $mensagemErro = $('#mensagem-erro-consulta-grupo');
+    var $btnTentarNovamente = $('#btn-tentar-novamente-consulta');
+    var $containerFormulario = $('#container-formulario-edicao');
+    var $alertaSucesso = $('#alerta-sucesso-formulario-grupo');
+    var $alertaErro = $('#alerta-erro-formulario-grupo');
+
+    // As respostas JSON trazem o token CSRF regenerado; sem ele, o próximo envio seria recusado.
+    function atualizarCsrf(resposta) {
+        if (!resposta || typeof resposta !== 'object') return;
+        var csrf = resposta.csrf || null;
+        var hash = csrf && csrf.hash ? csrf.hash : resposta.csrf_hash;
+        if (!hash || typeof hash !== 'string') return;
+
+        var nome = csrf && csrf.nome ? csrf.nome : null;
+        $('meta[name="X-CSRF-TOKEN"]').attr('content', hash);
+        if (nome) {
+            $('input[type="hidden"]').filter(function () {
+                return this.name === nome;
+            }).val(hash);
+        }
+    }
+
+    function aplicarProtecaoCampo($campo, protegido) {
+        $campo.prop('readonly', protegido).toggleClass('campo-grupo-protegido', protegido);
+        if (protegido) {
+            $campo.attr('aria-readonly', 'true');
+        } else {
+            $campo.removeAttr('aria-readonly');
+        }
+    }
+
+    function aplicarDadosGrupo(grupo) {
+        var camposProtegidos = Array.isArray(grupo.campos_protegidos) ? grupo.campos_protegidos : [];
+        var vinculadas = Array.isArray(grupo.permissoes) ? grupo.permissoes : [];
+        var editaveis = {};
+
+        (Array.isArray(grupo.categorias_permissoes) ? grupo.categorias_permissoes : []).forEach(function (categoria) {
+            (Array.isArray(categoria.permissoes) ? categoria.permissoes : []).forEach(function (permissao) {
+                editaveis[permissao.identificador] = permissao.habilitada === true;
+            });
+        });
+
+        $('#nome-grupo-cabecalho').text(String(grupo.nome || grupo.identificador || ''));
+        $campoNome.val(String(grupo.nome || ''));
+        $campoDescricao.val(String(grupo.descricao || ''));
+
+        var nomeProtegido = camposProtegidos.indexOf('nome') !== -1;
+        aplicarProtecaoCampo($campoNome, nomeProtegido);
+        $('#badge-nome-protegido').toggleClass('d-none', !nomeProtegido);
+        aplicarProtecaoCampo($campoDescricao, camposProtegidos.indexOf('descricao') !== -1);
+
+        $form.find('.checkbox-permissao').each(function () {
+            var $checkbox = $(this);
+            var identificador = String($checkbox.val());
+            var protegida = editaveis[identificador] !== true;
+            var $item = $checkbox.closest('.item-permissao');
+
+            $checkbox.prop('checked', vinculadas.indexOf(identificador) !== -1);
+            $checkbox.prop('disabled', protegida);
+            if (protegida) {
+                $checkbox.attr('aria-disabled', 'true');
+            } else {
+                $checkbox.removeAttr('aria-disabled');
+            }
+            $item.toggleClass('item-permissao-protegida', protegida);
+            $item.find('.form-check-label').toggleClass('text-muted', protegida).toggleClass('text-white', !protegida);
+            $item.find('.badge-opcao-protegida').toggleClass('d-none', !protegida);
+        });
+
+        permissoesEditaveis = $form.find('.checkbox-permissao:not(:disabled)').length > 0;
+        $('#aviso-permissoes-bloqueadas').toggleClass('d-none', permissoesEditaveis);
+        $('#btn-marcar-todas, #btn-desmarcar-todas, .btn-marcar-categoria, .btn-desmarcar-categoria')
+            .toggleClass('d-none', !permissoesEditaveis);
+
+        $campoNome.each(atualizarContadorCaracteres);
+        $campoDescricao.each(atualizarContadorCaracteres);
+        atualizarContadores();
+
+        grupoCarregado = true;
+        alteracoesPendentes = false;
+        estadoInicial = capturarEstado();
+    }
+
+    function exibirErroConsulta(status, mensagem) {
+        $estadoCarregando.addClass('d-none');
+        $containerFormulario.addClass('d-none');
+        $estadoErro.removeClass('d-none');
+        $iconeErro.removeClass('mdi-alert-circle-outline mdi-folder-alert-outline mdi-shield-lock-outline text-danger text-warning');
+        $btnTentarNovamente.addClass('d-none');
+
+        if (status === 404 || status === 422) {
+            $iconeErro.addClass('mdi-folder-alert-outline text-warning');
+            $tituloErro.text('Grupo não encontrado');
+            $mensagemErro.text('O grupo selecionado não existe ou não está mais disponível.');
+            return;
+        }
+
+        if (status === 401 || status === 403) {
+            $iconeErro.addClass('mdi-shield-lock-outline text-danger');
+            $tituloErro.text('Acesso negado');
+            $mensagemErro.text(mensagem || 'Você não tem permissão para consultar este grupo.');
+            return;
+        }
+
+        $iconeErro.addClass('mdi-alert-circle-outline text-danger');
+        $tituloErro.text('Não foi possível carregar o grupo');
+        $mensagemErro.text('Ocorreu uma falha ao consultar os dados do grupo. Tente novamente.');
+        $btnTentarNovamente.removeClass('d-none');
+    }
+
+    function carregarGrupo() {
+        grupoCarregado = false;
+        $estadoErro.addClass('d-none');
+        $containerFormulario.addClass('d-none');
+        $estadoCarregando.removeClass('d-none');
+
+        $.ajax({
+            url: urlConsulta,
+            method: 'GET',
+            dataType: 'json',
+            cache: false
+        }).done(function (resposta) {
+            if (!resposta || resposta.sucesso !== true || !resposta.data) {
+                exibirErroConsulta(500, null);
+                return;
+            }
+
+            $estadoCarregando.addClass('d-none');
+            $containerFormulario.removeClass('d-none');
+            aplicarDadosGrupo(resposta.data);
+            $('#grupo-descricao').each(ajustarAlturaDescricao);
+        }).fail(function (xhr) {
+            var json = xhr.responseJSON || null;
+            exibirErroConsulta(xhr.status, json && typeof json.mensagem === 'string' ? json.mensagem : null);
+        });
+    }
+
+    function limparMensagensEnvio() {
+        $alertaSucesso.addClass('d-none');
+        $alertaErro.addClass('d-none');
+        $campoNome.removeClass('is-invalid');
+        $campoDescricao.removeClass('is-invalid');
+        $('#erro-grupo-permissoes').addClass('d-none').text('');
+    }
+
+    function exibirErroEnvio(mensagem, erros) {
+        $('#mensagem-erro-formulario-grupo').text(mensagem);
+        $alertaErro.removeClass('d-none');
+
+        if (!erros || typeof erros !== 'object') return;
+        if (typeof erros.nome === 'string') {
+            $('#erro-grupo-nome').text(erros.nome);
+            $campoNome.addClass('is-invalid');
+        }
+        if (typeof erros.descricao === 'string') {
+            $('#erro-grupo-descricao').text(erros.descricao);
+            $campoDescricao.addClass('is-invalid');
+        }
+        if (typeof erros.permissoes === 'string') {
+            $('#erro-grupo-permissoes').text(erros.permissoes).removeClass('d-none');
+        }
+    }
+
+    function enviarEdicao() {
+        if (salvandoEdicao || !grupoCarregado) return;
+        limparMensagensEnvio();
+
+        if (!$campoNome.prop('readonly') && $campoNome.val().trim().length < 3) {
+            $('#erro-grupo-nome').text('Informe o nome do grupo (mínimo 3 caracteres).');
+            $campoNome.addClass('is-invalid').trigger('focus');
+            return;
+        }
+
+        // Campos protegidos não são enviados: o servidor decide o que pode ser alterado.
+        var dados = {};
+        if (!$campoNome.prop('readonly')) dados.nome = $campoNome.val().trim();
+        if (!$campoDescricao.prop('readonly')) dados.descricao = $campoDescricao.val();
+        if (permissoesEditaveis) dados.permissoes = permissoesMarcadas(true);
+
+        salvandoEdicao = true;
+        mostrarSalvando(true);
+
+        $.ajax({
+            url: urlSalvar,
+            method: 'POST',
+            contentType: 'application/json; charset=utf-8',
+            dataType: 'json',
+            data: JSON.stringify(dados)
+        }).done(function (resposta) {
+            atualizarCsrf(resposta);
+            if (!resposta || resposta.sucesso !== true) {
+                exibirErroEnvio((resposta && resposta.mensagem) || 'Não foi possível salvar as alterações.', resposta && resposta.erros);
+                return;
+            }
+
+            $('#nome-grupo-cabecalho').text($campoNome.val().trim());
+            $('#mensagem-sucesso-formulario-grupo').text(resposta.mensagem || 'Grupo atualizado com sucesso.');
+            $alertaSucesso.removeClass('d-none');
+            estadoInicial = capturarEstado();
+            alteracoesPendentes = false;
+        }).fail(function (xhr) {
+            var json = xhr.responseJSON || null;
+            atualizarCsrf(json);
+            var mensagem = json && typeof json.mensagem === 'string'
+                ? json.mensagem
+                : 'Não foi possível salvar as alterações. Tente novamente.';
+            exibirErroEnvio(mensagem, json && json.erros);
+        }).always(function () {
+            // Em erro, o formulário mantém o que foi digitado e o aviso de saída continua ativo.
+            salvandoEdicao = false;
+            mostrarSalvando(false);
+            marcarAlterado();
+            $('html, body').animate({ scrollTop: $form.offset().top - 90 }, 200);
+        });
+    }
+
+    $btnTentarNovamente.on('click', carregarGrupo);
+
+    carregarGrupo();
 });
