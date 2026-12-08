@@ -15,8 +15,8 @@
         <div>
             <h3 class="page-title mb-1">Editar grupo</h3>
             <p class="text-muted small mb-0">
-                Gerencie os dados e as permissões do grupo
-                <span id="nome-grupo-cabecalho" class="fw-medium text-white"><?= esc((string) $identificadorGrupo) ?></span>.
+                Altere os dados e as permissões do grupo
+                <span id="nome-grupo-cabecalho" class="fw-medium text-white"><?= esc($identificadorGrupo) ?></span>.
             </p>
         </div>
     </div>
@@ -37,11 +37,11 @@
     <div class="card-body text-center py-5">
         <div class="spinner-border text-primary mb-3" aria-hidden="true"></div>
         <h5 class="mb-1 text-white">Carregando dados do grupo...</h5>
-        <p class="text-muted small mb-0">Aguarde enquanto buscamos as informações e permissões atuais.</p>
+        <p class="text-muted small mb-0">Aguarde enquanto buscamos as informações e as permissões atuais.</p>
     </div>
 </div>
 
-<div id="estado-erro-consulta-grupo" class="card estado-consulta-grupo d-none mb-3" role="alert" aria-live="polite">
+<div id="estado-erro-consulta-grupo" class="card estado-consulta-grupo d-none mb-3" role="alert">
     <div class="card-body text-center py-5">
         <div class="icone-estado-erro mb-3">
             <i id="icone-erro-consulta-grupo" class="mdi mdi-alert-circle-outline text-danger" aria-hidden="true"></i>
