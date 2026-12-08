@@ -56,7 +56,7 @@ class EdicaoContaService
             return $this->falha('regra_negocio', 'CONTA_NAO_ENCONTRADA', 'Conta não encontrada.');
         }
 
-        if (! config('Contas')->operadorSuperaAlvo($operador->getGroups(), $conta->getGroups())) {
+        if (! service('acessoService')->superaHierarquia($operador->getGroups(), $conta->getGroups())) {
             return $this->falhaHierarquia((int) $operador->id, $contaId);
         }
 
@@ -96,7 +96,7 @@ class EdicaoContaService
             return $this->falha('regra_negocio', 'CONTA_NAO_ENCONTRADA', 'Conta não encontrada.');
         }
 
-        if (! config('Contas')->operadorSuperaAlvo($operador->getGroups(), $conta->getGroups())) {
+        if (! service('acessoService')->superaHierarquia($operador->getGroups(), $conta->getGroups())) {
             return $this->falhaHierarquia((int) $operador->id, $contaId);
         }
 
