@@ -8,42 +8,60 @@ use CodeIgniter\Model;
 
 class GrupoModel extends Model
 {
-    protected $table = 'grupos';
-
-    protected $primaryKey = 'identificador';
-
-    protected $useAutoIncrement = false;
-
-    protected $returnType = 'array';
-
-    protected $protectFields = true;
-
-    protected $allowedFields = [
-        'identificador',
-        'ativo',
-    ];
+    protected $table            = 'grupos';
+    protected $primaryKey       = 'id';
+    protected $useAutoIncrement = true;
+    protected $returnType       = 'array';
+    protected $protectFields    = true;
+    protected $allowedFields    = ['identificador', 'nome', 'nome_normalizado', 'descricao', 'ativo'];
 
     protected $useTimestamps = true;
+    protected $dateFormat    = 'datetime';
+    protected $createdField  = 'created_at';
+    protected $updatedField  = 'updated_at';
 
-    protected $dateFormat = 'datetime';
-
-    protected $createdField = 'created_at';
-
-    protected $updatedField = 'updated_at';
-
-    /**
-     * @return array<string, array<string, mixed>>
-     */
-    public function obterMapaGrupos(): array
+    public function temChavePrimariaNumerica(): bool
     {
-        $grupos = $this->findAll();
-
-        $mapa = [];
-
-        foreach ($grupos as $grupo) {
-            $mapa[$grupo['identificador']] = $grupo;
+        if (! $this->db->tableExists($this->table)) {
+            return false;
         }
 
-        return $mapa;
+        foreach ($this->db->getFieldData($this->table) as $coluna) {
+            if ($coluna->name === $this->primaryKey && $coluna->primary_key) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @phpstan-impure */
+    public function existeNomeNormalizado(string $nomeNormalizado): bool
+    {
+        return $this->where('nome_normalizado', $nomeNormalizado)->countAllResults() > 0;
+    }
+
+    public function existeIdentificador(string $identificador): bool
+    {
+        return $this->where('identificador', $identificador)->countAllResults() > 0;
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    public function obterMapaGrupos(): array
+    {
+        if (! $this->db->tableExists($this->table)) {
+            return [];
+        }
+
+        return array_column($this->findAll(), null, 'identificador');
+    }
+
+    public function reativarPorIdentificador(string $identificador): bool
+    {
+        $gravado = $this->where('identificador', $identificador)
+            ->where('ativo', false)
+            ->update(null, ['ativo' => true]);
+
+        return $gravado && $this->db->affectedRows() === 1;
     }
 }

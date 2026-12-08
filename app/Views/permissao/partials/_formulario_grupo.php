@@ -4,6 +4,8 @@ $permissoesSelecionadas = is_array($permissoesSelecionadas ?? null) ? $permissoe
 $categoriasPermissoes   = is_array($categoriasPermissoes ?? null) ? $categoriasPermissoes : [];
 $rotuloBotaoSalvar      = $rotuloBotaoSalvar ?? 'Salvar grupo';
 $modoEdicao             = ! empty($modoEdicao);
+$nomeGrupo              = old('nome', $grupo['nome'] ?? '', false);
+$descricaoGrupo         = old('descricao', $grupo['descricao'] ?? '', false);
 ?>
 
 <form id="form-grupo"
@@ -69,7 +71,7 @@ $modoEdicao             = ! empty($modoEdicao);
                                class="form-control campo-grupo <?= isset($errosCampos['nome']) ? 'is-invalid' : '' ?>"
                                placeholder="Ex.: Coordenador"
                                maxlength="80"
-                               value="<?= old('nome', $grupo['nome'] ?? '') ?>"
+                               value="<?= esc(is_string($nomeGrupo) ? $nomeGrupo : '', 'attr') ?>"
                                required>
                         <div id="erro-grupo-nome" class="invalid-feedback">
                             <?= esc((string) ($errosCampos['nome'] ?? 'Informe o nome do grupo (mínimo 3 caracteres).')) ?>
@@ -85,7 +87,7 @@ $modoEdicao             = ! empty($modoEdicao);
                                   rows="4"
                                   maxlength="255"
                                   class="form-control campo-grupo <?= isset($errosCampos['descricao']) ? 'is-invalid' : '' ?>"
-                                  placeholder="Descreva a finalidade do grupo..."><?= old('descricao', $grupo['descricao'] ?? '') ?></textarea>
+                                  placeholder="Descreva a finalidade do grupo..."><?= esc(is_string($descricaoGrupo) ? $descricaoGrupo : '') ?></textarea>
                         <div id="erro-grupo-descricao" class="invalid-feedback">
                             <?= esc((string) ($errosCampos['descricao'] ?? '')) ?>
                         </div>

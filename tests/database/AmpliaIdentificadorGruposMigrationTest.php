@@ -4,52 +4,56 @@ declare(strict_types=1);
 
 namespace Tests\Database;
 
-use App\Database\Migrations\AmpliaIdentificadorGrupos;
-use App\Models\GrupoModel;
+use CodeIgniter\Database\BaseConnection;
+use CodeIgniter\Database\MigrationRunner;
 use CodeIgniter\Test\CIUnitTestCase;
-use CodeIgniter\Test\DatabaseTestTrait;
 use Config\Database;
+use Config\Migrations;
 use RuntimeException;
 
 final class AmpliaIdentificadorGruposMigrationTest extends CIUnitTestCase
 {
-    use DatabaseTestTrait;
+    private const MIGRATION = APPPATH . 'Database/Migrations/2026-11-27-153000_AmpliaIdentificadorGrupos.php';
 
-    protected $namespace = [
-        'CodeIgniter\Shield',
-        'CodeIgniter\Settings',
-        'App',
-    ];
+    private BaseConnection $banco;
+    private MigrationRunner $migracoes;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->banco = Database::connect('tests', false);
+        $this->migracoes = new MigrationRunner(new Migrations(), $this->banco);
+        $this->assertTrue($this->migracoes->force(
+            APPPATH . 'Database/Migrations/2026-11-27-142942_CriarTabelaGrupos.php',
+            'App',
+        ));
+        $this->assertTrue($this->migracoes->force(self::MIGRATION, 'App'));
+    }
 
     protected function tearDown(): void
     {
-        if ($this->db->tableExists('grupos')) {
-            $this->db->table('grupos')->emptyTable();
-        }
-
+        $this->banco->close();
         parent::tearDown();
     }
 
     public function testRollbackBloqueiaPerdaDeMetadadosPersistidos(): void
     {
-        model(GrupoModel::class)->insert([
+        $this->assertTrue($this->banco->table('grupos')->insert([
             'identificador' => 'admin',
             'ativo'         => false,
-        ]);
-
-        $migration = new AmpliaIdentificadorGrupos(Database::forge($this->db));
+        ]));
 
         $this->expectException(RuntimeException::class);
-        $migration->down();
+        $this->expectExceptionMessage('Reversão bloqueada: ela removeria os metadados dos grupos.');
+        $this->migracoes->force(self::MIGRATION, 'App');
     }
 
     public function testRollbackComTabelaVaziaMantemOsDadosSemMetadados(): void
     {
-        $migration = new AmpliaIdentificadorGrupos(Database::forge($this->db));
+        $this->assertTrue($this->migracoes->force(self::MIGRATION, 'App'));
 
-        $migration->down();
-
-        $this->assertTrue($this->db->tableExists('grupos'));
-        $this->assertSame(0, $this->db->table('grupos')->countAllResults());
+        $this->assertTrue($this->banco->tableExists('grupos'));
+        $this->assertSame(0, $this->banco->table('grupos')->countAllResults());
     }
 }
