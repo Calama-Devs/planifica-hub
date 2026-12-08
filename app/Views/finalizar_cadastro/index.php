@@ -25,7 +25,7 @@
                 <h3 class="card-title mb-1 text-light">Finalize seu cadastro</h3>
 
                 <?php if ($estado === 'valido') : ?>
-                    <p class="text-muted small mb-3">Informe seus dados para concluir a ativação da sua conta institucional.</p>
+                    <p class="text-muted small mb-3">Informe seus dados para concluir a ativação da sua conta.</p>
                 <?php endif ?>
 
                 <!-- Alertas e Mensagens de Feedback -->
@@ -79,15 +79,15 @@
                         <?php endif ?>
                     </div>
 
-                    <!-- Campo: E-mail Institucional (Somente Leitura) -->
+                    <!-- Campo: E-mail do convite (Somente Leitura) -->
                     <div class="form-group mb-3 text-start">
-                        <label for="email-institucional" class="form-label text-light fw-medium">
-                            E-mail institucional
+                        <label for="email" class="form-label text-light fw-medium">
+                            E-mail
                         </label>
                         <input type="email"
                                class="form-control p_input finalizar-cadastro-readonly"
-                               id="email-institucional"
-                               name="email_institucional"
+                               id="email"
+                               name="email"
                                value="<?= esc($dadosConvite['email'] ?? '') ?>"
                                readonly
                                aria-readonly="true">
