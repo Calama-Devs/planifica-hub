@@ -180,6 +180,55 @@ final class PermissoesAdminTest extends CIUnitTestCase
         );
     }
 
+    public function testVisitanteNaoAcessaPaginaEditarGrupo(): void
+    {
+        $this->get('admin/permissoes/grupos/admin/editar')->assertRedirectTo(route_to('login'));
+    }
+
+    public function testPaginaEditarGrupoExigePermissaoGruposEditar(): void
+    {
+        $operador = $this->criarUsuario('user');
+        $operador->addPermission('grupos.consultar');
+
+        $resposta = $this->actingAs($operador)->withSession()->get('admin/permissoes/grupos/admin/editar');
+        $resposta->assertRedirectTo(rtrim(site_url('/'), '/'));
+        $resposta->assertSessionHas('error');
+    }
+
+    public function testSuperadminAbrePaginaEditarGrupoComFormularioDeEdicao(): void
+    {
+        $superadmin = $this->criarUsuario('superadmin');
+
+        $resposta = $this->actingAs($superadmin)->withSession()->get('admin/permissoes/grupos/admin/editar');
+        $resposta->assertOK();
+        $resposta->assertSee('Editar grupo');
+        $resposta->assertSee('Salvar alterações');
+        $resposta->assertSee('Cancelar');
+        $resposta->assertSee('afeta todos os usuários que fazem parte dele');
+        $resposta->assertSee('Carregando dados do grupo...');
+        $resposta->assertDontSee('Salvar grupo');
+        $resposta->assertDontSee('modulos.rif');
+
+        $html = (string) $resposta->getBody();
+        $this->assertStringContainsString('data-modo="edicao"', $html);
+        $this->assertStringContainsString(
+            'data-url-consulta="' . url_to('permissoes.grupos.consultar', 'admin') . '"',
+            $html
+        );
+        $this->assertStringContainsString('action="' . url_to('permissoes.grupos.atualizar', 'admin') . '"', $html);
+        $this->assertStringContainsString('id="modal-sair-sem-salvar"', $html);
+        $this->assertStringContainsString('id="estado-erro-consulta-grupo"', $html);
+    }
+
+    public function testPaginaEditarGrupoRecusaIdentificadorInvalido(): void
+    {
+        $superadmin = $this->criarUsuario('superadmin');
+
+        $this->expectException(PageNotFoundException::class);
+
+        $this->actingAs($superadmin)->withSession()->get('admin/permissoes/grupos/grupo~invalido/editar');
+    }
+
     public function testSalvarGrupoRecusaDadosInvalidosEPreservaPreenchimento(): void
     {
         $superadmin = $this->criarUsuario('superadmin');
