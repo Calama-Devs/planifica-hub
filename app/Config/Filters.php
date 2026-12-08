@@ -3,8 +3,9 @@
 namespace Config;
 
 use App\Filters\ContaAtivaFilter;
-use App\Filters\PermissaoJsonFilter;
+use App\Filters\PermissaoCadastroGrupoFilter;
 use App\Filters\PermissaoGruposJsonFilter;
+use App\Filters\PermissaoJsonFilter;
 use CodeIgniter\Config\Filters as BaseFilters;
 use CodeIgniter\Filters\Cors;
 use CodeIgniter\Filters\CSRF;
@@ -39,6 +40,7 @@ class Filters extends BaseFilters
         'pagecache'     => PageCache::class,
         'performance'   => PerformanceMetrics::class,
         'permissao-json' => PermissaoJsonFilter::class,
+        'permissao-cadastro-grupo' => PermissaoCadastroGrupoFilter::class,
         'permissao-grupos-json' => PermissaoGruposJsonFilter::class,
     ];
 
