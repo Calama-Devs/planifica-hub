@@ -96,8 +96,6 @@ class PermissaoController extends BaseController
             'urlConsultar'         => url_to('permissoes.grupos.consultar', $slugCodificado),
             'urlSalvar'            => url_to('permissoes.grupos.atualizar', $slugCodificado),
             'urlVoltar'            => url_to($operador?->can('grupos.consultar') ? 'permissoes.index' : 'dashboard'),
-            'versaoCss'            => $this->versaoAsset('assets/css/permissao/formulario_grupo.css'),
-            'versaoJs'             => $this->versaoAsset('assets/js/permissao/formulario_grupo.js'),
         ]);
     }
 
