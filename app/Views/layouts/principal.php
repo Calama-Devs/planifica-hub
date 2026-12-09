@@ -6,9 +6,9 @@
     <?= csrf_meta() ?>
     <title><?= $this->renderSection('titulo') ?> | PlanIFica Hub</title>
 
-    <link rel="stylesheet" href="<?= esc(base_url('assets/vendor/mdi/css/materialdesignicons.min.css')) ?>">
-    <link rel="stylesheet" href="<?= esc(base_url('assets/css/modern-vertical/style.css'), 'attr') ?>?v=<?= filemtime(FCPATH . 'assets/css/modern-vertical/style.css') ?>">
-    <link rel="stylesheet" href="<?= esc(base_url('assets/css/custom.css'), 'attr') ?>?v=<?= filemtime(FCPATH . 'assets/css/custom.css') ?>">
+    <link rel="stylesheet" href="<?= esc(url_asset_versionado('assets/vendor/mdi/css/materialdesignicons.min.css'), 'attr') ?>">
+    <link rel="stylesheet" href="<?= esc(url_asset_versionado('assets/css/modern-vertical/style.css'), 'attr') ?>">
+    <link rel="stylesheet" href="<?= esc(url_asset_versionado('assets/css/custom.css'), 'attr') ?>">
     <?= $this->renderSection('estilos') ?>
 
     <link rel="shortcut icon" href="<?= base_url('assets/images/logo-ifro-mini.png') ?>">
@@ -31,11 +31,11 @@
         </div>
     </div>
 
-    <script src="<?= esc(base_url('assets/vendor/js/vendor.bundle.base.js')) ?>"></script>
-    <script src="<?= base_url('assets/js/off-canvas.js') ?>"></script>
-    <script src="<?= base_url('assets/js/hoverable-collapse.js') ?>"></script>
-    <script src="<?= base_url('assets/js/misc.js') ?>"></script>
-    <script src="<?= base_url('assets/js/custom.js') ?>"></script>
+    <script src="<?= esc(url_asset_versionado('assets/vendor/js/vendor.bundle.base.js'), 'attr') ?>"></script>
+    <script src="<?= esc(url_asset_versionado('assets/js/off-canvas.js'), 'attr') ?>"></script>
+    <script src="<?= esc(url_asset_versionado('assets/js/hoverable-collapse.js'), 'attr') ?>"></script>
+    <script src="<?= esc(url_asset_versionado('assets/js/misc.js'), 'attr') ?>"></script>
+    <script src="<?= esc(url_asset_versionado('assets/js/custom.js'), 'attr') ?>"></script>
     <?= $this->renderSection('scripts') ?>
 </body>
 </html>

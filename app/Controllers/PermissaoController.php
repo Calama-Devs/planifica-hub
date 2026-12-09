@@ -51,8 +51,6 @@ class PermissaoController extends BaseController
             'podeDesativarGrupo'     => $podeDesativarGrupo,
             'podeReativarGrupo'      => $podeReativarGrupo,
             'podeAdministrarAcessos' => $podeAdministrarAcessos,
-            'versaoCss'              => $this->versaoAsset('assets/css/permissao/index.css'),
-            'versaoJs'               => $this->versaoAsset('assets/js/permissao/index.js'),
         ]);
     }
 
@@ -72,8 +70,6 @@ class PermissaoController extends BaseController
             'errosCampos'            => session('errors') ?? [],
             'urlSalvar'              => url_to('permissoes.grupos.salvar'),
             'urlVoltar'              => url_to($operador?->can('grupos.consultar') ? 'permissoes.index' : 'dashboard'),
-            'versaoCss'              => $this->versaoAsset('assets/css/permissao/formulario_grupo.css'),
-            'versaoJs'               => $this->versaoAsset('assets/js/permissao/formulario_grupo.js'),
         ]);
     }
 
@@ -347,19 +343,6 @@ class PermissaoController extends BaseController
         }
 
         return is_string($buscaDireta) ? $buscaDireta : null;
-    }
-
-    private function versaoAsset(string $caminhoRelativo): string
-    {
-        $caminho = FCPATH . $caminhoRelativo;
-
-        if (! is_file($caminho)) {
-            return '1';
-        }
-
-        $mtime = filemtime($caminho);
-
-        return $mtime !== false ? (string) $mtime : '1';
     }
 
     private function erroValidacaoListagem(): ResponseInterface
