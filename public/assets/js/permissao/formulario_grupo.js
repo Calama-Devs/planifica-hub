@@ -124,6 +124,9 @@ $(document).ready(function () {
 
     $('#accordion-permissoes').on('shown.bs.collapse hidden.bs.collapse', atualizarBotaoAlternar);
 
+    // Ao abrir, a tela e a ultima entrada do historico desta aba: o que vem antes
+    // dela (fora as entradas extras de um recarregamento) sao paginas anteriores.
+    var temPaginaAnterior = history.length - 1 - ((history.state && history.state.grupoNivel) || 0) > 0;
     var tipoSaida = 'link';
     var $formSaida = $();
     var sentinelaVoltar = false;
@@ -154,6 +157,17 @@ $(document).ready(function () {
         history.pushState({ grupoNivel: nivelSentinela }, '', location.href);
     }
 
+    // Sai da tela pelo historico, pulando as entradas extras criadas por nos.
+    // Se nao houver pagina antes desta (tela aberta em uma aba nova), vai para
+    // o mesmo destino do Cancelar.
+    function sairPeloHistorico(entradasExtras) {
+        if (!temPaginaAnterior) {
+            location.assign(urlVoltar);
+            return;
+        }
+        history.go(-(entradasExtras + 1));
+    }
+
     function registrarSentinelaVoltar() {
         if (sentinelaVoltar) return;
         sentinelaVoltar = true;
@@ -165,7 +179,7 @@ $(document).ready(function () {
         if (!saidaPrecisaConfirmar()) {
             // Sem alteracoes pendentes (ja salvas ou desfeitas): sai da tela com um
             // unico clique, pulando as entradas extras criadas por nos.
-            history.go(-(nivelHistoricoAtual() + 1));
+            sairPeloHistorico(nivelHistoricoAtual());
             return;
         }
         criarEntradaHistorico();
@@ -204,8 +218,7 @@ $(document).ready(function () {
             $formSaida[0].submit();
         } else if (tipoSaida === 'voltar') {
             e.preventDefault();
-            // Volta as entradas extras criadas por nos e mais a da propria tela.
-            history.go(-(nivelSentinela + 1));
+            sairPeloHistorico(nivelSentinela);
         }
     });
 
