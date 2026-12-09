@@ -5,6 +5,7 @@ $(document).ready(function () {
     var emEdicao = $form.data('modo') === 'edicao';
     var urlConsulta = String($form.data('url-consulta') || '');
     var urlSalvar = String($form.attr('action') || '');
+    var urlVoltar = String($form.data('url-voltar') || '');
 
     var $btnSalvar = $('#btn-salvar-grupo');
     var $spinnerSalvar = $('#spinner-salvar-grupo');
@@ -292,7 +293,6 @@ $(document).ready(function () {
     var $mensagemErro = $('#mensagem-erro-consulta-grupo');
     var $btnTentarNovamente = $('#btn-tentar-novamente-consulta');
     var $containerFormulario = $('#container-formulario-edicao');
-    var $alertaSucesso = $('#alerta-sucesso-formulario-grupo');
     var $alertaErro = $('#alerta-erro-formulario-grupo');
 
     // As respostas JSON trazem o token CSRF regenerado; sem ele, o próximo envio seria recusado.
@@ -427,7 +427,6 @@ $(document).ready(function () {
     }
 
     function limparMensagensEnvio() {
-        $alertaSucesso.addClass('d-none');
         $alertaErro.addClass('d-none');
         $campoNome.removeClass('is-invalid');
         $campoDescricao.removeClass('is-invalid');
@@ -487,11 +486,10 @@ $(document).ready(function () {
                 return;
             }
 
-            $('#nome-grupo-cabecalho').text($campoNome.val().trim());
-            $('#mensagem-sucesso-formulario-grupo').text(resposta.mensagem || 'Grupo atualizado com sucesso.');
-            $alertaSucesso.removeClass('d-none');
-            estadoInicial = capturarEstado();
+            // Como na criação, depois de salvar volta para a lista, que exibe a mensagem de sucesso.
             alteracoesPendentes = false;
+            enviando = true;
+            window.location.assign(urlVoltar);
         }).fail(function (xhr) {
             var json = xhr.responseJSON || null;
             atualizarCsrf(json);
@@ -500,6 +498,7 @@ $(document).ready(function () {
                 : 'Não foi possível salvar as alterações. Tente novamente.';
             exibirErroEnvio(mensagem, json && json.erros);
         }).always(function () {
+            if (enviando) return;
             // Em erro, o formulário mantém o que foi digitado e o aviso de saída continua ativo.
             salvandoEdicao = false;
             mostrarSalvando(false);
