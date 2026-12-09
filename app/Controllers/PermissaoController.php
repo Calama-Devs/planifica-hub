@@ -7,13 +7,14 @@ namespace App\Controllers;
 use App\Controllers\Traits\RespostaAdministrativaTrait;
 use App\Exceptions\IdentificadorGrupoInvalidoException;
 use App\Services\PermissaoService;
+use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Shield\Entities\User;
 use Throwable;
 
 /**
- * Tela de Grupos e permissões (listagem server-side e formulário de criação de grupo).
+ * Tela de Grupos e permissões (listagem server-side e formulários de criação e edição de grupo).
  *
  * As rotas exigem `session` e a permissão de cada operação.
  */
@@ -70,6 +71,33 @@ class PermissaoController extends BaseController
             'errosCampos'            => session('errors') ?? [],
             'urlSalvar'              => url_to('permissoes.grupos.salvar'),
             'urlVoltar'              => url_to($operador?->can('grupos.consultar') ? 'permissoes.index' : 'dashboard'),
+        ]);
+    }
+
+    /**
+     * Página de edição de grupo. Os dados atuais são carregados pelo JS na rota de consulta,
+     * e o envio usa a rota de atualização; as duas repetem a autorização no servidor.
+     */
+    public function editarGrupo(string $identificador): string
+    {
+        $slug = trim(rawurldecode($identificador));
+        if (preg_match('/\A[a-zA-Z0-9._-]{1,100}\z/', $slug) !== 1) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+
+        $operador       = auth()->user();
+        $slugCodificado = rawurlencode($slug);
+
+        return view('permissao/editar_grupo', [
+            'identificadorGrupo'   => $slug,
+            'modoEdicao'           => true,
+            'rotuloBotaoSalvar'    => 'Salvar alterações',
+            'categoriasPermissoes' => $this->permissaoService->listarPermissoesPorCategoria($operador),
+            'urlConsultar'         => url_to('permissoes.grupos.consultar', $slugCodificado),
+            'urlSalvar'            => url_to('permissoes.grupos.atualizar', $slugCodificado),
+            'urlVoltar'            => url_to($operador?->can('grupos.consultar') ? 'permissoes.index' : 'dashboard'),
+            'versaoCss'            => $this->versaoAsset('assets/css/permissao/formulario_grupo.css'),
+            'versaoJs'             => $this->versaoAsset('assets/js/permissao/formulario_grupo.js'),
         ]);
     }
 
@@ -153,7 +181,7 @@ class PermissaoController extends BaseController
                 static function (array $grupo): array {
                     $slug              = rawurlencode($grupo['identificador']);
                     $grupo['destinos'] = [
-                        'editar'      => site_url('admin/permissoes/grupos/' . $slug . '/editar'),
+                        'editar'      => url_to('permissoes.grupos.editar', $slug),
                         'integrantes' => site_url('admin/permissoes/grupos/' . $slug . '/integrantes'),
                     ];
 
