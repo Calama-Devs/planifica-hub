@@ -30,8 +30,8 @@
     <?php endif ?>
 <?php endif ?>
 <?php if ($podeVerConvites) : ?>
-<?= $this->include('acesso/modals/modal-reenviar-convite') ?>
-<?= $this->include('acesso/modals/modal-convites') ?>
+    <?= $this->include('acesso/modals/modal-reenviar-convite') ?>
+    <?= $this->include('acesso/modals/modal-convites') ?>
 <?php endif ?>
 
 <div class="page-header mb-3">
@@ -66,16 +66,16 @@
                     <?php endif ?>
 
                      <?php if ($podeConsultarContas) : ?>
-                        <?php if ($situacao === 'inativos') : ?>
+                            <?php if ($situacao === 'inativos') : ?>
                             <a href="<?= esc(url_to('acessos.index'), 'attr') ?>?situacao=ativos" class="btn btn-secondary btn-icon-text">
                                 <i class="mdi mdi-account-check btn-icon-prepend" aria-hidden="true"></i> Usuários Ativos
                             </a>
-                        <?php else : ?>
+                            <?php else : ?>
                             <a href="<?= esc(url_to('acessos.index'), 'attr') ?>?situacao=inativos" class="btn btn-secondary btn-icon-text">
                                 <i class="mdi mdi-account-off btn-icon-prepend" aria-hidden="true"></i> Usuários Inativos
                             </a>
-                        <?php endif ?>
-                    <?php endif ?>
+                            <?php endif ?>
+                     <?php endif ?>
 
                     <?php if ($podeVerConvites) : ?>
                         <button type="button" class="btn btn-secondary btn-icon-text"
