@@ -23,6 +23,10 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
         'filter' => 'permission:contas.reativar',
     ]);
 
+    $routes->group('admin/auditoria', ['filter' => 'permission:acessos.administrar'], static function (RouteCollection $routes): void {
+        $routes->get('/', 'AuditoriaController::index', ['as' => 'auditoria.index']);
+    });
+
     $routes->group('admin/permissoes', static function (RouteCollection $routes): void {
         $routes->get('/', 'PermissaoController::index', [
             'as'     => 'permissoes.index',
