@@ -128,6 +128,6 @@ class Email extends BaseConfig
     {
         parent::__construct();
 
-        $this->SMTPPass = env('SMTP_PASSWORD', $this->SMTPPass);; // Carrega a senha do SMTP do arquivo .env
+        $this->SMTPPass = env('SMTP_PASSWORD', $this->SMTPPass); // Carrega a senha do SMTP do arquivo .env
     }
 }
