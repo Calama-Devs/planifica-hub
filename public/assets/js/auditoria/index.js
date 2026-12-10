@@ -149,17 +149,27 @@ $(document).ready(function () {
         $btnToggle.find('i').toggleClass('mdi-chevron-up', aberto).toggleClass('mdi-chevron-down', !aberto);
     });
 
+    function limparCampo($campo) {
+        if ($campo.is('select')) {
+            $campo.prop('selectedIndex', 0).trigger('change');
+        } else {
+            $campo.val('');
+        }
+    }
+
     $listaChips.on('click', '.auditoria-chip-remover', function () {
         var nome = $(this).data('campo-filtro');
-        $(this).closest('.auditoria-chip').remove();
-        if (nome) $form.find('[name="' + nome + '"]').val('');
-        atualizarVisibilidadeChips();
+        if (nome) {
+            limparCampo($form.find('[name="' + nome + '"]'));
+        }
+        renderizarChips();
     });
 
     $('#auditoria-limpar').on('click', function () {
-        $form.find('[data-rotulo-filtro]').val('');
-        $listaChips.empty();
-        atualizarVisibilidadeChips();
+        $form.find('[data-rotulo-filtro]').each(function () {
+            limparCampo($(this));
+        });
+        renderizarChips();
     });
 
     $form.on('submit', function (e) {
