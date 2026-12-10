@@ -67,6 +67,10 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
             'as'     => 'acessos.listar',
             'filter' => 'permission:contas.consultar',
         ]);
+        $routes->post('(:num)/solicitar-redefinicao-senha', 'RedefinirSenhaContrller::solicitarPeloAdmin/$1', [
+            'as'        => 'acessos.solicitar_redefinicao_senha',
+            'filter'    => 'permission:contas.redefinir_senha',
+        ]);
     });
 
     $routes->post('admin/convites', 'ConviteController::emitir', ['as' => 'convites.emitir', 'filter' => 'permission:contas.criar']);
