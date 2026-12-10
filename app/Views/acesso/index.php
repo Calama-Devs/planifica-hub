@@ -117,6 +117,9 @@
                            <?php if ($podeReativarConta) : ?>
                                data-url-reativar="<?= esc(url_to('contas.reativar', 999999999), 'attr') ?>"
                            <?php endif ?>
+                           <?php if ($podeRedefinirSenha ?? false) : ?>
+                               data-url-resetar="<?= esc(url_to('acessos.solicitar_redefinicao_senha', 999999999), 'attr') ?>"
+                           <?php endif ?>
                            data-pode-administrar-acessos="<?= $podeAdministrarAcessos ? 'true' : 'false' ?>"
                            data-situacao="<?= esc($situacao, 'attr') ?>"
                            data-traducao="<?= esc(base_url('assets/js/traducao-dataTable/pt_br.json'), 'attr') ?>">
