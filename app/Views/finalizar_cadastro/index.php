@@ -15,7 +15,7 @@
             <!-- Identidade Visual Institucional -->
             <div class="mb-4 text-center">
                 <div class="d-flex align-items-center justify-content-center mb-3">
-                    <img src="<?= base_url('assets/images/logo-ifro-mini.png') ?>" alt="Logo IFRO" class="me-2 finalizar-cadastro-logo">
+                    <img src="<?= esc(url_asset_versionado('assets/images/logo-ifro-mini.png'), 'attr') ?>" alt="Logo IFRO" class="me-2 finalizar-cadastro-logo">
                     <div class="text-start">
                         <h4 class="text-white mb-0 fw-bold">PlanIFica</h4>
                         <small class="text-muted">Acesso ao Sistema</small>

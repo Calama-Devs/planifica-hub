@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="<?= esc(url_asset_versionado('assets/css/custom.css'), 'attr') ?>">
     <?= $this->renderSection('estilos') ?>
 
-    <link rel="shortcut icon" href="<?= base_url('assets/images/logo-ifro-mini.png') ?>">
+    <link rel="shortcut icon" href="<?= esc(url_asset_versionado('assets/images/logo-ifro-mini.png'), 'attr') ?>">
 </head>
 <body>
     <div class="container-scroller">

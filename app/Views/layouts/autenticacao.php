@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
     <?= csrf_meta() ?>
     <title><?= $this->renderSection('titulo') ?: $this->renderSection('title') ?> | PlanIFica</title>
-    <link rel="shortcut icon" href="<?= base_url('assets/images/logo-ifro-mini.png') ?>">
+    <link rel="shortcut icon" href="<?= esc(url_asset_versionado('assets/images/logo-ifro-mini.png'), 'attr') ?>">
 
     <link rel="stylesheet" href="<?= esc(url_asset_versionado('assets/vendor/mdi/css/materialdesignicons.min.css'), 'attr') ?>">
     <link rel="stylesheet" href="<?= esc(url_asset_versionado('assets/css/modern-vertical/style.css'), 'attr') ?>">
