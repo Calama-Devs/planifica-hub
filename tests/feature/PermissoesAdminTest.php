@@ -48,8 +48,12 @@ final class PermissoesAdminTest extends CIUnitTestCase
 
     protected function tearDown(): void
     {
-        $this->db->table('grupos_permissoes')->emptyTable();
-        $this->db->table('grupos')->emptyTable();
+        foreach (['grupos_permissoes', 'grupos'] as $tabela) {
+            if ($this->db->tableExists($tabela)) {
+                $this->db->table($tabela)->emptyTable();
+            }
+        }
+
         $_SESSION = [];
 
         if ($this->db->tableExists('eventos_auditoria')) {

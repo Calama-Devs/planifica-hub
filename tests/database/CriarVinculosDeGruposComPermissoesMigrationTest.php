@@ -25,9 +25,24 @@ final class CriarVinculosDeGruposComPermissoesMigrationTest extends CIUnitTestCa
 
         $this->banco = Database::connect('tests', false);
         $migracoes = new MigrationRunner(new Migrations(), $this->banco);
-        foreach (['CodeIgniter\Shield', 'CodeIgniter\Settings', 'App'] as $namespace) {
+        foreach (['CodeIgniter\Shield', 'CodeIgniter\Settings'] as $namespace) {
             $this->assertTrue($migracoes->setNamespace($namespace)->latest());
         }
+
+        // Os testes exercitam o esquema com as duas versões da chave de grupo.
+        $arquivos = [
+            '2026-11-05-150507_CriarTabelaPermissoes.php',
+            '2026-11-27-142942_CriarTabelaGrupos.php',
+            '2026-11-27-153000_AmpliaIdentificadorGrupos.php',
+            '2026-11-30-100000_AdicionarDadosDeCadastroAosGrupos.php',
+            '2026-11-30-100100_CriarVinculosDeGruposComPermissoes.php',
+            '2026-11-30-160000_AdicionaNomeNormalizadoAosGrupos.php',
+            '2026-11-30-164200_AdicionaChaveNumericaAosGrupos.php',
+        ];
+        foreach ($arquivos as $arquivo) {
+            $this->assertTrue($migracoes->force(APPPATH . 'Database/Migrations/' . $arquivo, 'App'));
+        }
+
         $this->migracao = new CriarVinculosDeGruposComPermissoes(Database::forge($this->banco));
     }
 
