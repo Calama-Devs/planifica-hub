@@ -140,11 +140,8 @@ class PermissaoService
                 return 'Uma ou mais permissões informadas não existem.';
             }
 
-            if (
-                ! $this->podeAtribuirPermissaoNoCatalogo($user, $permissao)
-                && ! in_array($permissao, $permissoesAtuais, true)
-            ) {
-                return 'Você não pode conceder esta permissão.';
+            if (! $user->can($permissao) && ! in_array($permissao, $permissoesAtuais, true)) {
+                return 'Você não pode conceder uma permissão que não possui.';
             }
         }
 
@@ -161,12 +158,12 @@ class PermissaoService
     {
         $permissoesFinais = [];
         foreach ($permissoesAtuais as $permissao) {
-            if (! $this->podeAtribuirPermissaoNoCatalogo($user, $permissao)) {
+            if (! $user->can($permissao)) {
                 $permissoesFinais[] = $permissao;
             }
         }
         foreach ($permissoesRecebidas as $permissao) {
-            if ($this->podeAtribuirPermissaoNoCatalogo($user, $permissao)) {
+            if ($user->can($permissao)) {
                 $permissoesFinais[] = $permissao;
             }
         }
@@ -490,7 +487,7 @@ class PermissaoService
     {
         $permissoes              = $this->listarPermissoes();
         $agrupadas               = [];
-        $podeSelecionarPermissoes = $operador !== null && $operador->can('grupos.editar');
+        $podeSelecionarPermissoes = $operador !== null && $operador->can('grupos.criar');
 
         foreach ($permissoes as $permissao) {
             $identificador = (string) ($permissao['identificador'] ?? '');
@@ -763,10 +760,7 @@ class PermissaoService
     {
         $operador = auth()->user();
 
-        if (
-            $operador instanceof User
-            && ($operador->can('grupos.consultar') || ($acao === 'consultar_grupo' && $operador->can('grupos.editar')))
-        ) {
+        if ($operador instanceof User && $operador->can('grupos.consultar')) {
             return;
         }
 

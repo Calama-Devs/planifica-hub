@@ -92,7 +92,7 @@ class AuthGroups extends ShieldAuthGroups
         'contas.reativar'     => 'Reativar contas de usuário',
         'acessos.administrar' => 'Conceder e remover grupos e permissões das contas de usuário',
         'grupos.consultar'    => 'Consultar grupos e a quantidade de integrantes',
-        'grupos.criar'        => 'Permissão histórica de criação de grupos (sem operação disponível)',
+        'grupos.criar'        => 'Permissão histórica usada na seleção do catálogo de grupos',
         'grupos.editar'       => 'Editar o nome e a descrição de grupos',
         'grupos.desativar'    => 'Desativar grupos ativos',
         'grupos.reativar'     => 'Reativar grupos inativos',
