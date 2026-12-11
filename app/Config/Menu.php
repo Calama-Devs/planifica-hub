@@ -29,21 +29,12 @@ class Menu extends BaseConfig
         ],
 
         [
-            'categoria'     => 'Menu',
-            'titulo'        => 'Sobre',
-            'rota'          => 'sobre',
-            'padraoAtivo'   => 'sobre*',
-            'icone'         => 'mdi mdi-information-outline text-info',
-            'permissao'     => null,
-        ],
-
-        [
             'categoria'     => 'Administração',
             'titulo'        => 'Permissões',
             'rota'          => 'permissoes.index',
             'padraoAtivo'   => 'admin/permissoes*',
             'icone'         => 'mdi mdi-shield-key-outline text-warning',
-            'permissao'     => 'acessos.administrar',
+            'permissao'     => 'grupos.consultar',
         ],
 
         [
@@ -52,6 +43,15 @@ class Menu extends BaseConfig
             'rota'          => 'acessos.index',
             'padraoAtivo'   => 'admin/acessos*',
             'icone'         => 'mdi mdi-account-key text-warning',
+            'permissao'     => ['contas.consultar', 'contas.criar'],
+        ],
+
+        [
+            'categoria'     => 'Administração',
+            'titulo'        => 'Auditoria',
+            'rota'          => 'auditoria.index',
+            'padraoAtivo'   => 'admin/auditoria*',
+            'icone'         => 'mdi mdi-history text-white',
             'permissao'     => 'acessos.administrar',
         ],
     ];

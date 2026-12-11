@@ -13,7 +13,10 @@ declare(strict_types=1);
 
 namespace Config;
 
+use App\Models\GrupoModel;
+use App\Models\GrupoPermissaoModel;
 use CodeIgniter\Shield\Config\AuthGroups as ShieldAuthGroups;
+use Throwable;
 
 class AuthGroups extends ShieldAuthGroups
 {
@@ -47,7 +50,7 @@ class AuthGroups extends ShieldAuthGroups
         ],
         'admin' => [
             'title'       => 'Administrador de contas',
-            'description' => 'Pode consultar e criar contas, mas não administrar grupos e permissões.',
+            'description' => 'Pode consultar, criar e editar dados de contas, mas não administrar grupos e permissões.',
         ],
         'developer' => [
             'title'       => 'Desenvolvedor',
@@ -67,8 +70,13 @@ class AuthGroups extends ShieldAuthGroups
      * --------------------------------------------------------------------
      * Permissions
      * --------------------------------------------------------------------
-     * Catálogo de permissões do sistema. O Shield recusa qualquer permissão
-     * que não esteja listada aqui.
+     * Catálogo de permissões do sistema, complementado pelas permissões
+     * ativas da tabela `permissoes` no carregamento da configuração.
+     *
+     * Ao adicionar uma permissão nativa, declare o identificador e a descrição
+     * em `$permissions` e inclua o mesmo identificador em `PERMISSOES_NATIVAS`
+     * e em `$matrix['superadmin']`. O registro no banco só amplia o catálogo:
+     * a concessão ao SuperAdmin vem da matriz, mesmo se o registro já existir.
      *
      * Identificadores no formato `contexto.acao`, em minúsculas e sem acento.
      * Depois de integrados, não devem ser renomeados: o código e os vínculos
@@ -78,7 +86,19 @@ class AuthGroups extends ShieldAuthGroups
     public array $permissions = [
         'contas.consultar'    => 'Consultar a lista e os dados das contas de usuário',
         'contas.criar'        => 'Criar novas contas de usuário',
+        'contas.editar'       => 'Editar nome de outras contas e solicitar troca excepcional do e-mail com justificativa, '
+            . 'efetivada após confirmação no novo endereço',
+        'contas.desativar'    => 'Desativar contas de usuário',
+        'contas.reativar'     => 'Reativar contas de usuário',
         'acessos.administrar' => 'Conceder e remover grupos e permissões das contas de usuário',
+        'grupos.consultar'    => 'Consultar grupos e a quantidade de integrantes',
+        'grupos.criar'        => 'Criar grupos de usuários',
+        'grupos.editar'       => 'Editar o nome e a descrição de grupos',
+        'grupos.desativar'    => 'Desativar grupos ativos',
+        'grupos.reativar'     => 'Reativar grupos inativos',
+        'grupos.permissoes_contas'  => 'Atribuir permissões de contas ao criar grupos de usuários',
+        'grupos.permissoes_acessos' => 'Atribuir permissões de acessos ao criar grupos de usuários',
+        'grupos.permissoes_grupos'  => 'Atribuir permissões de grupos ao criar grupos de usuários',
     ];
 
     /**
@@ -94,22 +114,78 @@ class AuthGroups extends ShieldAuthGroups
         'superadmin' => [
             'contas.consultar',
             'contas.criar',
+            'contas.editar',
+            'contas.desativar',
+            'contas.reativar',
             'acessos.administrar',
+            'grupos.consultar',
+            'grupos.criar',
+            'grupos.permissoes_contas',
+            'grupos.permissoes_acessos',
+            'grupos.permissoes_grupos',
+            'grupos.editar',
+            'grupos.desativar',
+            'grupos.reativar',
         ],
         'admin' => [
             'contas.consultar',
             'contas.criar',
+            'contas.editar',
         ],
         'developer' => [],
         'user'      => [],
         'beta'      => [],
     ];
 
+    /** @var array<string, true> */
+    private array $identificadoresNativos;
+
     public function __construct()
     {
         parent::__construct();
 
+        $this->identificadoresNativos = array_fill_keys([...array_keys($this->groups), ...array_keys($this->matrix)], true);
         $this->carregarPermissoes();
+        $this->carregarGruposCadastrados();
+    }
+
+    public function identificadorNativo(string $identificador): bool
+    {
+        return isset($this->identificadoresNativos[$identificador]);
+    }
+
+    public function carregarGruposCadastrados(): void
+    {
+        try {
+            $banco = db_connect();
+            if (! $banco->tableExists('grupos_permissoes')) {
+                return;
+            }
+
+            $grupoModel = new GrupoModel($banco);
+            $grupos = $grupoModel->obterMapaGrupos();
+            $matriz = (new GrupoPermissaoModel($banco))
+                ->mapearPermissoesAtivasPorGrupo($grupoModel->temChavePrimariaNumerica());
+
+            foreach ($grupos as $identificador => $grupo) {
+                if (
+                    ($grupo['nome'] ?? null) === null
+                    || ! $grupo['ativo']
+                    || isset($this->groups[$identificador])
+                    || isset($this->matrix[$identificador])
+                ) {
+                    continue;
+                }
+
+                $this->groups[$identificador] = [
+                    'title'       => $grupo['nome'],
+                    'description' => $grupo['descricao'] ?? '',
+                ];
+                $this->matrix[$identificador] = $matriz[$identificador] ?? [];
+            }
+        } catch (Throwable $erro) {
+            log_message('error', 'Falha ao carregar os grupos do Shield ({tipo}).', ['tipo' => $erro::class]);
+        }
     }
 
     /**
@@ -118,7 +194,18 @@ class AuthGroups extends ShieldAuthGroups
     private const PERMISSOES_NATIVAS = [
         'contas.consultar',
         'contas.criar',
+        'contas.editar',
+        'contas.desativar',
+        'contas.reativar',
         'acessos.administrar',
+        'grupos.consultar',
+        'grupos.criar',
+        'grupos.editar',
+        'grupos.desativar',
+        'grupos.reativar',
+        'grupos.permissoes_contas',
+        'grupos.permissoes_acessos',
+        'grupos.permissoes_grupos',
     ];
 
     /**

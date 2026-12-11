@@ -5,7 +5,7 @@
 <?= $this->section('pageStyles') ?>
 <link
     rel="stylesheet"
-    href="<?= base_url('assets/css/recuperacao-senha.css?v=' . filemtime(FCPATH . 'assets/css/recuperacao-senha.css')) ?>"
+    href="<?= esc(url_asset_versionado('assets/css/recuperacao-senha.css'), 'attr') ?>"
 >
 <?= $this->endSection() ?>
 
@@ -16,7 +16,7 @@
 
         <header class="recuperacao-senha-cabecalho">
             <div>
-                <div class="recuperacao-senha-marca">PLANIFICAHUB</div>
+                <div class="recuperacao-senha-marca">PLANIFICA</div>
                 <h1 id="titulo-recuperacao" class="recuperacao-senha-titulo">Recuperação de senha</h1>
             </div>
         </header>
@@ -71,7 +71,6 @@
         </div>
 
         <footer class="recuperacao-senha-rodape">
-            Lembrou sua senha?
             <a class="recuperacao-senha-link" href="<?= url_to('login') ?>">Voltar para o login</a>
         </footer>
     </section>
@@ -79,5 +78,5 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('pageScripts') ?>
-<script src="<?= esc(base_url('assets/js/redefinir-senha.js')) ?>" data-script-envio-unico="true"></script>
+<script src="<?= esc(url_asset_versionado('assets/js/redefinir-senha.js'), 'attr') ?>" data-script-envio-unico="true"></script>
 <?= $this->endSection() ?>
