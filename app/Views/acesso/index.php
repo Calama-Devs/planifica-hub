@@ -3,8 +3,8 @@
 <?= $this->section('titulo') ?>Gerenciamento de Usuários<?= $this->endSection() ?>
 
 <?= $this->section('estilos') ?>
-<link rel="stylesheet" href="<?= esc(base_url('assets/vendor/datatables.net-bs4/dataTables.bootstrap4.css'), 'attr') ?>">
-<link rel="stylesheet" href="<?= esc(base_url('assets/css/acesso/index.css'), 'attr') ?>?v=<?= filemtime(FCPATH . 'assets/css/acesso/index.css') ?>">
+<link rel="stylesheet" href="<?= esc(url_asset_versionado('assets/vendor/datatables.net-bs4/dataTables.bootstrap4.css'), 'attr') ?>">
+<link rel="stylesheet" href="<?= esc(url_asset_versionado('assets/css/acesso/index.css'), 'attr') ?>">
 <?= $this->endSection() ?>
 
 <?= $this->section('conteudo') ?>
@@ -122,7 +122,7 @@
                            <?php endif ?>
                            data-pode-administrar-acessos="<?= $podeAdministrarAcessos ? 'true' : 'false' ?>"
                            data-situacao="<?= esc($situacao, 'attr') ?>"
-                           data-traducao="<?= esc(base_url('assets/js/traducao-dataTable/pt_br.json'), 'attr') ?>">
+                           data-traducao="<?= esc(url_asset_versionado('assets/js/traducao-dataTable/pt_br.json'), 'attr') ?>">
                         <thead>
                             <tr>
                                 <th scope="col" class="coluna-nome">Nome</th>
@@ -144,11 +144,11 @@
 
 <?= $this->section('scripts') ?>
 <?php if ($podeConsultarContas) : ?>
-<script src="<?= esc(base_url('assets/vendor/datatables.net/jquery.dataTables.js'), 'attr') ?>"></script>
-<script src="<?= esc(base_url('assets/vendor/datatables.net-bs4/dataTables.bootstrap4.js'), 'attr') ?>"></script>
+<script src="<?= esc(url_asset_versionado('assets/vendor/datatables.net/jquery.dataTables.js'), 'attr') ?>"></script>
+<script src="<?= esc(url_asset_versionado('assets/vendor/datatables.net-bs4/dataTables.bootstrap4.js'), 'attr') ?>"></script>
 <?php endif ?>
-<script src="<?= esc(base_url('assets/js/acesso/index.js'), 'attr') ?>?v=<?= filemtime(FCPATH . 'assets/js/acesso/index.js') ?>"></script>
+<script src="<?= esc(url_asset_versionado('assets/js/acesso/index.js'), 'attr') ?>"></script>
 <?php if ($podeVerConvites) : ?>
-<script src="<?= esc(base_url('assets/js/acesso/convites.js'), 'attr') ?>?v=<?= filemtime(FCPATH . 'assets/js/acesso/convites.js') ?>"></script>
+<script src="<?= esc(url_asset_versionado('assets/js/acesso/convites.js'), 'attr') ?>"></script>
 <?php endif ?>
 <?= $this->endSection() ?>
