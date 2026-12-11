@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Exceptions\FalhaEnvioConfirmacaoEmailException;
 use App\Models\AuditoriaEdicaoContaModel;
+use App\Models\EventoAuditoriaModel;
 use App\Models\UsuarioAutenticacaoModel;
 use App\Validation\ValidadorNomeCompleto;
 use CodeIgniter\Database\BaseConnection;
@@ -26,6 +27,7 @@ class EdicaoContaService
 
     private UserModel $contas;
     private AuditoriaEdicaoContaModel $auditoria;
+    private AuditoriaService $auditoriaCentral;
     private BaseConnection $banco;
     private ConfirmacaoOperacaoService $confirmacao;
     private ConfirmacaoEmailContaService $confirmacaoEmail;
@@ -40,6 +42,9 @@ class EdicaoContaService
         $this->contas = $contas ?? model(UsuarioAutenticacaoModel::class);
         $this->auditoria = $auditoria ?? model(AuditoriaEdicaoContaModel::class);
         $this->banco = $banco ?? db_connect();
+        $this->auditoriaCentral = new AuditoriaService(
+            new EventoAuditoriaModel($this->banco)
+        );
         $this->confirmacao = $confirmacao ?? service('confirmacaoOperacaoService');
         $this->confirmacaoEmail = $confirmacaoEmail ?? service('confirmacaoEmailContaService');
     }
@@ -222,6 +227,18 @@ class EdicaoContaService
                 if (! $auditado) {
                     throw new \RuntimeException('Falha ao registrar auditoria do nome.');
                 }
+                $this->auditoriaCentral->registrar([
+                    'modulo'        => 'contas',
+                    'acao'          => 'alterar_nome_conta',
+                    'entidade_tipo' => 'conta',
+                    'entidade_id'   => (string) $contaId,
+                    'descricao'     => sprintf(
+                        'Nome de exibição alterado de "%s" para "%s".',
+                        $nomeAtual,
+                        $nome
+                    ),
+                    'resultado'     => 'concluida',
+                ]);
             }
 
             if ($alterarEmail) {
