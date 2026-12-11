@@ -8,7 +8,7 @@
                     <tr><td style="background-color: #0090e7; font-size: 0; height: 5px; line-height: 0;">&nbsp;</td></tr>
                     <tr>
                         <td style="border-bottom: 1px solid #2c303a; font-family: Arial, Helvetica, sans-serif; padding: 28px 36px 24px;">
-                            <img src="<?= esc(base_url('assets/images/logo-ifro-mini.png'), 'attr') ?>" alt="IFRO" width="36" style="display: block; height: auto; margin-bottom: 16px;">
+                            <img src="<?= esc(url_asset_versionado('assets/images/logo-ifro-mini.png'), 'attr') ?>" alt="IFRO" width="36" style="display: block; height: auto; margin-bottom: 16px;">
                             <div style="color: #0090e7; font-size: 13px; font-weight: 700; letter-spacing: 2px; margin-bottom: 9px;">PLANIFICA-HUB</div>
                             <div style="color: #ffffff; font-size: 25px; font-weight: 700; line-height: 1.3;">Convite para cadastro</div>
                         </td>
