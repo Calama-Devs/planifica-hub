@@ -124,27 +124,10 @@ final class PermissoesAdminTest extends CIUnitTestCase
     public function testRotasAntigasDeCadastroNaoCriamNemAlteramGrupos(): void
     {
         $superadmin = $this->criarUsuario('superadmin');
-        $identificador = $this->criarGrupoCadastradoInativo();
-        $this->db->table('grupos')->where('identificador', $identificador)->update([
-            'identificador' => 'novo',
-            'ativo'         => true,
-        ]);
-        config(AuthGroups::class)->carregarGruposCadastrados();
-        $superadmin->addGroup('novo');
-
         $this->actingAs($superadmin);
-        service('auditoriaService')->registrar([
-            'modulo'        => 'permissoes',
-            'acao'          => 'criar_grupo',
-            'entidade_tipo' => 'grupo',
-            'entidade_id'   => 'novo',
-            'resultado'     => 'concluida',
-            'descricao'     => 'Evento histórico de cadastro de grupo.',
-        ]);
-
         $antes = [];
-        foreach (['grupos', 'grupos_permissoes', 'auth_groups_users', 'eventos_auditoria'] as $tabela) {
-            $antes[$tabela] = $this->db->table($tabela)->get()->getResultArray();
+        foreach (['grupos', 'grupos_permissoes', 'auth_groups_users'] as $tabela) {
+            $antes[$tabela] = $this->db->table($tabela)->countAllResults();
         }
 
         $url = 'admin/permissoes/grupos/novo';
@@ -156,9 +139,47 @@ final class PermissoesAdminTest extends CIUnitTestCase
             csrf_token() => csrf_hash(),
         ])->assertStatus(404);
 
-        foreach ($antes as $tabela => $registros) {
-            $this->assertSame($registros, $this->db->table($tabela)->get()->getResultArray());
+        foreach ($antes as $tabela => $total) {
+            $this->assertSame($total, $this->db->table($tabela)->countAllResults());
         }
+        $this->dontSeeInDatabase('grupos', ['identificador' => 'novo']);
+        $this->dontSeeInDatabase('eventos_auditoria', ['acao' => 'criar_grupo', 'resultado' => 'concluida']);
+    }
+
+    public function testGrupoExistenteComIdentificadorNovoContinuaConsultavelEEditavel(): void
+    {
+        $identificador = $this->criarGrupoCadastradoInativo();
+        $this->db->table('grupos')->where('identificador', $identificador)->update([
+            'identificador' => 'novo',
+            'ativo'         => true,
+        ]);
+        config(AuthGroups::class)->carregarGruposCadastrados();
+
+        $superadmin = $this->criarUsuario('superadmin');
+        $superadmin->addGroup('novo');
+        $this->actingAs($superadmin);
+
+        $url = 'admin/permissoes/grupos/novo';
+        $consulta = $this->withSession()->get($url);
+        $consulta->assertOK();
+        $this->assertSame('novo', json_decode($consulta->getJSON(), true)['data']['identificador']);
+        $this->withSession()->get($url . '/editar')->assertOK();
+
+        $this->withSession()->post($url, [
+            'nome'       => 'Grupo Atualizado',
+            'descricao'  => 'Grupo existente editado.',
+            'permissoes' => ['contas.consultar', 'contas.editar'],
+            csrf_token() => csrf_hash(),
+        ])->assertOK();
+
+        $this->assertSame('Grupo Atualizado', setting('AuthGroups.groups')['novo']['title']);
+        $this->assertContains('contas.editar', setting('AuthGroups.matrix')['novo']);
+        $this->seeInDatabase('auth_groups_users', ['user_id' => $superadmin->id, 'group' => 'novo']);
+        $this->seeInDatabase('eventos_auditoria', [
+            'acao'       => 'editar_grupo',
+            'entidade_id' => 'novo',
+            'resultado'   => 'concluida',
+        ]);
     }
 
     public function testVisitanteNaoAcessaPaginaEditarGrupo(): void

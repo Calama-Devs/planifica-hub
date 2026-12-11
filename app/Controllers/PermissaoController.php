@@ -175,15 +175,6 @@ class PermissaoController extends BaseController
     public function atualizarGrupo(string $identificador): ResponseInterface
     {
         $slug = trim(rawurldecode($identificador));
-        if ($slug === 'novo') {
-            return $this->responderOperacaoAdministrativa([
-                'sucesso'  => false,
-                'tipo'     => 'nao_encontrado',
-                'codigo'   => 'GRUPO_NAO_ENCONTRADO',
-                'mensagem' => 'Grupo não encontrado.',
-            ], 404);
-        }
-
         $dados = $this->request->getJSON(true);
         if (! is_array($dados)) {
             $dados = $this->request->getPost();
@@ -381,9 +372,7 @@ class PermissaoController extends BaseController
         }
 
         try {
-            $grupo = trim(rawurldecode($identificador)) === 'novo'
-                ? null
-                : $this->permissaoService->buscarGrupoPorIdentificador($identificador);
+            $grupo = $this->permissaoService->buscarGrupoPorIdentificador($identificador);
 
             if ($grupo === null) {
                 return $this->response->setStatusCode(404)->setJSON([
