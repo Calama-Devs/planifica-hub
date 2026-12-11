@@ -5,6 +5,7 @@ $(document).ready(function () {
     var emEdicao = $form.data('modo') === 'edicao';
     var urlConsulta = String($form.data('url-consulta') || '');
     var urlSalvar = String($form.attr('action') || '');
+    var urlVoltar = String($form.data('url-voltar') || '');
 
     var $btnSalvar = $('#btn-salvar-grupo');
     var $spinnerSalvar = $('#spinner-salvar-grupo');
@@ -123,25 +124,48 @@ $(document).ready(function () {
 
     $('#accordion-permissoes').on('shown.bs.collapse hidden.bs.collapse', atualizarBotaoAlternar);
 
-    var $formLogout = $('#botao-sair').closest('form');
+    // Ao abrir, a tela e a ultima entrada do historico desta aba: o que vem antes
+    // dela (fora as entradas extras de um recarregamento) sao paginas anteriores.
+    var temPaginaAnterior = history.length - 1 - ((history.state && history.state.grupoNivel) || 0) > 0;
     var tipoSaida = 'link';
+    var $formSaida = $();
     var sentinelaVoltar = false;
     var nivelSentinela = 0;
 
+    // Todas as saidas da tela (links, menu, breadcrumb, Cancelar, Sair do topo e
+    // botao Voltar do navegador) passam por aqui e abrem o mesmo aviso.
     function abrirModalSaida(destino, tipo) {
         tipoSaida = tipo;
         $btnConfirmarSaida.attr('href', destino);
         bootstrap.Modal.getOrCreateInstance($modalSair[0]).show();
     }
 
+    function saidaPrecisaConfirmar() {
+        return alteracoesPendentes && !enviando;
+    }
+
     // Ao alterar o formulario, cria uma entrada extra no historico. Assim o
     // botao Voltar do navegador fica na tela e abre o mesmo aviso das outras saidas.
     // O nivel conta quantas entradas extras ja existem no historico (por exemplo,
     // se a pagina foi recarregada), para voltar a quantidade certa ao sair.
+    function nivelHistoricoAtual() {
+        return (history.state && history.state.grupoNivel) || 0;
+    }
+
     function criarEntradaHistorico() {
-        var base = (history.state && history.state.grupoNivel) || 0;
-        nivelSentinela = base + 1;
+        nivelSentinela = nivelHistoricoAtual() + 1;
         history.pushState({ grupoNivel: nivelSentinela }, '', location.href);
+    }
+
+    // Sai da tela pelo historico, pulando as entradas extras criadas por nos.
+    // Se nao houver pagina antes desta (tela aberta em uma aba nova), vai para
+    // o mesmo destino do Cancelar.
+    function sairPeloHistorico(entradasExtras) {
+        if (!temPaginaAnterior) {
+            location.assign(urlVoltar);
+            return;
+        }
+        history.go(-(entradasExtras + 1));
     }
 
     function registrarSentinelaVoltar() {
@@ -152,42 +176,56 @@ $(document).ready(function () {
 
     $(window).on('popstate', function () {
         if (!sentinelaVoltar || enviando) return;
-        if (!alteracoesPendentes) {
-            history.back();
+        if (!saidaPrecisaConfirmar()) {
+            // Sem alteracoes pendentes (ja salvas ou desfeitas): sai da tela com um
+            // unico clique, pulando as entradas extras criadas por nos.
+            sairPeloHistorico(nivelHistoricoAtual());
             return;
         }
         criarEntradaHistorico();
         abrirModalSaida('#', 'voltar');
     });
 
-    $('.link-saida-protegida, .sidebar a[href], .navbar a[href]').on('click', function (e) {
-        if (!alteracoesPendentes || enviando) return;
+    // Qualquer link que leve para fora da tela (menu lateral, logo, barra superior,
+    // breadcrumb, Cancelar, Meu perfil...). Abrir em nova aba nao sai da tela.
+    $(document).on('click', 'a[href]', function (e) {
+        if (!saidaPrecisaConfirmar() || e.isDefaultPrevented()) return;
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+
+        var $link = $(this);
+        var href = String($link.attr('href') || '');
+        if ($link.is($btnConfirmarSaida) || $link.is('[download], [data-bs-toggle]')) return;
+        if ($link.attr('target') && $link.attr('target') !== '_self') return;
+        if (href === '' || href.charAt(0) === '#' || /^javascript:/i.test(href)) return;
+
         e.preventDefault();
-        abrirModalSaida($(this).attr('href'), 'link');
+        abrirModalSaida(href, 'link');
     });
 
-    // O "Sair" do topo e um botao de formulario (logout), nao um link.
-    $formLogout.on('submit', function (e) {
-        if (!alteracoesPendentes || enviando) return;
+    // Formularios fora do grupo que saem da tela, como o "Sair" (logout) do topo.
+    $(document).on('submit', 'form', function (e) {
+        if (this === $form[0] || !saidaPrecisaConfirmar()) return;
         e.preventDefault();
-        abrirModalSaida('#', 'logout');
+        $formSaida = $(this);
+        abrirModalSaida('#', 'formulario');
     });
 
     $btnConfirmarSaida.on('click', function (e) {
         alteracoesPendentes = false;
-        if (tipoSaida === 'logout') {
+        if (tipoSaida === 'formulario') {
             e.preventDefault();
             // O envio direto mantem o POST com o token CSRF do formulario.
-            $formLogout[0].submit();
+            $formSaida[0].submit();
         } else if (tipoSaida === 'voltar') {
             e.preventDefault();
-            // Volta as entradas extras criadas por nos e mais a da propria tela.
-            history.go(-(nivelSentinela + 1));
+            sairPeloHistorico(nivelSentinela);
         }
     });
 
+    // Recarregar, fechar a aba ou digitar outro endereco: o navegador so permite
+    // o aviso nativo dele.
     $(window).on('beforeunload', function (e) {
-        if (!alteracoesPendentes || enviando) return undefined;
+        if (!saidaPrecisaConfirmar()) return undefined;
         e.preventDefault();
         return '';
     });
@@ -249,7 +287,15 @@ $(document).ready(function () {
     atualizarContadores();
     atualizarBotaoAlternar();
 
-    if (!emEdicao) return;
+    if (!emEdicao) {
+        // Quando o servidor devolve a tela com erro, os dados digitados voltam
+        // preenchidos e ainda nao foram salvos: a saida tambem deve avisar.
+        if ($campoNome.val().trim() !== '' || $campoDescricao.val().trim() !== ''
+            || $form.find('.checkbox-permissao:checked').length) {
+            marcarAlterado();
+        }
+        return;
+    }
 
     /* ---------- Edição de grupo ---------- */
 
@@ -260,7 +306,6 @@ $(document).ready(function () {
     var $mensagemErro = $('#mensagem-erro-consulta-grupo');
     var $btnTentarNovamente = $('#btn-tentar-novamente-consulta');
     var $containerFormulario = $('#container-formulario-edicao');
-    var $alertaSucesso = $('#alerta-sucesso-formulario-grupo');
     var $alertaErro = $('#alerta-erro-formulario-grupo');
 
     // As respostas JSON trazem o token CSRF regenerado; sem ele, o próximo envio seria recusado.
@@ -395,7 +440,6 @@ $(document).ready(function () {
     }
 
     function limparMensagensEnvio() {
-        $alertaSucesso.addClass('d-none');
         $alertaErro.addClass('d-none');
         $campoNome.removeClass('is-invalid');
         $campoDescricao.removeClass('is-invalid');
@@ -455,11 +499,10 @@ $(document).ready(function () {
                 return;
             }
 
-            $('#nome-grupo-cabecalho').text($campoNome.val().trim());
-            $('#mensagem-sucesso-formulario-grupo').text(resposta.mensagem || 'Grupo atualizado com sucesso.');
-            $alertaSucesso.removeClass('d-none');
-            estadoInicial = capturarEstado();
+            // Como na criação, depois de salvar volta para a lista, que exibe a mensagem de sucesso.
             alteracoesPendentes = false;
+            enviando = true;
+            window.location.assign(urlVoltar);
         }).fail(function (xhr) {
             var json = xhr.responseJSON || null;
             atualizarCsrf(json);
@@ -468,6 +511,7 @@ $(document).ready(function () {
                 : 'Não foi possível salvar as alterações. Tente novamente.';
             exibirErroEnvio(mensagem, json && json.erros);
         }).always(function () {
+            if (enviando) return;
             // Em erro, o formulário mantém o que foi digitado e o aviso de saída continua ativo.
             salvandoEdicao = false;
             mostrarSalvando(false);

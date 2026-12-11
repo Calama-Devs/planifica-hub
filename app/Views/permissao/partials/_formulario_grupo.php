@@ -13,23 +13,11 @@ $descricaoGrupo         = old('descricao', $grupo['descricao'] ?? '', false);
       method="post"
       data-modo="<?= $modoEdicao ? 'edicao' : 'criacao' ?>"
       data-url-consulta="<?= esc((string) ($urlConsultar ?? ''), 'attr') ?>"
+      data-url-voltar="<?= esc($urlVoltar, 'attr') ?>"
       novalidate>
     <?= csrf_field() ?>
 
     <?php if ($modoEdicao) : ?>
-        <div id="alerta-sucesso-formulario-grupo"
-             class="alert alert-success d-none d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"
-             role="status"
-             aria-live="polite">
-            <span class="d-flex align-items-center gap-2">
-                <i class="mdi mdi-check-circle-outline fs-5" aria-hidden="true"></i>
-                <span id="mensagem-sucesso-formulario-grupo"></span>
-            </span>
-            <a href="<?= esc($urlVoltar, 'attr') ?>" class="btn btn-sm btn-outline-light link-saida-protegida">
-                Voltar para grupos e permissões
-            </a>
-        </div>
-
         <div id="alerta-erro-formulario-grupo"
              class="alert alert-danger d-none d-flex align-items-center gap-2 mb-3"
              role="alert"

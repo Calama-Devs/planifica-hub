@@ -366,6 +366,10 @@ final class PermissoesAdminTest extends CIUnitTestCase
             $html
         );
         $this->assertStringContainsString('action="' . url_to('permissoes.grupos.atualizar', 'admin') . '"', $html);
+        $this->assertStringContainsString(
+            'data-url-voltar="' . url_to('permissoes.index') . '"',
+            $html
+        );
         $this->assertStringContainsString('id="modal-sair-sem-salvar"', $html);
         $this->assertStringContainsString('id="estado-erro-consulta-grupo"', $html);
     }
@@ -1165,6 +1169,8 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $this->assertTrue($json['sucesso']);
         $this->assertArrayHasKey('csrf', $json);
         $this->assertNotEmpty($json['csrf']['hash']);
+        // Como na criação, a mensagem de sucesso fica para a tela de destino exibir após o retorno.
+        $resposta->assertSessionHas('success', $json['mensagem']);
 
         $this->seeInDatabase('eventos_auditoria', [
             'modulo'        => 'permissoes',
@@ -1187,6 +1193,7 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $jsonNaoEncontrado = json_decode($naoEncontrado->getJSON(), true);
         $this->assertFalse($jsonNaoEncontrado['sucesso']);
         $this->assertSame('nao_encontrado', $jsonNaoEncontrado['tipo']);
+        $naoEncontrado->assertSessionMissing('success');
 
         $invalido = $this->withSession()->post('admin/permissoes/grupos/beta', [
             'nome'       => '',
