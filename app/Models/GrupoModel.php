@@ -53,4 +53,12 @@ class GrupoModel extends Model
 
         return $gravado && $this->db->affectedRows() === 1;
     }
+
+    /** @param array<string, string> $dados */
+    public function atualizarMetadadosCadastrados(string $identificador, array $dados): bool
+    {
+        return $this->where('identificador', $identificador)
+            ->where('nome !=', null)
+            ->update(null, $dados);
+    }
 }

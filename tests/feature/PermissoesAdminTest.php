@@ -174,6 +174,12 @@ final class PermissoesAdminTest extends CIUnitTestCase
 
         $this->assertSame('Grupo Atualizado', setting('AuthGroups.groups')['novo']['title']);
         $this->assertContains('contas.editar', setting('AuthGroups.matrix')['novo']);
+        $consultaAtualizada = $this->withSession()->get($url);
+        $consultaAtualizada->assertOK();
+        $grupoAtualizado = json_decode($consultaAtualizada->getJSON(), true)['data'];
+        $this->assertSame('Grupo Atualizado', $grupoAtualizado['nome']);
+        $this->assertSame('Grupo existente editado.', $grupoAtualizado['descricao']);
+        $this->seeInDatabase('grupos', ['identificador' => 'novo', 'nome_normalizado' => 'grupo atualizado']);
         $this->seeInDatabase('auth_groups_users', ['user_id' => $superadmin->id, 'group' => 'novo']);
         $this->seeInDatabase('eventos_auditoria', [
             'acao'       => 'editar_grupo',
@@ -745,6 +751,33 @@ final class PermissoesAdminTest extends CIUnitTestCase
         ]));
 
         return $identificador;
+    }
+
+    public function testFalhaNaAuditoriaReverteEdicaoDeGrupoCadastrado(): void
+    {
+        $operador = $this->criarUsuario('superadmin');
+        $identificador = $this->criarGrupoCadastradoInativo();
+        $this->assertTrue(model(GrupoModel::class)->reativarPorIdentificador($identificador));
+        config(AuthGroups::class)->carregarGruposCadastrados();
+
+        $tabela = $this->db->escapeIdentifiers($this->db->prefixTable('eventos_auditoria'));
+        $this->db->query(
+            "CREATE TRIGGER falha_editar_grupo BEFORE INSERT ON $tabela WHEN NEW.acao = 'editar_grupo' "
+            . "BEGIN SELECT RAISE(ABORT, 'falha'); END"
+        );
+
+        $this->actingAs($operador)->withSession()->post("admin/permissoes/grupos/$identificador", [
+            'nome'       => 'Grupo Atualizado',
+            csrf_token() => csrf_hash(),
+        ])->assertStatus(500);
+
+        $this->seeInDatabase('grupos', ['identificador' => $identificador, 'nome' => 'Coordenação']);
+        $this->assertSame('Coordenação', setting('AuthGroups.groups')[$identificador]['title']);
+        $this->dontSeeInDatabase('eventos_auditoria', [
+            'acao'        => 'editar_grupo',
+            'entidade_id' => $identificador,
+            'resultado'   => 'concluida',
+        ]);
     }
 
     public function testAtualizacaoDeGrupoExigeAutenticacaoEPermissaoAcessosAdministrar(): void

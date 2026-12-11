@@ -314,6 +314,7 @@ class PermissaoService
 
         try {
             if ($alteracoes !== []) {
+                $this->atualizarMetadadosGrupoCadastrado($identificador, $alteracoes);
                 $this->configuracaoModel->atualizarArray(
                     AuthGroups::class,
                     'groups',
@@ -376,6 +377,7 @@ class PermissaoService
             ];
         } catch (Throwable $erro) {
             $banco->transRollback();
+            $banco->resetTransStatus();
 
             log_message('error', 'Falha ao atualizar grupo ({tipo}): {mensagem} em {arquivo}:{linha}', [
                 'tipo'     => $erro::class,
@@ -999,6 +1001,27 @@ class PermissaoService
         }
 
         return $grupos;
+    }
+
+    /** @param array<string, string> $alteracoes */
+    private function atualizarMetadadosGrupoCadastrado(string $identificador, array $alteracoes): void
+    {
+        if (config(AuthGroups::class)->identificadorNativo($identificador)) {
+            return;
+        }
+
+        $dados = [];
+        if (isset($alteracoes['title'])) {
+            $dados['nome'] = $alteracoes['title'];
+            $dados['nome_normalizado'] = mb_convert_case($alteracoes['title'], MB_CASE_FOLD, 'UTF-8');
+        }
+        if (isset($alteracoes['description'])) {
+            $dados['descricao'] = $alteracoes['description'];
+        }
+
+        if (! $this->grupoModel->atualizarMetadadosCadastrados($identificador, $dados)) {
+            throw new RuntimeException('Não foi possível atualizar os metadados do grupo cadastrado.');
+        }
     }
 
     /** @return array<mixed> */
