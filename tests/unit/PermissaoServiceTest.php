@@ -198,8 +198,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
 
     public function testConsultaIndividualRetornaDadosPersistidosEAuditaOperador(): void
     {
-        $grupoModel = model(GrupoModel::class);
-        $grupoModel->insert(['identificador' => 'admin', 'ativo' => false]);
+        setting('AuthGroups.gruposInativos', ['admin']);
 
         $grupo = $this->service->buscarGrupoPorIdentificador('admin');
         $listagem = $this->service->listarGrupos(0, 10, '', 'inativos');
@@ -420,7 +419,6 @@ final class PermissaoServiceTest extends CIUnitTestCase
             'beta' => ['title' => 'Grupo Beta', 'description' => 'Segundo'],
         ]);
         service('settings')->set('AuthGroups.gruposInativos', ['beta']);
-        model(GrupoModel::class)->insert(['identificador' => 'beta', 'ativo' => false]);
 
         $ativos = $this->service->listarGrupos(0, 10, '', 'ativos');
         $this->assertCount(1, $ativos['grupos']);
@@ -445,7 +443,6 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $inativosApos = $this->service->listarGrupos(0, 10, '', 'inativos');
         $this->assertCount(0, $inativosApos['grupos']);
         $this->assertSame([], setting('AuthGroups.gruposInativos'));
-        $this->seeInDatabase('grupos', ['identificador' => 'beta', 'ativo' => true]);
 
         $ativosApos = $this->service->listarGrupos(0, 10, '', 'ativos');
         $this->assertCount(2, $ativosApos['grupos']);
@@ -466,7 +463,6 @@ final class PermissaoServiceTest extends CIUnitTestCase
             'beta' => ['title' => 'Grupo Beta', 'description' => 'Segundo'],
         ]);
         service('settings')->set('AuthGroups.gruposInativos', ['beta']);
-        model(GrupoModel::class)->insert(['identificador' => 'beta', 'ativo' => false]);
 
         $ator = auth()->getProvider()->findById($this->usuarioId);
         $this->assertNotNull($ator);
@@ -491,7 +487,6 @@ final class PermissaoServiceTest extends CIUnitTestCase
             'key'   => 'gruposInativos',
             'value' => serialize(['beta']),
         ]);
-        $this->seeInDatabase('grupos', ['identificador' => 'beta', 'ativo' => false]);
         $this->dontSeeInDatabase('eventos_auditoria', [
             'modulo'      => 'permissoes',
             'acao'        => 'reativar_grupo',
@@ -503,19 +498,17 @@ final class PermissaoServiceTest extends CIUnitTestCase
     public function testReativarGrupoReverteAlteracaoQuandoGravacaoFalha(): void
     {
         service('settings')->set('AuthGroups.gruposInativos', ['beta']);
-        model(GrupoModel::class)->insert(['identificador' => 'beta', 'ativo' => false]);
+        $tabela = $this->db->escapeIdentifiers($this->db->prefixTable('settings'));
+        $this->db->query(
+            "CREATE TRIGGER falha_grupos_inativos BEFORE UPDATE ON $tabela "
+            . "WHEN NEW.key = 'gruposInativos' BEGIN SELECT RAISE(ABORT, 'falha'); END"
+        );
 
-        $grupos = $this->getMockBuilder(GrupoModel::class)
-            ->setConstructorArgs([$this->db])
-            ->onlyMethods(['reativarPorIdentificador'])
-            ->getMock();
-        $grupos->expects($this->once())
-            ->method('reativarPorIdentificador')
-            ->with('beta')
-            ->willReturn(false);
-
-        $servico = new PermissaoService(grupoModel: $grupos);
-        $resultado = $servico->reativarGrupo('beta', $this->usuarioId);
+        try {
+            $resultado = $this->service->reativarGrupo('beta', $this->usuarioId);
+        } finally {
+            $this->db->query('DROP TRIGGER falha_grupos_inativos');
+        }
 
         $this->assertFalse($resultado['sucesso']);
         $this->assertSame('inesperado', $resultado['tipo']);
@@ -526,7 +519,6 @@ final class PermissaoServiceTest extends CIUnitTestCase
             'key'   => 'gruposInativos',
             'value' => serialize(['beta']),
         ]);
-        $this->seeInDatabase('grupos', ['identificador' => 'beta', 'ativo' => false]);
         $this->dontSeeInDatabase('eventos_auditoria', [
             'modulo'      => 'permissoes',
             'acao'        => 'reativar_grupo',

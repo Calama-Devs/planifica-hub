@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Database\Migrations\AdicionaChaveNumericaAosGrupos;
 use App\Database\Migrations\AdicionaNomeNormalizadoAosGrupos;
+use App\Database\Migrations\RemoveTabelasLegadasDeGrupos;
 use App\Models\GrupoModel;
 use App\Models\GrupoPermissaoModel;
 use App\Models\GrupoUsuarioModel;
@@ -48,8 +49,12 @@ final class PermissoesAdminTest extends CIUnitTestCase
 
     protected function tearDown(): void
     {
-        $this->db->table('grupos_permissoes')->emptyTable();
-        $this->db->table('grupos')->emptyTable();
+        foreach (['grupos_permissoes', 'grupos'] as $tabela) {
+            if ($this->db->tableExists($tabela)) {
+                $this->db->table($tabela)->emptyTable();
+            }
+        }
+
         $_SESSION = [];
 
         if ($this->db->tableExists('eventos_auditoria')) {
@@ -137,6 +142,7 @@ final class PermissoesAdminTest extends CIUnitTestCase
     {
         $operador = $this->criarUsuario('user');
         $operador->addPermission('acessos.administrar');
+        $gruposAntes = setting('AuthGroups.groups');
 
         $envio = $this->actingAs($operador)->withSession()->post('admin/permissoes/grupos/novo', [
             'nome'       => 'Coordenador',
@@ -144,7 +150,12 @@ final class PermissoesAdminTest extends CIUnitTestCase
         ]);
         $envio->assertRedirectTo(rtrim(site_url('/'), '/'));
         $envio->assertSessionHas('error');
-        $this->dontSeeInDatabase('grupos', ['nome' => 'Coordenador']);
+        $this->assertSame($gruposAntes, setting('AuthGroups.groups'));
+        $this->dontSeeInDatabase('eventos_auditoria', [
+            'usuario_id' => $operador->id,
+            'acao'       => 'criar_grupo',
+            'resultado'  => 'concluida',
+        ]);
 
         $formulario = $this->withSession()->get('admin/permissoes/grupos/novo');
         $formulario->assertRedirectTo(rtrim(site_url('/'), '/'));
@@ -155,6 +166,7 @@ final class PermissoesAdminTest extends CIUnitTestCase
     {
         $operador = $this->criarUsuario('admin');
         $operador->addPermission('grupos.permissoes_contas');
+        $gruposAntes = setting('AuthGroups.groups');
 
         $this->actingAs($operador)->withSession()->get('admin/permissoes/grupos/novo')
             ->assertRedirectTo(rtrim(site_url('/'), '/'));
@@ -165,7 +177,12 @@ final class PermissoesAdminTest extends CIUnitTestCase
             csrf_token() => csrf_hash(),
         ])->assertRedirectTo(rtrim(site_url('/'), '/'));
 
-        $this->dontSeeInDatabase('grupos', ['nome' => 'Coordenador']);
+        $this->assertSame($gruposAntes, setting('AuthGroups.groups'));
+        $this->dontSeeInDatabase('eventos_auditoria', [
+            'usuario_id' => $operador->id,
+            'acao'       => 'criar_grupo',
+            'resultado'  => 'concluida',
+        ]);
         $this->seeInDatabase('eventos_auditoria', [
             'usuario_id' => $operador->id,
             'acao'       => 'criar_grupo',
@@ -541,6 +558,11 @@ final class PermissoesAdminTest extends CIUnitTestCase
 
     public function testMigracoesPreservamPermissoesEMembrosDoGrupoExistente(): void
     {
+        $this->comEsquemaLegado($this->verificarPreservacaoDoGrupoExistente(...));
+    }
+
+    private function verificarPreservacaoDoGrupoExistente(): void
+    {
         $identificadorLegado = 'grupo_' . str_repeat('a', 64);
         $usuario = $this->criarUsuario('user');
         $permissao = model(PermissaoModel::class)->buscarPorIdentificador('contas.consultar');
@@ -612,7 +634,12 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $this->assertTrue($servico->salvarGrupo(['nome' => 'Coordenacao'])['sucesso']);
     }
 
-    public function testCadastroAguardaAConversaoDaChaveDosGrupos(): void
+    public function testCadastroLegadoAguardaAConversaoDaChaveDosGrupos(): void
+    {
+        $this->comEsquemaLegado($this->verificarCadastroDuranteConversaoDaChave(...));
+    }
+
+    private function verificarCadastroDuranteConversaoDaChave(): void
     {
         $operador = $this->criarUsuario('superadmin');
         $this->actingAs($operador);
@@ -637,6 +664,17 @@ final class PermissoesAdminTest extends CIUnitTestCase
         }
 
         $this->assertTrue($servico->salvarGrupo($dados)['sucesso']);
+    }
+
+    private function comEsquemaLegado(callable $verificar): void
+    {
+        $remocao = new RemoveTabelasLegadasDeGrupos(Database::forge($this->db));
+        $remocao->down();
+        try {
+            $verificar();
+        } finally {
+            $remocao->up();
+        }
     }
 
     public function testFalhaDeVinculoReverteGrupoEAuditaErro(): void
