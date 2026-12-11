@@ -14,7 +14,7 @@ $campoLogin = dados_campo_login();
             <!-- Identidade Visual do Sistema -->
             <div class="mb-4 text-center">
                 <div class="d-flex align-items-center justify-content-center mb-3">
-                    <img src="<?= base_url('assets/images/logo-ifro-mini.png') ?>" alt="Logo IFRO" class="me-2" style="width: 36px; height: auto;">
+                    <img src="<?= esc(url_asset_versionado('assets/images/logo-ifro-mini.png'), 'attr') ?>" alt="Logo IFRO" class="me-2" style="width: 36px; height: auto;">
                     <div class="text-start">
                         <h4 class="text-white mb-0 fw-bold">PlanIFica</h4>
                         <small class="text-muted">Acesso ao Sistema</small>
