@@ -591,6 +591,22 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertTrue($permissoesContas['contas.consultar']['habilitada']);
         $this->assertFalse($permissoesContas['contas.criar']['habilitada']);
         $this->assertFalse($permissoesAcessos['acessos.administrar']['habilitada']);
+
+        $operador->addPermission('grupos.permissoes_contas');
+        $catalogo = array_column($this->service->listarPermissoesPorCategoria($operador), null, 'chave');
+        $contas = array_column($catalogo['contas']['permissoes'], 'habilitada', 'identificador');
+        $grupos = array_column($catalogo['grupos']['permissoes'], 'habilitada', 'identificador');
+        $acessos = array_column($catalogo['acessos']['permissoes'], 'habilitada', 'identificador');
+
+        $this->assertTrue($contas['contas.criar']);
+        $this->assertFalse($grupos['grupos.permissoes_contas']);
+        $this->assertFalse($acessos['acessos.administrar']);
+
+        $operador->removePermission('grupos.criar');
+        $catalogo = array_column($this->service->listarPermissoesPorCategoria($operador), null, 'chave');
+        $contas = array_column($catalogo['contas']['permissoes'], 'habilitada', 'identificador');
+        $this->assertFalse($contas['contas.consultar']);
+        $this->assertFalse($contas['contas.criar']);
     }
 
     public function testAtualizarGrupoEditaDadosPermissoesPreservandoIdentificadorEVinculos(): void

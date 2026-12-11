@@ -35,17 +35,6 @@ class GrupoModel extends Model
         return false;
     }
 
-    /** @phpstan-impure */
-    public function existeNomeNormalizado(string $nomeNormalizado): bool
-    {
-        return $this->where('nome_normalizado', $nomeNormalizado)->countAllResults() > 0;
-    }
-
-    public function existeIdentificador(string $identificador): bool
-    {
-        return $this->where('identificador', $identificador)->countAllResults() > 0;
-    }
-
     /** @return array<string, array<string, mixed>> */
     public function obterMapaGrupos(): array
     {

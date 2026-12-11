@@ -1,51 +1,43 @@
 <?php
-$errosCampos            = is_array($errosCampos ?? null) ? $errosCampos : [];
-$permissoesSelecionadas = is_array($permissoesSelecionadas ?? null) ? $permissoesSelecionadas : [];
 $categoriasPermissoes   = is_array($categoriasPermissoes ?? null) ? $categoriasPermissoes : [];
 $rotuloBotaoSalvar      = $rotuloBotaoSalvar ?? 'Salvar grupo';
-$modoEdicao             = ! empty($modoEdicao);
-$nomeGrupo              = old('nome', $grupo['nome'] ?? '', false);
-$descricaoGrupo         = old('descricao', $grupo['descricao'] ?? '', false);
 ?>
 
 <form id="form-grupo"
       action="<?= esc($urlSalvar, 'attr') ?>"
       method="post"
-      data-modo="<?= $modoEdicao ? 'edicao' : 'criacao' ?>"
       data-url-consulta="<?= esc((string) ($urlConsultar ?? ''), 'attr') ?>"
       novalidate>
     <?= csrf_field() ?>
 
-    <?php if ($modoEdicao) : ?>
-        <div id="alerta-sucesso-formulario-grupo"
-             class="alert alert-success d-none d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"
-             role="status"
-             aria-live="polite">
-            <span class="d-flex align-items-center gap-2">
-                <i class="mdi mdi-check-circle-outline fs-5" aria-hidden="true"></i>
-                <span id="mensagem-sucesso-formulario-grupo"></span>
-            </span>
-            <a href="<?= esc($urlVoltar, 'attr') ?>" class="btn btn-sm btn-outline-light link-saida-protegida">
-                Voltar para grupos e permissões
-            </a>
-        </div>
+    <div id="alerta-sucesso-formulario-grupo"
+         class="alert alert-success d-none d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"
+         role="status"
+         aria-live="polite">
+        <span class="d-flex align-items-center gap-2">
+            <i class="mdi mdi-check-circle-outline fs-5" aria-hidden="true"></i>
+            <span id="mensagem-sucesso-formulario-grupo"></span>
+        </span>
+        <a href="<?= esc($urlVoltar, 'attr') ?>" class="btn btn-sm btn-outline-light link-saida-protegida">
+            Voltar para grupos e permissões
+        </a>
+    </div>
 
-        <div id="alerta-erro-formulario-grupo"
-             class="alert alert-danger d-none d-flex align-items-center gap-2 mb-3"
-             role="alert"
-             aria-live="assertive">
-            <i class="mdi mdi-alert-circle-outline fs-5" aria-hidden="true"></i>
-            <span id="mensagem-erro-formulario-grupo"></span>
-        </div>
+    <div id="alerta-erro-formulario-grupo"
+         class="alert alert-danger d-none d-flex align-items-center gap-2 mb-3"
+         role="alert"
+         aria-live="assertive">
+        <i class="mdi mdi-alert-circle-outline fs-5" aria-hidden="true"></i>
+        <span id="mensagem-erro-formulario-grupo"></span>
+    </div>
 
-        <div class="alert aviso-impacto-integrantes d-flex align-items-start gap-2 mb-3" role="note">
-            <i class="mdi mdi-information-outline fs-5" aria-hidden="true"></i>
-            <span>
-                <strong>Atenção:</strong>
-                alterar as permissões deste grupo afeta todos os usuários que fazem parte dele.
-            </span>
-        </div>
-    <?php endif ?>
+    <div class="alert aviso-impacto-integrantes d-flex align-items-start gap-2 mb-3" role="note">
+        <i class="mdi mdi-information-outline fs-5" aria-hidden="true"></i>
+        <span>
+            <strong>Atenção:</strong>
+            alterar as permissões deste grupo afeta todos os usuários que fazem parte dele.
+        </span>
+    </div>
 
     <div class="row g-3 align-items-start">
         <div class="col-12 col-lg-5">
@@ -59,22 +51,19 @@ $descricaoGrupo         = old('descricao', $grupo['descricao'] ?? '', false);
                     <div class="mb-3">
                         <label for="grupo-nome" class="form-label d-flex align-items-center justify-content-between gap-2">
                             <span>Nome do grupo <span class="text-danger" aria-hidden="true">*</span></span>
-                            <?php if ($modoEdicao) : ?>
-                                <span id="badge-nome-protegido" class="badge badge-opcao-protegida d-none">
-                                    <i class="mdi mdi-lock-outline me-1" aria-hidden="true"></i>Protegido
-                                </span>
-                            <?php endif ?>
+                            <span id="badge-nome-protegido" class="badge badge-opcao-protegida d-none">
+                                <i class="mdi mdi-lock-outline me-1" aria-hidden="true"></i>Protegido
+                            </span>
                         </label>
                         <input type="text"
                                id="grupo-nome"
                                name="nome"
-                               class="form-control campo-grupo <?= isset($errosCampos['nome']) ? 'is-invalid' : '' ?>"
+                               class="form-control campo-grupo"
                                placeholder="Ex.: Coordenador"
                                maxlength="80"
-                               value="<?= esc(is_string($nomeGrupo) ? $nomeGrupo : '', 'attr') ?>"
                                required>
                         <div id="erro-grupo-nome" class="invalid-feedback">
-                            <?= esc((string) ($errosCampos['nome'] ?? 'Informe o nome do grupo (mínimo 3 caracteres).')) ?>
+                            Informe o nome do grupo (mínimo 3 caracteres).
                         </div>
                         <div class="form-text text-muted">Mínimo de 3 e máximo de 80 caracteres.</div>
                         <div id="contador-grupo-nome" class="form-text text-muted text-end"></div>
@@ -86,10 +75,9 @@ $descricaoGrupo         = old('descricao', $grupo['descricao'] ?? '', false);
                                   name="descricao"
                                   rows="4"
                                   maxlength="255"
-                                  class="form-control campo-grupo <?= isset($errosCampos['descricao']) ? 'is-invalid' : '' ?>"
-                                  placeholder="Descreva a finalidade do grupo..."><?= esc(is_string($descricaoGrupo) ? $descricaoGrupo : '') ?></textarea>
+                                  class="form-control campo-grupo"
+                                  placeholder="Descreva a finalidade do grupo..."></textarea>
                         <div id="erro-grupo-descricao" class="invalid-feedback">
-                            <?= esc((string) ($errosCampos['descricao'] ?? '')) ?>
                         </div>
                         <div class="form-text text-muted">Máximo de 255 caracteres.</div>
                         <div id="contador-grupo-descricao" class="form-text text-muted text-end"></div>
@@ -136,15 +124,13 @@ $descricaoGrupo         = old('descricao', $grupo['descricao'] ?? '', false);
                     </div>
 
                     <div id="erro-grupo-permissoes"
-                         class="alert alert-danger py-2 small <?= isset($errosCampos['permissoes']) ? '' : 'd-none' ?>"
-                         role="alert"><?= esc((string) ($errosCampos['permissoes'] ?? '')) ?></div>
+                         class="alert alert-danger py-2 small d-none"
+                         role="alert"></div>
 
-                    <?php if ($modoEdicao) : ?>
-                        <div id="aviso-permissoes-bloqueadas" class="alert alert-warning py-2 small d-none" role="note">
-                            <i class="mdi mdi-lock-outline me-1" aria-hidden="true"></i>
-                            As permissões deste grupo não podem ser alteradas pelo seu perfil.
-                        </div>
-                    <?php endif ?>
+                    <div id="aviso-permissoes-bloqueadas" class="alert alert-warning py-2 small d-none" role="note">
+                        <i class="mdi mdi-lock-outline me-1" aria-hidden="true"></i>
+                        As permissões deste grupo não podem ser alteradas pelo seu perfil.
+                    </div>
 
                     <?php if ($categoriasPermissoes === []) : ?>
                         <p class="text-muted mb-0">Nenhuma permissão disponível no catálogo.</p>
@@ -157,14 +143,10 @@ $descricaoGrupo         = old('descricao', $grupo['descricao'] ?? '', false);
                                 $headingId   = 'cabecalho-categoria-' . $chave;
                                 $expandida   = $indice === 0;
                                 $totalCat    = 0;
-                                $marcadasCat = 0;
 
                                 foreach ($categoria['permissoes'] as $itemPermissao) {
                                     if (! empty($itemPermissao['habilitada'])) {
                                         $totalCat++;
-                                        if (in_array($itemPermissao['identificador'], $permissoesSelecionadas, true)) {
-                                            $marcadasCat++;
-                                        }
                                     }
                                 }
                                 ?>
@@ -183,7 +165,7 @@ $descricaoGrupo         = old('descricao', $grupo['descricao'] ?? '', false);
                                             <span class="badge rounded-pill contador-categoria me-3"
                                                   data-total="<?= $totalCat ?>"
                                                   aria-live="polite">
-                                                <?= $marcadasCat ?> de <?= $totalCat ?> selecionadas
+                                                0 de <?= $totalCat ?> selecionadas
                                             </span>
                                         </button>
                                     </h5>
@@ -206,8 +188,6 @@ $descricaoGrupo         = old('descricao', $grupo['descricao'] ?? '', false);
                                                     $identificador = (string) $permissao['identificador'];
                                                     $checkboxId    = 'permissao-' . str_replace('.', '-', $identificador);
                                                     $habilitada    = (bool) $permissao['habilitada'];
-                                                    $marcada       = ! $somenteVisual
-                                                        && in_array($identificador, $permissoesSelecionadas, true);
                                                     ?>
                                                     <div class="col-12 col-sm-6">
                                                         <div class="form-check item-permissao mb-1">
@@ -216,17 +196,14 @@ $descricaoGrupo         = old('descricao', $grupo['descricao'] ?? '', false);
                                                                    <?= $somenteVisual ? '' : 'name="permissoes[]"' ?>
                                                                    id="<?= esc($checkboxId, 'attr') ?>"
                                                                    value="<?= esc($identificador, 'attr') ?>"
-                                                                   <?= $marcada ? 'checked' : '' ?>
                                                                    <?= $habilitada ? '' : 'disabled aria-disabled="true"' ?>>
                                                             <label class="form-check-label <?= $habilitada ? 'text-white' : 'text-muted' ?>"
                                                                    for="<?= esc($checkboxId, 'attr') ?>">
                                                                 <span class="d-flex align-items-center flex-wrap gap-2">
                                                                     <span><?= esc($permissao['descricao']) ?></span>
-                                                                    <?php if ($modoEdicao) : ?>
-                                                                        <span class="badge badge-opcao-protegida d-none">
-                                                                            <i class="mdi mdi-lock-outline me-1" aria-hidden="true"></i>Protegida
-                                                                        </span>
-                                                                    <?php endif ?>
+                                                                    <span class="badge badge-opcao-protegida d-none">
+                                                                        <i class="mdi mdi-lock-outline me-1" aria-hidden="true"></i>Protegida
+                                                                    </span>
                                                                 </span>
                                                                 <?php if (! $somenteVisual) : ?>
                                                                     <small class="text-muted codigo-permissao"><?= esc($identificador) ?></small>

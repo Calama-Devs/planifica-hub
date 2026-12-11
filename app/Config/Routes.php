@@ -32,14 +32,6 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
             'as'     => 'permissoes.grupos.listar',
             'filter' => 'permissao-grupos-json:listar_grupos',
         ]);
-        $routes->get('grupos/novo', 'PermissaoController::criarGrupo', [
-            'as'     => 'permissoes.grupos.novo',
-            'filter' => 'permission:grupos.criar',
-        ]);
-        $routes->post('grupos/novo', 'PermissaoController::salvarGrupo', [
-            'as'     => 'permissoes.grupos.salvar',
-            'filter' => 'permissao-cadastro-grupo:grupos.criar',
-        ]);
         $routes->get('grupos/(:segment)/editar', 'PermissaoController::editarGrupo/$1', [
             'as'     => 'permissoes.grupos.editar',
             'filter' => 'permission:grupos.editar',
