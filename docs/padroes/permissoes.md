@@ -27,9 +27,9 @@ O Shield recusa (`AuthorizationException`) qualquer permissão atribuída a um u
 
 As rotas desta área exigem sessão autenticada e conta ativa.
 
-- **Consulta de grupos:** O item **Permissões** na barra lateral e a tela `/admin/permissoes` exigem `grupos.consultar`, assim como a listagem JSON e a consulta individual. Os links **Grupos ativos/inativos** abrem a mesma tela com outro filtro de situação e ficam sob a mesma permissão da rota.
+- **Consulta de grupos:** O item **Permissões** na barra lateral, a tela `/admin/permissoes` e a listagem JSON exigem `grupos.consultar`. A consulta individual aceita `grupos.consultar` ou `grupos.editar`, para carregar a tela de edição. Os links **Grupos ativos/inativos** ficam sob a permissão da listagem.
 - **Catálogo de grupos:** O Hub disponibiliza grupos definidos pela aplicação e grupos já persistidos. Na edição, a seleção de permissões exige `grupos.editar` e continua limitada às permissões que o operador possui ou pode delegar. A atualização valida no servidor quais permissões o operador pode conceder.
-- **Delegação no catálogo:** Cada permissão abaixo habilita a seleção dos identificadores da sua lista, mesmo que o operador não os possua. As listas são explícitas no `PermissaoService`. As permissões de delegação ficam desabilitadas no seletor.
+- **Delegação no catálogo:** Cada permissão abaixo autoriza conceder e retirar os identificadores da sua lista na edição, mesmo que o operador não os possua. As listas são explícitas no `PermissaoService`. As permissões de delegação não podem ser concedidas por esse seletor; vínculos existentes fora do alcance do operador são preservados.
     - `grupos.permissoes_contas`: `contas.consultar`, `contas.criar`, `contas.editar`, `contas.desativar` e `contas.reativar`.
     - `grupos.permissoes_acessos`: `acessos.administrar`.
     - `grupos.permissoes_grupos`: `grupos.consultar`, `grupos.criar`, `grupos.editar`, `grupos.desativar` e `grupos.reativar`.

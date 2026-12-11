@@ -432,7 +432,10 @@ class PermissaoController extends BaseController
             ]);
         }
 
-        if (! $operador->can('grupos.consultar')) {
+        if (
+            ! $operador->can('grupos.consultar')
+            && ($acao !== 'consultar_grupo' || ! $operador->can('grupos.editar'))
+        ) {
             $this->permissaoService->registrarRecusaConsultaDeGrupos(
                 $acao,
                 null,

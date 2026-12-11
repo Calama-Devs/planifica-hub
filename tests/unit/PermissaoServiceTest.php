@@ -672,6 +672,45 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertArrayHasKey('permissoes', $recusa['erros']);
     }
 
+    public function testDelegacaoPermiteConcederERetirarPermissaoSemPosse(): void
+    {
+        $usuarios = model(UserModel::class);
+        $usuarios->save(new User(['username' => 'operador.delegado', 'active' => true]));
+        $operador = $usuarios->findById((int) $usuarios->getInsertID());
+        $this->assertInstanceOf(User::class, $operador);
+        $operador->addPermission('grupos.editar', 'grupos.permissoes_contas');
+        $this->assertFalse($operador->can('contas.criar'));
+
+        $concessao = $this->service->atualizarGrupo([
+            'identificador' => 'developer',
+            'permissoes'    => ['contas.criar'],
+        ], (int) $operador->id);
+        $this->assertTrue($concessao['sucesso']);
+        $this->assertContains('contas.criar', setting('AuthGroups.matrix')['developer']);
+
+        $retirada = $this->service->atualizarGrupo([
+            'identificador' => 'developer',
+            'permissoes'    => [],
+        ], (int) $operador->id);
+        $this->assertTrue($retirada['sucesso']);
+        $this->assertNotContains('contas.criar', setting('AuthGroups.matrix')['developer']);
+
+        $recusa = $this->service->atualizarGrupo([
+            'identificador' => 'developer',
+            'permissoes'    => ['acessos.administrar'],
+        ], (int) $operador->id);
+        $this->assertFalse($recusa['sucesso']);
+        $this->assertArrayHasKey('permissoes', $recusa['erros']);
+        $this->assertNotContains('acessos.administrar', setting('AuthGroups.matrix')['developer']);
+
+        $delegacao = $this->service->atualizarGrupo([
+            'identificador' => 'developer',
+            'permissoes'    => ['grupos.permissoes_contas'],
+        ], (int) $operador->id);
+        $this->assertFalse($delegacao['sucesso']);
+        $this->assertNotContains('grupos.permissoes_contas', setting('AuthGroups.matrix')['developer']);
+    }
+
     public function testAtualizarGrupoValidaNomeDuplicadoProtegidoEInexistente(): void
     {
         $duplicado = $this->service->atualizarGrupo([

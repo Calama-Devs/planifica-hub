@@ -16,8 +16,12 @@ class PermissaoGruposJsonFilter implements FilterInterface
     public function before(RequestInterface $request, $arguments = null): ResponseInterface|null
     {
         $operador = auth()->user();
+        $acao     = $arguments[0] ?? 'listar_grupos';
 
-        if ($operador instanceof User && $operador->can('grupos.consultar')) {
+        if (
+            $operador instanceof User
+            && ($operador->can('grupos.consultar') || ($acao === 'consultar_grupo' && $operador->can('grupos.editar')))
+        ) {
             return null;
         }
 
@@ -25,7 +29,7 @@ class PermissaoGruposJsonFilter implements FilterInterface
         $servico     = service('permissaoService');
 
         $servico->registrarRecusaConsultaDeGrupos(
-            $arguments[0] ?? 'listar_grupos',
+            $acao,
             null,
             $autenticado
                 ? 'Consulta recusada: operador sem permissão.'
