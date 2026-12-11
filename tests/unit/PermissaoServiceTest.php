@@ -208,7 +208,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertNotNull($grupo);
         $this->assertSame([
             ...$grupoListagem,
-            'permissoes'            => ['contas.consultar', 'contas.criar', 'contas.editar'],
+            'permissoes'            => ['contas.consultar', 'contas.criar', 'contas.editar', 'contas.redefinir_senha'],
             'campos_protegidos'     => [],
             'categorias_permissoes' => $this->service->listarPermissoesPorCategoria(auth()->user()),
         ], $grupo);
