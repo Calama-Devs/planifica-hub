@@ -487,7 +487,7 @@ class PermissaoService
     {
         $permissoes              = $this->listarPermissoes();
         $agrupadas               = [];
-        $podeSelecionarPermissoes = $operador !== null && $operador->can('grupos.criar');
+        $podeSelecionarPermissoes = $operador !== null && $operador->can('grupos.editar');
 
         foreach ($permissoes as $permissao) {
             $identificador = (string) ($permissao['identificador'] ?? '');

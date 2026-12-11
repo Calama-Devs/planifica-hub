@@ -576,7 +576,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $usuarios->save(new User(['username' => 'operador.restrito', 'active' => true]));
         /** @var User $operador */
         $operador = $usuarios->findById($usuarios->getInsertID());
-        $operador->addPermission('grupos.criar', 'contas.consultar');
+        $operador->addPermission('grupos.editar', 'contas.consultar');
 
         $categorias = $this->service->listarPermissoesPorCategoria($operador);
 
@@ -602,7 +602,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertFalse($grupos['grupos.permissoes_contas']);
         $this->assertFalse($acessos['acessos.administrar']);
 
-        $operador->removePermission('grupos.criar');
+        $operador->removePermission('grupos.editar');
         $catalogo = array_column($this->service->listarPermissoesPorCategoria($operador), null, 'chave');
         $contas = array_column($catalogo['contas']['permissoes'], 'habilitada', 'identificador');
         $this->assertFalse($contas['contas.consultar']);

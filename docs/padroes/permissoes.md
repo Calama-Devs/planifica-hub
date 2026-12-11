@@ -28,7 +28,7 @@ O Shield recusa (`AuthorizationException`) qualquer permissão atribuída a um u
 As rotas desta área exigem sessão autenticada e conta ativa.
 
 - **Consulta de grupos:** O item **Permissões** na barra lateral e a tela `/admin/permissoes` exigem `grupos.consultar`, assim como a listagem JSON e a consulta individual. Os links **Grupos ativos/inativos** abrem a mesma tela com outro filtro de situação e ficam sob a mesma permissão da rota.
-- **Catálogo de grupos:** O Hub disponibiliza grupos definidos pela aplicação e grupos já persistidos. No catálogo usado pela consulta e pela edição, a seleção continua sujeita a `grupos.criar` e às permissões que o operador possui ou pode delegar. A atualização valida no servidor quais permissões o operador pode conceder.
+- **Catálogo de grupos:** O Hub disponibiliza grupos definidos pela aplicação e grupos já persistidos. Na edição, a seleção de permissões exige `grupos.editar` e continua limitada às permissões que o operador possui ou pode delegar. A atualização valida no servidor quais permissões o operador pode conceder.
 - **Delegação no catálogo:** Cada permissão abaixo habilita a seleção dos identificadores da sua lista, mesmo que o operador não os possua. As listas são explícitas no `PermissaoService`. As permissões de delegação ficam desabilitadas no seletor.
     - `grupos.permissoes_contas`: `contas.consultar`, `contas.criar`, `contas.editar`, `contas.desativar` e `contas.reativar`.
     - `grupos.permissoes_acessos`: `acessos.administrar`.
@@ -64,8 +64,8 @@ As rotas desta área exigem sessão autenticada e conta ativa.
 | `contas.reativar` | Reativar contas de usuário | `superadmin` |
 | `acessos.administrar` | Conceder e remover grupos e permissões das contas de usuário | `superadmin` |
 | `grupos.consultar` | Consultar grupos e a quantidade de integrantes | `superadmin` |
-| `grupos.criar` | Permissão histórica usada na seleção do catálogo de grupos | `superadmin` |
-| `grupos.editar` | Editar o nome e a descrição de grupos | `superadmin` |
+| `grupos.criar` | Permissão histórica mantida no catálogo do Shield | `superadmin` |
+| `grupos.editar` | Editar dados e permissões de grupos | `superadmin` |
 | `grupos.desativar` | Desativar grupos ativos | `superadmin` |
 | `grupos.reativar` | Reativar grupos inativos | `superadmin` |
 | `grupos.permissoes_contas` | Habilitar a seleção de permissões de contas no catálogo de grupos | `superadmin` |
@@ -74,7 +74,7 @@ As rotas desta área exigem sessão autenticada e conta ativa.
 
 - `acessos.administrar` fica num contexto separado de `contas` para que uma concessão a `contas` nunca libere, por engano, a administração de acessos.
 - `contas.consultar` protege a listagem de contas. Sem `acessos.administrar`, o operador pode consultar a própria conta e contas abaixo de seu nível na hierarquia, incluindo nas buscas e contagens.
-- O Hub mantém `grupos.criar` e seus vínculos no Shield para preservar a autorização do catálogo de grupos.
+- O Hub mantém `grupos.criar` e seus vínculos no Shield por compatibilidade; a permissão não libera uma operação disponível na interface.
 - A matriz concede cada permissão de forma explícita, sem curinga (`contas.*`). Toda nova permissão entra em `$matrix['superadmin']`; para os demais grupos, a concessão depende da necessidade e deve ser registrada na entrega.
 - Os grupos `developer`, `user` (grupo padrão de quem se cadastra) e `beta` não têm permissões administrativas (menor privilégio, manual 11.3).
 
