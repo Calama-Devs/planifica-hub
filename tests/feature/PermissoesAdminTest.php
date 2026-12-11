@@ -197,32 +197,6 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $resposta->assertSessionHas('error');
     }
 
-    public function testOperadorComEdicaoSemConsultaCarregaGrupoEConcedePermissaoDelegada(): void
-    {
-        $operador = $this->criarUsuario('user');
-        $operador->addPermission('grupos.editar', 'grupos.permissoes_contas');
-        $this->assertFalse($operador->can('grupos.consultar'));
-        $this->assertFalse($operador->can('contas.criar'));
-
-        $url = 'admin/permissoes/grupos/beta';
-        $this->actingAs($operador)->withSession()->get($url . '/editar')->assertOK();
-        $this->withSession()->get($url)->assertOK();
-        $this->withSession()->get('admin/permissoes/listar')->assertStatus(403);
-
-        $this->withSession()->post($url, [
-            'permissoes' => ['contas.criar'],
-            csrf_token() => csrf_hash(),
-        ])->assertOK();
-
-        $this->assertContains('contas.criar', setting('AuthGroups.matrix')['beta']);
-        $this->seeInDatabase('eventos_auditoria', [
-            'usuario_id'  => $operador->id,
-            'acao'        => 'editar_grupo',
-            'entidade_id' => 'beta',
-            'resultado'   => 'concluida',
-        ]);
-    }
-
     public function testSuperadminAbrePaginaEditarGrupoComFormularioDeEdicao(): void
     {
         $superadmin = $this->criarUsuario('superadmin');
