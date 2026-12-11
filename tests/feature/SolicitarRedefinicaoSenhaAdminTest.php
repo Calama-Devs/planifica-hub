@@ -64,6 +64,23 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
         return $admin;
     }
 
+    private function criarUsuarioAlvo(string $username, string $email, int $active = 1): User
+    {
+        $usuarios = model(UserModel::class);
+        $usuarios->save(new User([
+            'username' => $username,
+            'email'    => $email,
+            'password' => 'SenhaAlvo@123',
+            'active'   => $active,
+        ]));
+
+        /** @var User $alvo */
+        $alvo = $usuarios->findById($usuarios->getInsertID());
+        $alvo->addGroup('user');
+
+        return $alvo;
+    }
+
     public function testSenhaAdministradorInvalidaRetornaErroERenovaCsrf(): void
     {
         $admin = $this->criarOperadorComSenha('admin.senha.invalida', 'SenhaCorreta@123');
@@ -84,6 +101,52 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
         $this->assertNotEmpty($json['csrf']['hash'] ?? null);
     }
 
+    public function testOperadorSemPermissaoRetorna403(): void
+    {
+        $usuarios = model(UserModel::class);
+        $usuarios->save(new User([
+            'username' => 'sem.permissao',
+            'email'    => 'sem.permissao@example.test',
+            'password' => 'SenhaCorreta@123',
+            'active'   => 1,
+        ]));
+
+        /** @var User $semPermissao */
+        $semPermissao = $usuarios->findById($usuarios->getInsertID());
+        $semPermissao->addGroup('user');
+
+        $alvo = $this->criarConta('alvo.sem.permissao', 'user');
+
+        $resposta = $this->actingAs($semPermissao)
+            ->withSession()
+            ->post($this->endpointParaUsuario((int) $alvo->id), [
+                csrf_token()  => csrf_hash(),
+                'senha_admin' => 'SenhaCorreta@123',
+            ]);
+
+        $resposta->assertStatus(403);
+    }
+
+    public function testContaAlvoInativaRetorna422(): void
+    {
+        $admin = $this->criarOperadorComSenha('admin.alvo.inativo', 'SenhaCorreta@123');
+        $alvo  = $this->criarUsuarioAlvo('alvo.inativo', 'inativo@example.test', 0);
+
+        $resposta = $this->actingAs($admin)
+            ->withSession()
+            ->post($this->endpointParaUsuario((int) $alvo->id), [
+                csrf_token()  => csrf_hash(),
+                'senha_admin' => 'SenhaCorreta@123',
+            ]);
+
+        $resposta->assertStatus(422);
+        $json = json_decode((string) $resposta->getJSON(), true);
+
+        $this->assertIsArray($json);
+        $this->assertFalse($json['sucesso'] ?? true);
+        $this->assertNotEmpty($json['csrf']['hash'] ?? null);
+    }
+
     public function testExcessoTentativasBloqueiaAposMaxTentativas(): void
     {
         $config = config(ConfirmacaoAdministrativa::class);
@@ -93,12 +156,9 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
         );
         $alvo = $this->criarConta('alvo.limite.tentativas', 'user');
 
-        // Autentica o administrador apenas uma vez.
-        $this->actingAs($admin);
-
-        // Realiza as tentativas com a mesma sessão autenticada.
         for ($i = 0; $i < $config->maxTentativas; $i++) {
-            $this->withSession()
+            $this->actingAs($admin)
+                ->withSession()
                 ->post($this->endpointParaUsuario((int) $alvo->id), [
                     csrf_token()  => csrf_hash(),
                     'senha_admin' => 'SenhaErrada@999',
@@ -106,7 +166,8 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
         }
 
         // Após atingir o limite, a próxima tentativa deve ser bloqueada.
-        $bloqueado = $this->withSession()
+        $bloqueado = $this->actingAs($admin)
+            ->withSession()
             ->post($this->endpointParaUsuario((int) $alvo->id), [
                 csrf_token()  => csrf_hash(),
                 'senha_admin' => 'SenhaCorreta@123',
@@ -143,6 +204,63 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
 
         $this->assertIsArray($json);
         $this->assertFalse($json['sucesso'] ?? true);
+        $this->assertNotEmpty($json['csrf']['hash'] ?? null);
+    }
+
+    public function testSolicitacaoValidaRetorna200SemExporSegredo(): void
+    {
+        $admin = $this->criarOperadorComSenha('admin.sucesso', 'SenhaCorreta@123');
+        $alvo  = $this->criarUsuarioAlvo('alvo.sucesso', 'alvo.sucesso@example.test', 1);
+
+        // Se o projeto usar transporte de e-mail simulado/injetável (ex.: array/mock),
+        // configure-o aqui antes do POST para evitar envio SMTP externo real.
+        $resposta = $this->actingAs($admin)
+            ->withSession()
+            ->post($this->endpointParaUsuario((int) $alvo->id), [
+                csrf_token()  => csrf_hash(),
+                'senha_admin' => 'SenhaCorreta@123',
+            ]);
+
+        $resposta->assertStatus(200);
+        $json = json_decode((string) $resposta->getJSON(), true);
+
+        $this->assertIsArray($json);
+        $this->assertTrue($json['sucesso'] ?? false);
+        $this->assertNotEmpty($json['csrf']['hash'] ?? null);
+        $this->assertArrayNotHasKey('token', $json);
+        $this->assertArrayNotHasKey('senha', $json);
+    }
+
+    public function testLimitePorAlvoRetorna429AposRepeticoesNaJanela(): void
+    {
+        $admin = $this->criarOperadorComSenha('admin.limite.alvo', 'SenhaCorreta@123');
+        $alvo  = $this->criarUsuarioAlvo('alvo.limite.alvo', 'alvo.limite.alvo@example.test', 1);
+
+        // Ajuste o limite conforme a propriedade configurada no serviço/config de redefinição.
+        $limiteAlvo = 3;
+
+        for ($i = 0; $i < $limiteAlvo; $i++) {
+            $this->actingAs($admin)
+                ->withSession()
+                ->post($this->endpointParaUsuario((int) $alvo->id), [
+                    csrf_token()  => csrf_hash(),
+                    'senha_admin' => 'SenhaCorreta@123',
+                ]);
+        }
+
+        $excedido = $this->actingAs($admin) 
+            ->withSession()
+            ->post($this->endpointParaUsuario((int) $alvo->id), [
+                csrf_token()  => csrf_hash(),
+                'senha_admin' => 'SenhaCorreta@123',
+            ]);
+
+        $excedido->assertStatus(429);
+        $json = json_decode((string) $excedido->getJSON(), true);
+
+        $this->assertIsArray($json);
+        $this->assertFalse($json['sucesso'] ?? true);
+        $this->assertSame('LIMITE_SOLICITACOES_EXCEDIDO', $json['codigo'] ?? null);
         $this->assertNotEmpty($json['csrf']['hash'] ?? null);
     }
 }
