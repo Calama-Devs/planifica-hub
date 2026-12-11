@@ -230,7 +230,7 @@ $(document).ready(function () {
                                         <i class="mdi mdi-pencil"></i>
                                     </button>
                                 </span>` : ''}
-                                ${podeAdministrarAcessos ? `<span data-bs-toggle="tooltip" title="Resetar senha">
+                                ${podeResetarSenha ? `<span data-bs-toggle="tooltip" title="Resetar senha">
                                     <button type="button" class="btn btn-inverse-warning button-trans-warning btn-icon btn-resetar-senha"
                                         data-bs-toggle="modal" data-bs-target="#modal-resetar-senha"
                                         data-user-id="${userId}" data-username="${nome}" data-email="${email}" aria-label="Resetar senha de ${nome}">
@@ -545,8 +545,6 @@ $(document).ready(function () {
 
         if (modelo) {
             url = String(modelo).replace(marcador, encodeURIComponent(acao.userId));
-        } else if (acao.tipo === 'resetar') {
-            url = window.location.origin + '/admin/acessos/' + encodeURIComponent(acao.userId) + '/solicitar-redefinicao-senha';
         }
 
         if (!url) {

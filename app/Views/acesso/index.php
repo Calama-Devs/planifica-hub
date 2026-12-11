@@ -22,10 +22,12 @@
         <?= $this->include('acesso/modals/modal-reativar-usuario') ?>
     <?php endif ?>
     <?php if ($podeAdministrarAcessos) : ?>
-        <?= $this->include('acesso/modals/modal-resetar-senha') ?>
         <?= $this->include('acesso/modals/modal-alterar-grupos') ?>
     <?php endif ?>
-    <?php if ($podeEditarConta || $podeDesativarConta || $podeReativarConta || $podeAdministrarAcessos) : ?>
+    <?php if ($podeResetarSenha ?? false) : ?>
+        <?= $this->include('acesso/modals/modal-resetar-senha') ?>
+    <?php endif ?>
+    <?php if ($podeEditarConta || $podeDesativarConta || $podeReativarConta || $podeAdministrarAcessos || $podeResetarSenha) : ?>
         <?= $this->include('acesso/modals/modal-confirmar-senha-admin') ?>
     <?php endif ?>
 <?php endif ?>
@@ -117,7 +119,7 @@
                            <?php if ($podeReativarConta) : ?>
                                data-url-reativar="<?= esc(url_to('contas.reativar', 999999999), 'attr') ?>"
                            <?php endif ?>
-                           <?php if ($podeRedefinirSenha ?? false) : ?>
+                           <?php if ($podeResetarSenha ?? false) : ?>
                                data-url-resetar="<?= esc(url_to('acessos.solicitar_redefinicao_senha', 999999999), 'attr') ?>"
                            <?php endif ?>
                            data-pode-administrar-acessos="<?= $podeAdministrarAcessos ? 'true' : 'false' ?>"
