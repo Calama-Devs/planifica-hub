@@ -596,13 +596,13 @@ class ConviteService
             $emailService->setMailType('html');
             $emailService->setFrom($remetenteEmail, $remetenteNome);
             $emailService->setTo($email);
-            $emailService->setSubject('Convite para cadastro no PlanIFica Hub');
+            $emailService->setSubject('Convite para cadastro no PlanIFica');
             $emailService->setMessage(view('emails/convite_cadastro', [
                 'linkFinalizacao' => $linkFinalizacao,
                 'validadeMinutos' => $validadeMinutos,
             ]));
             $emailService->setAltMessage(
-                "Você recebeu um convite para cadastro no PlanIFica Hub.\n\n"
+                "Você recebeu um convite para cadastro no PlanIFica.\n\n"
                 . "Finalize seu cadastro: {$linkFinalizacao}\n\n"
                 . "Este convite é válido por {$validadeMinutos} minutos."
             );

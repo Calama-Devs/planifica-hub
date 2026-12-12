@@ -223,7 +223,7 @@
                     <h4 class="finalizar-cadastro-status-titulo">Convite Já Utilizado</h4>
                     <p class="finalizar-cadastro-status-texto">
                         Este convite já foi utilizado anteriormente para a criação de uma conta de acesso.<br><br>
-                        Você já pode acessar o PlanIFica Hub com suas credenciais cadastradas.
+                        Você já pode acessar o PlanIFica com suas credenciais cadastradas.
                     </p>
                     <a href="<?= esc(url_to('login'), 'attr') ?>" class="btn btn-primary w-100 py-2">
                         <i class="mdi mdi-login me-1" aria-hidden="true"></i> Ir para o login

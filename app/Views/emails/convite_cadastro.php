@@ -15,7 +15,7 @@
                     </tr>
                     <tr>
                         <td style="color: #e8e9ee; font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.7; padding: 30px 36px 28px;">
-                            <p style="color: #c2c6d2; margin: 0 0 27px;">Você recebeu um convite para cadastro no PlanIFica Hub.</p>
+                            <p style="color: #c2c6d2; margin: 0 0 27px;">Você recebeu um convite para cadastro no PlanIFica.</p>
                             <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                                 <tr><td align="center" bgcolor="#0090e7" style="border-radius: 6px;"><a href="<?= esc($linkFinalizacao, 'attr') ?>" style="background-color: #0090e7; border: 1px solid #0090e7; border-radius: 6px; color: #ffffff; display: block; font-family: Arial, Helvetica, sans-serif; font-size: 15px; font-weight: 700; padding: 14px 20px; text-align: center; text-decoration: none;">Finalizar cadastro</a></td></tr>
                             </table>
@@ -23,7 +23,7 @@
                         </td>
                     </tr>
                 </table>
-                <p style="color: #778096; font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.5; margin: 20px 0 0; text-align: center;">Mensagem automática do PlanIFica Hub · Não responda a este e-mail.</p>
+                <p style="color: #778096; font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.5; margin: 20px 0 0; text-align: center;">Mensagem automática do PlanIFica · Não responda a este e-mail.</p>
             </td>
         </tr>
     </table>
