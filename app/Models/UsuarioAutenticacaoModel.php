@@ -15,7 +15,10 @@ class UsuarioAutenticacaoModel extends UserModel
 
     protected $validationMessages = [
         'nome_completo' => [
-            'regex_match' => 'O Nome completo contém caracteres inválidos. Utilize apenas letras, espaços e acentos.',
+           'required'    => 'Informe seu nome.',
+           'min_length'  => 'O nome deve ter pelo menos 3 caracteres.',
+           'max_length'  => 'O nome deve ter no máximo 100 caracteres.',
+           'regex_match' => 'O Nome contém caracteres inválidos. Utilize apenas letras, espaços e acentos.',
         ],
     ];
 

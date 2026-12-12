@@ -70,8 +70,12 @@
                                autocomplete="name"
                                placeholder="Informe seu nome"
                                value="<?= old('nome_completo', '', 'attr') ?>"
+                               minlength="3"
                                required
                                autofocus>
+                               <div class="invalid-feedback d-none" id="erro-nome-curto">
+    O nome deve ter pelo menos 3 caracteres.
+</div>
                         <?php if (session('errors.nome_completo')) : ?>
                             <div class="invalid-feedback d-block">
                                 <?= esc(session('errors.nome_completo')) ?>

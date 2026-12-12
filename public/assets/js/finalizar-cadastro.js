@@ -34,11 +34,23 @@ $(function () {
     var $inputConfirmar = $('#confirmar-senha');
     var $feedbackDivergencia = $('#erro-divergencia-senha');
     var textoOriginal = $botaoSubmit.html() || '';
+    var $inputNome = $('#nome-completo');
+    var $feedbackNome = $('#erro-nome-curto');
 
     $formulario.on('submit', function (evento) {
         // Limpar estados visuais prévios de divergência
         $inputConfirmar.removeClass('is-invalid');
         $feedbackDivergencia.addClass('d-none');
+            // Validação do nome (mínimo de 3 caracteres, igual ao backend)
+            $inputNome.removeClass('is-invalid');
+            $feedbackNome.addClass('d-none');
+            if ($inputNome.length > 0 && $.trim($inputNome.val()).length < 3) {
+            evento.preventDefault();
+            $inputNome.addClass('is-invalid');
+            $feedbackNome.removeClass('d-none');
+            $inputNome.trigger('focus');
+            return;
+        }
 
         // Validação de correspondência de senhas no front-end
         if ($inputSenha.length > 0 && $inputConfirmar.length > 0 && $inputSenha.val() !== $inputConfirmar.val()) {
