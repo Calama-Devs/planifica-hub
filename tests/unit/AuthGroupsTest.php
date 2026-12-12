@@ -14,9 +14,9 @@ final class AuthGroupsTest extends CIUnitTestCase
         $grupos = array_keys($config->groups);
         $permissoes = array_keys($config->permissions);
 
-        foreach($config->matrix as $chave => $valores) {
+        foreach ($config->matrix as $chave => $valores) {
             $this->assertContains($chave, $grupos, "Grupo '$chave' na matrix não existe em \$grupos");
-            foreach($valores as $valor) {
+            foreach ($valores as $valor) {
                 if (str_contains($valor, '*')) {
                     $existeValor = false;
                     foreach ($permissoes as $permissao) {

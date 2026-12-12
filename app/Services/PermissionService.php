@@ -83,10 +83,10 @@ class PermissionService
         $matrix = config('AuthGroups')->matrix;
         $resultado = [];
 
-        foreach($matrix as $grupo => $permissaoMatrix) {
+        foreach ($matrix as $grupo => $permissaoMatrix) {
             $permissoesDoGrupo = [];
 
-            foreach($catalogo as $permissao => $descricao) {
+            foreach ($catalogo as $permissao => $descricao) {
                 if (PermissionMatcher::matches($permissao, $permissaoMatrix)) {
                     $permissoesDoGrupo[$permissao] = $descricao;
                 }
@@ -115,7 +115,7 @@ class PermissionService
     {
         $catalogo = $this->listarPermissoes();
         $permissoesQueExistem = [];
-        foreach($permissoes as $permissao) {
+        foreach ($permissoes as $permissao) {
             if (is_string($permissao) && array_key_exists($permissao, $catalogo)) {
                 $permissoesQueExistem[] = $permissao;
             }
@@ -131,8 +131,8 @@ class PermissionService
     {
         $catalogo = $this->listarGrupos();
         $gruposQueExistem = [];
-        foreach($grupos as $grupo) {
-            if(is_string($grupo) && array_key_exists($grupo, $catalogo)) {
+        foreach ($grupos as $grupo) {
+            if (is_string($grupo) && array_key_exists($grupo, $catalogo)) {
                 $gruposQueExistem[] = $grupo;
             }
         }
@@ -153,9 +153,9 @@ class PermissionService
     private function todosExistemNoCatalogo(array $array, array $catalogo): bool
     {
         foreach ($array as $item) {
-           if (! is_string($item) || ! array_key_exists($item, $catalogo)) {
+            if (! is_string($item) || ! array_key_exists($item, $catalogo)) {
                 return false;
-           }
+            }
         }
         return true;
     }

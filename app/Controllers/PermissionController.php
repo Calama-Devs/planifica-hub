@@ -67,7 +67,7 @@ class PermissionController extends BaseController
         if ($userAlvo === null) {
             return $this->usuarioNaoEncontradoJSON();
         }
-        
+
         $dados = $this->lerDadosRequisicao();
         if ($dados === null) {
             return $this->dadosInvalidosJSON();
@@ -78,7 +78,7 @@ class PermissionController extends BaseController
         }
 
         $grupos = if_null_return_empty($dados['grupos'] ?? null);
-        if(! $this->service->todosGruposExistem($grupos)) {
+        if (! $this->service->todosGruposExistem($grupos)) {
             return $this->dadosInvalidosJSON();
         }
 
@@ -103,7 +103,7 @@ class PermissionController extends BaseController
         if ($userAlvo === null) {
             return $this->usuarioNaoEncontradoJSON();
         }
-        
+
         $dados = $this->lerDadosRequisicao();
         if ($dados === null) {
             return $this->dadosInvalidosJSON();
@@ -112,7 +112,7 @@ class PermissionController extends BaseController
         if (! is_array_or_null($dados['permissoes'] ?? null)) {
             return $this->dadosInvalidosJSON();
         }
-    
+
         $permissoes = if_null_return_empty($dados['permissoes'] ?? null);
         if (! $this->service->todasPermissoesExistem($permissoes)) {
             return $this->dadosInvalidosJSON();
@@ -133,7 +133,7 @@ class PermissionController extends BaseController
     }
 
     public function atualizarPermissoesEGruposDoUsuario(int $userId): ResponseInterface
-    {    
+    {
         $userAlvo = get_user_by_id($userId);
         if ($userAlvo === null) {
             return $this->usuarioNaoEncontradoJSON();
@@ -237,7 +237,7 @@ class PermissionController extends BaseController
          return $this->responderJSON([
             'sucesso'  => false,
             'mensagem' => 'Não foi possível processar a requisição. Verifique os dados enviados.',
-        ], 400);
+         ], 400);
     }
 
     private function comDescartadas(array $resposta, array $descartadas): array
@@ -262,7 +262,7 @@ class PermissionController extends BaseController
           return $this->responderJSON($this->comDescartadas([
             'sucesso'    => true,
             'permissoes' => $permissoes,
-        ], $descartadas));
+          ], $descartadas));
     }
 
     private function permissoesEGruposJSON(array $permissoes, array $grupos, array $descartadas = []): ResponseInterface

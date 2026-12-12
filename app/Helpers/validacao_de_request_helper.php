@@ -1,9 +1,10 @@
 <?php
+
 /**
  * Helper de validação de request do Planifica
- * 
+ *
  * Fornece funçoes auxiliares para usar os dados recebidos por requests POST etc..
- * 
+ *
  */
 
 if (! function_exists('if_null_return_empty')) {
