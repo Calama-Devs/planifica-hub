@@ -134,7 +134,7 @@ class RedefinirSenhaService
         if (! $this->contaElegivelParaRedefinicao($alvo)) {
             $this->registrarAuditoriaAdministrativa(
                 $usuarioAlvoId,
-                'recusada_conta_inelegivel',
+                'recusada',
                 'Solicitação administrativa de redefinição de senha recusada: conta inexistente, inativa ou bloqueada.'
             );
 
@@ -158,7 +158,7 @@ class RedefinirSenhaService
 
             $this->registrarAuditoriaAdministrativa(
                 (int) $alvo->id,
-                'recusada_limite_solicitacoes',
+                'recusada',
                 'Solicitação administrativa de redefinição de senha bloqueada por excesso de pedidos para a conta.'
             );
 
@@ -178,7 +178,7 @@ class RedefinirSenhaService
 
             $this->registrarAuditoriaAdministrativa(
                 (int) $alvo->id,
-                'falha_envio',
+                'erro',
                 'Solicitação administrativa de redefinição de senha aceita, mas falhou ao enviar o e-mail.'
             );
 
@@ -187,7 +187,7 @@ class RedefinirSenhaService
 
         $this->registrarAuditoriaAdministrativa(
             (int) $alvo->id,
-            'solicitada',
+            'concluida',
             'Solicitação administrativa de redefinição de senha registrada e link enviado ao e-mail cadastrado.'
         );
 
