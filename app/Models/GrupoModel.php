@@ -35,17 +35,6 @@ class GrupoModel extends Model
         return false;
     }
 
-    /** @phpstan-impure */
-    public function existeNomeNormalizado(string $nomeNormalizado): bool
-    {
-        return $this->where('nome_normalizado', $nomeNormalizado)->countAllResults() > 0;
-    }
-
-    public function existeIdentificador(string $identificador): bool
-    {
-        return $this->where('identificador', $identificador)->countAllResults() > 0;
-    }
-
     /** @return array<string, array<string, mixed>> */
     public function obterMapaGrupos(): array
     {
@@ -63,5 +52,21 @@ class GrupoModel extends Model
             ->update(null, ['ativo' => true]);
 
         return $gravado && $this->db->affectedRows() === 1;
+    }
+
+    public function possuiMetadadosCadastrados(string $identificador): bool
+    {
+        return $this->db->tableExists($this->table)
+            && $this->where('identificador', $identificador)
+                ->where('nome !=', null)
+                ->countAllResults() > 0;
+    }
+
+    /** @param array<string, string> $dados */
+    public function atualizarMetadadosCadastrados(string $identificador, array $dados): bool
+    {
+        return $this->where('identificador', $identificador)
+            ->where('nome !=', null)
+            ->update(null, $dados);
     }
 }

@@ -591,6 +591,61 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertTrue($permissoesContas['contas.consultar']['habilitada']);
         $this->assertFalse($permissoesContas['contas.criar']['habilitada']);
         $this->assertFalse($permissoesAcessos['acessos.administrar']['habilitada']);
+
+        $operador->addPermission('grupos.permissoes_contas');
+        $catalogo = array_column($this->service->listarPermissoesPorCategoria($operador), null, 'chave');
+        $contas = array_column($catalogo['contas']['permissoes'], 'habilitada', 'identificador');
+        $grupos = array_column($catalogo['grupos']['permissoes'], 'habilitada', 'identificador');
+        $acessos = array_column($catalogo['acessos']['permissoes'], 'habilitada', 'identificador');
+
+        $this->assertTrue($contas['contas.criar']);
+        $this->assertFalse($grupos['grupos.permissoes_contas']);
+        $this->assertFalse($acessos['acessos.administrar']);
+
+        $operador->removePermission('grupos.criar');
+        $catalogo = array_column($this->service->listarPermissoesPorCategoria($operador), null, 'chave');
+        $contas = array_column($catalogo['contas']['permissoes'], 'habilitada', 'identificador');
+        $this->assertFalse($contas['contas.consultar']);
+        $this->assertFalse($contas['contas.criar']);
+    }
+
+    public function testEditarGruposLegadosPreservaMetadadosDoBancoEAudita(): void
+    {
+        $grupos = setting('AuthGroups.groups');
+        $identificadores = ['legado_sem_linha', 'legado_sem_nome'];
+        foreach ($identificadores as $identificador) {
+            $this->assertFalse(config(AuthGroups::class)->identificadorNativo($identificador));
+            $grupos[$identificador] = ['title' => 'Grupo ' . $identificador, 'description' => 'Anterior'];
+        }
+        service('settings')->set('AuthGroups.groups', $grupos);
+        model(GrupoModel::class)->insert(['identificador' => 'legado_sem_nome', 'ativo' => true]);
+
+        $modelo = $this->getMockBuilder(GrupoModel::class)
+            ->setConstructorArgs([$this->db])
+            ->onlyMethods(['atualizarMetadadosCadastrados'])
+            ->getMock();
+        $modelo->expects($this->never())->method('atualizarMetadadosCadastrados');
+        $servico = new PermissaoService(grupoModel: $modelo);
+
+        foreach ($identificadores as $identificador) {
+            $resultado = $servico->atualizarGrupo([
+                'identificador' => $identificador,
+                'nome'          => 'Novo ' . $identificador,
+                'descricao'     => 'Atualizada',
+            ], $this->usuarioId);
+
+            $this->assertTrue($resultado['sucesso']);
+            $grupo = setting('AuthGroups.groups')[$identificador];
+            $this->assertSame('Novo ' . $identificador, $grupo['title']);
+            $this->assertSame('Atualizada', $grupo['description']);
+            $this->seeInDatabase('eventos_auditoria', [
+                'acao'        => 'editar_grupo',
+                'entidade_id' => $identificador,
+                'resultado'   => 'concluida',
+            ]);
+        }
+        $this->dontSeeInDatabase('grupos', ['identificador' => 'legado_sem_linha']);
+        $this->seeInDatabase('grupos', ['identificador' => 'legado_sem_nome', 'nome' => null]);
     }
 
     public function testAtualizarGrupoEditaDadosPermissoesPreservandoIdentificadorEVinculos(): void
