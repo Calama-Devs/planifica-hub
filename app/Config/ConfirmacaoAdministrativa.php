@@ -32,6 +32,7 @@ class ConfirmacaoAdministrativa extends BaseConfig
         'editar_conta'    => 'contas.editar',
         'desativar_conta' => 'contas.desativar',
         'reativar_conta'  => 'contas.reativar',
+        'redefinir_senha'   => 'contas.redefinir_senha',
     ];
 
     /**

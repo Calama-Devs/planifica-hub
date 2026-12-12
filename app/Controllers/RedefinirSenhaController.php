@@ -7,6 +7,8 @@ use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserModel;
+use App\Services\ConfirmacaoAdministrativaService;
+use Config\ConfirmacaoAdministrativa;
 
 class RedefinirSenhaController extends BaseController
 {
@@ -14,11 +16,71 @@ class RedefinirSenhaController extends BaseController
 
     private RedefinirSenhaService $redefinirSenhaService;
 
+    private ConfirmacaoAdministrativaService $confirmacaoAdminService;
+
     public function __construct()
     {
         /** @var RedefinirSenhaService $redefinirSenhaService */
         $redefinirSenhaService       = service('redefinirSenhaService');
         $this->redefinirSenhaService = $redefinirSenhaService;
+        $this->confirmacaoAdminService = new ConfirmacaoAdministrativaService();
+    }
+
+    public function solicitarPeloAdmin(int $usuarioId): ResponseInterface
+    {
+        if ($usuarioId < 1) {
+            return $this->responderJson([
+                'sucesso'   => false,
+                'tipo'      => 'validacao',
+                'codigo'    => 'ALVO_INVALIDADO',
+                'mensagem'  => 'Conta destinatária inválida.',
+            ], 422);
+        }
+
+        $senhaAdmin = (string) $this->request->getPost('senha_admin');
+
+        $confirmacao = $this->confirmacaoAdminService->confirmar(
+            'redefinir_senha',
+            $usuarioId,
+            $senhaAdmin
+        );
+
+        if (! $confirmacao instanceof User) {
+            $status = match ($confirmacao['codigo'] ?? '') {
+                'AUTENTICACAO_NECESSARIA'       => 401,
+                'CONFIRMACAO_SEM_PERMISSAO'     => 403,
+                'CONFIRMACAO_LIMITE_EXCEDIDO'   => 429,
+                default                         => 422,
+            };
+
+            return $this->responderJson($confirmacao, $status);
+        }
+
+        $resultado = $this->redefinirSenhaService->solicitarRedefinicaoAdministrativa($confirmacao, $usuarioId);
+
+        if (! $resultado['sucesso']) {
+            $status = match ($resultado['codigo'] ?? '') {
+                'LIMITE_SOLICITACOES_EXCEDIDO' => 429,
+                'FALHA_ENVIO_EMAIL'            => 502,
+                'FALHA_GERACAO_SOLICITACAO'    => 500,
+                default                        => 422,
+            };
+
+            return $this->responderJson($resultado, $status);
+        }
+
+        return $this->responderJson($resultado, 200);
+    }
+
+    /** @param array<string, mixed> $dados */
+    private function responderJson(array $dados, int $status = 200): ResponseInterface
+    {
+        $dados['csrf'] = [
+            'nome' => csrf_token(),
+            'hash' => csrf_hash(),
+        ];
+
+        return $this->response->setStatusCode($status)->setJSON($dados);
     }
 
     public function solicitar(): string

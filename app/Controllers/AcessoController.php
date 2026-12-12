@@ -38,6 +38,7 @@ class AcessoController extends BaseController
         $podeEditarConta        = $operador?->can('contas.editar');
         $podeDesativarConta     = $operador?->can('contas.desativar');
         $podeReativarConta      = $operador?->can('contas.reativar');
+        $podeResetarSenha       = $operador?->can('contas.redefinir_senha');
         $podeAdministrarAcessos = $operador?->can('acessos.administrar');
 
         $podeVerConvites = $podeCriarConta || $podeAdministrarAcessos;
@@ -50,6 +51,7 @@ class AcessoController extends BaseController
             'podeEditarConta'       => $podeEditarConta,
             'podeDesativarConta'    => $podeDesativarConta,
             'podeReativarConta'     => $podeReativarConta,
+            'podeResetarSenha'      => $podeResetarSenha,
             'podeAdministrarAcessos' => $podeAdministrarAcessos,
             'podeVerConvites'        => $podeVerConvites,
             'convitesPendentes'      => $podeVerConvites ? service('conviteService')->contarPendentes() : 0,

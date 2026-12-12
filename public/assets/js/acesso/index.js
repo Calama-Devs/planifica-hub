@@ -91,6 +91,7 @@ $(document).ready(function () {
     var podeEditarConta = Boolean(tableElement.data('url-atualizar'));
     var podeDesativarConta = Boolean(tableElement.data('url-desativar'));
     var podeReativarConta = Boolean(tableElement.data('url-reativar'));
+    var podeResetarSenha = Boolean(tableElement.data('url-resetar'));
     var podeAdministrarAcessos = tableElement.data('pode-administrar-acessos') === true;
 
     // Página e pesquisa ficam na URL: recarregar ou voltar mantém o estado da listagem.
@@ -229,7 +230,7 @@ $(document).ready(function () {
                                         <i class="mdi mdi-pencil"></i>
                                     </button>
                                 </span>` : ''}
-                                ${podeAdministrarAcessos ? `<span data-bs-toggle="tooltip" title="Resetar senha">
+                                ${podeResetarSenha ? `<span data-bs-toggle="tooltip" title="Resetar senha">
                                     <button type="button" class="btn btn-inverse-warning button-trans-warning btn-icon btn-resetar-senha"
                                         data-bs-toggle="modal" data-bs-target="#modal-resetar-senha"
                                         data-user-id="${userId}" data-username="${nome}" data-email="${email}" aria-label="Resetar senha de ${nome}">
@@ -535,16 +536,22 @@ $(document).ready(function () {
 
     // Endpoint de cada tipo de ação da modal. Tipos sem endpoint ainda não existem no servidor: a senha não é enviada.
     function montarRequisicao(acao) {
+        
+        var marcador = String(tableElement.data('marcador-conta') || '999999999');
         // A view entrega a URL de cada operação, gerada pela rota nomeada, com um marcador no lugar da conta.
         var modelo = tableElement.data('url-' + acao.tipo);
 
-        if (!modelo) {
+        var url = '';
+
+        if (modelo) {
+            url = String(modelo).replace(marcador, encodeURIComponent(acao.userId));
+        }
+
+        if (!url) {
             return null;
         }
 
-        var url = String(modelo).replace(String(tableElement.data('marcador-conta')), encodeURIComponent(acao.userId));
-
-        if (acao.tipo === 'desativar' || acao.tipo === 'reativar') {
+        if (acao.tipo === 'desativar' || acao.tipo === 'reativar' || acao.tipo === 'resetar') {
             return { url: url, dados: {} };
         }
 

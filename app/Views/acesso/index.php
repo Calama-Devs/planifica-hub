@@ -22,16 +22,18 @@
         <?= $this->include('acesso/modals/modal-reativar-usuario') ?>
     <?php endif ?>
     <?php if ($podeAdministrarAcessos) : ?>
-        <?= $this->include('acesso/modals/modal-resetar-senha') ?>
         <?= $this->include('acesso/modals/modal-alterar-grupos') ?>
     <?php endif ?>
-    <?php if ($podeEditarConta || $podeDesativarConta || $podeReativarConta || $podeAdministrarAcessos) : ?>
+    <?php if ($podeResetarSenha ?? false) : ?>
+        <?= $this->include('acesso/modals/modal-resetar-senha') ?>
+    <?php endif ?>
+    <?php if ($podeEditarConta || $podeDesativarConta || $podeReativarConta || $podeAdministrarAcessos || $podeResetarSenha) : ?>
         <?= $this->include('acesso/modals/modal-confirmar-senha-admin') ?>
     <?php endif ?>
 <?php endif ?>
 <?php if ($podeVerConvites) : ?>
-<?= $this->include('acesso/modals/modal-reenviar-convite') ?>
-<?= $this->include('acesso/modals/modal-convites') ?>
+    <?= $this->include('acesso/modals/modal-reenviar-convite') ?>
+    <?= $this->include('acesso/modals/modal-convites') ?>
 <?php endif ?>
 
 <div class="page-header mb-3">
@@ -66,16 +68,16 @@
                     <?php endif ?>
 
                      <?php if ($podeConsultarContas) : ?>
-                        <?php if ($situacao === 'inativos') : ?>
+                            <?php if ($situacao === 'inativos') : ?>
                             <a href="<?= esc(url_to('acessos.index'), 'attr') ?>?situacao=ativos" class="btn btn-secondary btn-icon-text">
                                 <i class="mdi mdi-account-check btn-icon-prepend" aria-hidden="true"></i> Usuários Ativos
                             </a>
-                        <?php else : ?>
+                            <?php else : ?>
                             <a href="<?= esc(url_to('acessos.index'), 'attr') ?>?situacao=inativos" class="btn btn-secondary btn-icon-text">
                                 <i class="mdi mdi-account-off btn-icon-prepend" aria-hidden="true"></i> Usuários Inativos
                             </a>
-                        <?php endif ?>
-                    <?php endif ?>
+                            <?php endif ?>
+                     <?php endif ?>
 
                     <?php if ($podeVerConvites) : ?>
                         <button type="button" class="btn btn-secondary btn-icon-text"
@@ -116,6 +118,9 @@
                            <?php endif ?>
                            <?php if ($podeReativarConta) : ?>
                                data-url-reativar="<?= esc(url_to('contas.reativar', 999999999), 'attr') ?>"
+                           <?php endif ?>
+                           <?php if ($podeResetarSenha ?? false) : ?>
+                               data-url-resetar="<?= esc(url_to('acessos.solicitar_redefinicao_senha', 999999999), 'attr') ?>"
                            <?php endif ?>
                            data-pode-administrar-acessos="<?= $podeAdministrarAcessos ? 'true' : 'false' ?>"
                            data-situacao="<?= esc($situacao, 'attr') ?>"

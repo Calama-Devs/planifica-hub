@@ -8,21 +8,29 @@ use CodeIgniter\Shield\Authentication\Passwords;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserModel;
 use CodeIgniter\I18n\Time;
+use CodeIgniter\Throttle\Throttler;
 use RuntimeException;
 use Throwable;
 
 class RedefinirSenhaService
 {
+    public const LIMITE_SOLICITACOES_POR_ALVO = 1;
+    private const JANELA_SOLICITACOES_ALVO_SEGUNDOS = 180;
+
     private IdentidadeRecuperacaoModel $modeloIdentidade;
 
     private AuditoriaService $auditoria;
 
+    private Throttler $limitador;
+
     public function __construct(
         ?IdentidadeRecuperacaoModel $modeloIdentidade = null,
-        ?AuditoriaService $auditoria = null
+        ?AuditoriaService $auditoria = null,
+        ?Throttler $limitador = null
     ) {
         $this->modeloIdentidade = $modeloIdentidade ?? model(IdentidadeRecuperacaoModel::class);
         $this->auditoria        = $auditoria ?? new AuditoriaService();
+        $this->limitador        = $limitador ?? service('throttler');
     }
 
     /**
@@ -99,15 +107,138 @@ class RedefinirSenhaService
             $modeloUsuario = model(UserModel::class);
             $usuario       = $modeloUsuario->findByCredentials(['email' => $email]);
 
-            if ($usuario === null || (int) $usuario->active !== 1) {
+            if (! $this->contaElegivelParaRedefinicao($usuario)) {
                 return;
             }
 
+            $this->gerarTokenEEnviarEmail($usuario);
+        } catch (Throwable $erro) {
+            log_message(
+                'error',
+                '[RedefinirSenhaService::solicitarRedefinicao] Erro inesperado: {erro}',
+                ['erro' => $erro->getMessage()]
+            );
+        }
+    }
+
+    /**
+     * Solicita o envio de link de redefinição para uma conta alvo por iniciativa de um operador autorizado.
+     *
+     * @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string, espera_segundos?: int}
+     */
+    public function solicitarRedefinicaoAdministrativa(User $operador, int $usuarioAlvoId): array
+    {
+        $modeloUsuario = model(UserModel::class);
+        $alvo          = $modeloUsuario->findById($usuarioAlvoId);
+
+        if (! $this->contaElegivelParaRedefinicao($alvo)) {
+            $this->registrarAuditoriaAdministrativa(
+                $usuarioAlvoId,
+                'recusada',
+                'Solicitação administrativa de redefinição de senha recusada: conta inexistente, inativa ou bloqueada.'
+            );
+
+            return $this->erro(
+                'regra_negocio',
+                'CONTA_INELEGIVEL',
+                'Esta Conta não está elegivel para receber redefinição de senha no momento.'
+            );
+        }
+
+        /** @var User $alvo */
+        $chaveLimiteAlvo = 'redefinicao_senha_admin_alvo_' . (int) $alvo->id;
+        $permitido       = $this->limitador->check(
+            $chaveLimiteAlvo,
+            self::LIMITE_SOLICITACOES_POR_ALVO,
+            self::JANELA_SOLICITACOES_ALVO_SEGUNDOS
+        );
+
+        if (! $permitido) {
+            $espera = max(1, $this->limitador->getTokenTime());
+
+            $this->registrarAuditoriaAdministrativa(
+                (int) $alvo->id,
+                'recusada',
+                'Solicitação administrativa de redefinição de senha bloqueada por excesso de pedidos para a conta.'
+            );
+
+            return $this->erro(
+                'regra_negocio',
+                'LIMITE_SOLICITACOES_EXCEDIDO',
+                'Já existe uma solicitação recente para esta conta. Aguarde '
+                    . $this->formatarEspera($espera) . ' antes de enviar novamente.'
+            ) + ['espera_segundos' => $espera];
+        }
+
+        $resultadoEnvio = $this->gerarTokenEEnviarEmail($alvo);
+
+        if (! $resultadoEnvio['sucesso']) {
+            // Libera o limite do alvo se o transporte falhou para não penalizar o operador por indisponibilidade SMTP
+            $this->limitador->remove($chaveLimiteAlvo);
+
+            $this->registrarAuditoriaAdministrativa(
+                (int) $alvo->id,
+                'erro',
+                'Solicitação administrativa de redefinição de senha aceita, mas falhou ao enviar o e-mail.'
+            );
+
+            return $resultadoEnvio;
+        }
+
+        $this->registrarAuditoriaAdministrativa(
+            (int) $alvo->id,
+            'concluida',
+            'Solicitação administrativa de redefinição de senha registrada e link enviado ao e-mail cadastrado.'
+        );
+
+        return [
+            'sucesso'   => true,
+            'tipo'      => 'sucesso',
+            'codigo'    => 'SOLICITACAO_ENVIADA',
+            'mensagem'  => 'Solicitação registrada. Um link temporário foi enviado ao e-mail cadastrado da conta.'
+        ];
+    }
+
+    /**
+     * Verifica se a conta existe, está ativa, não possui bloqueio administrativo e tem identidade email_password.
+     */
+    private function contaElegivelParaRedefinicao(?User $usuario): bool
+    {
+        if ($usuario === null || (int) $usuario->active !== 1 || (int) $usuario->versao_sessao < 1) {
+            return false;
+        }
+
+        if ($usuario->isBanned()) {
+            return false;
+        }
+
+        $identidade = $this->modeloIdentidade->getIdentityByType(
+            $usuario,
+            Session::ID_TYPE_EMAIL_PASSWORD
+        );
+
+        if ($identidade === null || ! is_string($identidade->secret2) || $identidade->secret2 === '') {
+            return false;
+        }
+
+        $email = $usuario->email;
+
+        return is_string($email) && $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
+    }
+    /**
+     * Gera o token de uso único reaproveitando o fluxo existente e coordena a remoção em caso de falha no envio.
+     *
+     * @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string}
+     */
+    private function gerarTokenEEnviarEmail(User $usuario): array
+    {
+        try {
             $this->modeloIdentidade->deleteIdentitiesByType($usuario, IdentidadeRecuperacaoModel::TIPO_TOKEN);
 
             helper('text');
             $token = random_string('crypto', 20);
-            $this->modeloIdentidade->insert([
+
+            $inserido = $this->modeloIdentidade->insert([
                 'user_id' => $usuario->id,
                 'type'    => IdentidadeRecuperacaoModel::TIPO_TOKEN,
                 'secret'  => $token,
@@ -115,9 +246,23 @@ class RedefinirSenhaService
                 'expires' => Time::now()->addSeconds(setting('Auth.magicLinkLifetime')),
             ]);
 
+            if ($inserido === false) {
+                log_message(
+                    'error',
+                    '[RedefinirSenhaService::gerarTokenEEnviarEmail] Falha ao gravar token para usuário {id}.',
+                    ['id' => $usuario->id]
+                );
+
+                return $this->erro(
+                    'inesperado',
+                    'FALHA_GERACAO_SOLICITACAO',
+                    'Não foi possível gerar a solicitação de redefinição de senha.'
+                );
+            }
+
             $emailRedefinicao = \Config\Services::email()->setMailType('html')
                 ->setFrom(setting('Email.fromEmail'), setting('Email.fromName') ?? '')
-                ->setTo($usuario->email)
+                ->setTo((string) $usuario->email)
                 ->setSubject('Redefinição de senha')
                 ->setMessage(view('redefinirsenha/mensagem_email', [
                     'token'          => $token,
@@ -126,19 +271,78 @@ class RedefinirSenhaService
                     'urlVerificacao' => url_to('verificar-redefinicao'),
                 ], ['debug' => false]));
 
-            if ($emailRedefinicao->send(false) === false) {
-                log_message('error', '[RedefinirSenhaService::solicitarRedefinicao] Falha ao enviar e-mail.');
+            $enviado = $emailRedefinicao->send(false);
+            $emailRedefinicao->clear();
+
+            if ($enviado === false) {
+                log_message(
+                    'error',
+                    '[RedefinirSenhaService::gerarTokenEEnviarEmail] Falha no transporte SMTP para usuário {id}.',
+                    ['id' => $usuario->id]
+                );
                 $this->modeloIdentidade->deleteIdentitiesByType($usuario, IdentidadeRecuperacaoModel::TIPO_TOKEN);
+
+                return $this->erro(
+                    'inesperado',
+                    'FALHA_ENVIO_EMAIL',
+                    'Não foi possível enviar o e-mail de redefinição no momento. Tente novamente mais tarde.'
+                );
             }
 
-            $emailRedefinicao->clear();
+            return [
+                'sucesso'  => true,
+                'tipo'     => 'sucesso',
+                'codigo'   => 'EMAIL_ENVIADO',
+                'mensagem' => 'E-mail de redefinição enviado.',
+            ];
+        } catch (Throwable $erro) {
+            $this->modeloIdentidade->deleteIdentitiesByType($usuario, IdentidadeRecuperacaoModel::TIPO_TOKEN);
+            log_message(
+                'error',
+                '[RedefinirSenhaService::gerarTokenEEnviarEmail] Erro inesperado para usuário {id}: {erro}',
+                ['id' => $usuario->id, 'erro' => $erro->getMessage()]
+            );
+
+            return $this->erro(
+                'inesperado',
+                'FALHA_ENVIO_EMAIL',
+                'Ocorreu uma falha ao processar o envio do e-mail de redefinição.'
+            );
+        }
+    }
+
+    /**
+     * Registra evento administrativo sem expor token, link ou senhas.
+     */
+    private function registrarAuditoriaAdministrativa(int $alvoId, string $resultado, string $descricao): void
+    {
+        try {
+            $this->auditoria->registrar([
+                'modulo'         => 'contas',
+                'acao'           => 'solicitar_redefinicao_senha_admin',
+                'entidade_tipo'  => 'usuario',
+                'entidade_id'    => (string) $alvoId,
+                'descricao'      => $descricao,
+                'resultado'      => $resultado,
+            ]);
         } catch (Throwable $erro) {
             log_message(
                 'error',
-                '[RedefinirSenhaService::solicitarRedefinicao] Erro inesperado: {erro}',
-                ['erro' => $erro->getMessage()]
+                '[RedefinirSenhaService::registrarAuditoriaAdministrativa] Falha ao auditar alvo {id}: {erro}',
+                ['id' => $alvoId, 'erro' => $erro->getMessage()]
             );
         }
+    }
+
+    private function formatarEspera(int $segundos): string
+    {
+        if ($segundos < 60) {
+            return $segundos . ($segundos === 1 ? ' segundo ' : ' segundos ');
+        }
+
+        $minutos = (int) ceil($segundos / 60);
+
+        return $minutos . ($minutos === 1 ? ' minuto ' : ' minutos ');
     }
 
     /**
