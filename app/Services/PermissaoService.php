@@ -1006,7 +1006,10 @@ class PermissaoService
     /** @param array<string, string> $alteracoes */
     private function atualizarMetadadosGrupoCadastrado(string $identificador, array $alteracoes): void
     {
-        if (config(AuthGroups::class)->identificadorNativo($identificador)) {
+        if (
+            config(AuthGroups::class)->identificadorNativo($identificador)
+            || ! $this->grupoModel->possuiMetadadosCadastrados($identificador)
+        ) {
             return;
         }
 
