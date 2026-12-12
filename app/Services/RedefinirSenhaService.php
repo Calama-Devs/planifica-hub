@@ -163,7 +163,7 @@ class RedefinirSenhaService
             );
 
             return $this->erro(
-                'limite',
+                'regra_negocio',
                 'LIMITE_SOLICITACOES_EXCEDIDO',
                 'Já existe uma solicitação recente para esta conta. Aguarde '
                     . $this->formatarEspera($espera) . ' antes de enviar novamente.'
@@ -283,7 +283,7 @@ class RedefinirSenhaService
                 $this->modeloIdentidade->deleteIdentitiesByType($usuario, IdentidadeRecuperacaoModel::TIPO_TOKEN);
 
                 return $this->erro(
-                    'transporte',
+                    'inesperado',
                     'FALHA_ENVIO_EMAIL',
                     'Não foi possível enviar o e-mail de redefinição no momento. Tente novamente mais tarde.'
                 );
@@ -304,7 +304,7 @@ class RedefinirSenhaService
             );
 
             return $this->erro(
-                'transporte',
+                'inesperado',
                 'FALHA_ENVIO_EMAIL',
                 'Ocorreu uma falha ao processar o envio do e-mail de redefinição.'
             );
