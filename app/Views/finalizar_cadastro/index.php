@@ -58,17 +58,17 @@
                     <?= csrf_field() ?>
                     <input type="hidden" name="token" value="<?= esc($dadosConvite['token'] ?? '') ?>">
 
-                    <!-- Campo: Nome Completo -->
+                    <!-- Campo: Nome -->
                     <div class="form-group mb-3 text-start">
                         <label for="nome-completo" class="form-label text-light fw-medium">
-                            Nome completo <span class="text-danger">*</span>
+                            Nome <span class="text-danger">*</span>
                         </label>
                         <input type="text"
                                class="form-control p_input text-light <?= session('errors.nome_completo') ? 'is-invalid' : '' ?>"
                                id="nome-completo"
                                name="nome_completo"
                                autocomplete="name"
-                               placeholder="Informe seu nome completo"
+                               placeholder="Informe seu nome"
                                value="<?= old('nome_completo', '', 'attr') ?>"
                                required
                                autofocus>
