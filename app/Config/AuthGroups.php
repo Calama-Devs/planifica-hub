@@ -206,6 +206,7 @@ class AuthGroups extends ShieldAuthGroups
         'grupos.editar',
         'grupos.desativar',
         'grupos.reativar',
+        'contas.redefinir_senha',
         'grupos.permissoes_contas',
         'grupos.permissoes_acessos',
         'grupos.permissoes_grupos',

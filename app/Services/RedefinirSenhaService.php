@@ -14,7 +14,7 @@ use Throwable;
 
 class RedefinirSenhaService
 {
-    private const LIMITE_SOLICITACOES_POR_ALVO = 1;
+    public const LIMITE_SOLICITACOES_POR_ALVO = 1;
     private const JANELA_SOLICITACOES_ALVO_SEGUNDOS = 180;
 
     private IdentidadeRecuperacaoModel $modeloIdentidade;

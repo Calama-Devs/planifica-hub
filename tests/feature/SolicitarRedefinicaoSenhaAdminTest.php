@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Services\RedefinirSenhaService;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserModel;
 use CodeIgniter\Shield\Test\AuthenticationTesting;
@@ -241,8 +242,8 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
         $admin = $this->criarOperadorComSenha('admin.limite.alvo', 'SenhaCorreta@123');
         $alvo  = $this->criarUsuarioAlvo('alvo.limite.alvo', 'alvo.limite.alvo@example.test', 1);
 
-        // Ajuste o limite conforme a propriedade configurada no serviço/config de redefinição.
-        $limiteAlvo = 3;
+        // O limite vem do próprio serviço, para o teste acompanhar a regra real
+        $limiteAlvo = RedefinirSenhaService::LIMITE_SOLICITACOES_POR_ALVO;
 
         $this->actingAs($admin);
 
