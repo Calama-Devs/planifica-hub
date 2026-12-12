@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\EstadoContaModel;
+use App\Services\AuditoriaService;
 use App\Services\AutenticacaoSessaoService;
 use App\Services\ConfirmacaoAdministrativaService;
 use App\Services\EstadoContaService;
@@ -82,6 +83,14 @@ final class EstadoContaAutenticacaoTest extends CIUnitTestCase
     public function testDesativacaoBloqueiaSenhaMesmoSemAtivacaoPorEmail(): void
     {
         $this->desativarConta();
+
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo' => 'contas',
+            'acao' => 'desativar_conta',
+            'entidade_tipo' => 'conta',
+            'entidade_id' => (string) $this->conta->id,
+            'resultado' => 'concluida',
+        ]);
 
         $conta = $this->recarregar($this->conta);
         $this->assertFalse((bool) $conta->active);
@@ -214,10 +223,13 @@ final class EstadoContaAutenticacaoTest extends CIUnitTestCase
     {
         auth()->login($this->conta);
         $hashAnterior = $this->recarregar($this->conta)->password_hash;
+        $sessaoAnterior = $_SESSION;
+
         $this->desativarConta();
+        $this->reiniciarRequisicao();
 
         $resposta = $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->withSession($_SESSION)->post('perfil/alterar-senha', [
+            ->withSession($sessaoAnterior)->post('perfil/alterar-senha', [
                 'senha-atual' => $this->senha,
                 'senha-nova' => 'OutraSenha@456',
                 'confirmar-senha-nova' => 'OutraSenha@456',
@@ -225,10 +237,15 @@ final class EstadoContaAutenticacaoTest extends CIUnitTestCase
             ]);
 
         $resposta->assertStatus(403);
-        $resposta->assertJSONFragment(['sucesso' => false, 'codigo' => 'USUARIO_INDISPONIVEL']);
+        $resposta->assertJSONFragment([
+            'sucesso' => false,
+            'codigo' => 'USUARIO_INDISPONIVEL',
+        ]);
+
         $this->assertSame($hashAnterior, $this->recarregar($this->conta)->password_hash);
         $this->assertFalse(auth()->loggedIn());
     }
+
 
     public function testRevogaLembrarMeELinkDeRecuperacaoSemRemoverIdentidadeDeSenha(): void
     {
@@ -321,6 +338,45 @@ final class EstadoContaAutenticacaoTest extends CIUnitTestCase
         $this->assertTrue(auth()->attempt($this->credenciais())->isOK());
     }
 
+    public function testFalhaNaAuditoriaDesfazDesativacaoNaMesmaTransacao(): void
+    {
+        $versaoAnterior = (int) $this->recarregar($this->conta)->versao_sessao;
+
+        (new RememberModel())->rememberUser(
+            $this->conta,
+            'seletor-auditoria',
+            hash('sha256', 'validador-auditoria'),
+            Time::now()->addDays(1)->toDateTimeString(),
+        );
+
+        $auditoria = $this->createMock(AuditoriaService::class);
+        $auditoria->expects($this->once())
+            ->method('registrar')
+            ->willThrowException(new RuntimeException('Falha simulada na auditoria.'));
+
+        $servico = new EstadoContaService(
+            $this->contas,
+            null,
+            null,
+            $this->confirmacao,
+            $auditoria,
+        );
+
+        $resultado = $servico->desativar((int) $this->conta->id, $this->senha);
+
+        $this->assertFalse($resultado['sucesso']);
+        $this->assertSame('CONTA_ERRO_PERSISTENCIA', $resultado['codigo']);
+
+        $conta = $this->recarregar($this->conta);
+
+        $this->assertTrue((bool) $conta->active);
+        $this->assertSame($versaoAnterior, (int) $conta->versao_sessao);
+        $this->seeInDatabase('auth_remember_tokens', [
+            'user_id' => $this->conta->id,
+        ]);
+        $this->assertTrue($this->db->transStatus());
+    }
+
     public function testLoginDiretoNaoAceitaEntidadeAnteriorADesativacao(): void
     {
         $this->desativarConta();
@@ -338,6 +394,14 @@ final class EstadoContaAutenticacaoTest extends CIUnitTestCase
         $this->conta->addPermission('contas.consultar');
         $this->desativarConta();
         $resultado = $this->servico->reativar((int) $this->conta->id, $this->senha);
+
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo' => 'contas',
+            'acao' => 'reativar_conta',
+            'entidade_tipo' => 'conta',
+            'entidade_id' => (string) $this->conta->id,
+            'resultado' => 'concluida',
+        ]);
 
         $this->assertTrue($resultado['sucesso']);
         $this->assertTrue(auth()->attempt($this->credenciais())->isOK());

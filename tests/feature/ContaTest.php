@@ -63,7 +63,13 @@ final class ContaTest extends CIUnitTestCase
         if ($this->db->tableExists('eventos_auditoria')) {
             $this->db->table('eventos_auditoria')
                 ->where('modulo', 'contas')
-                ->whereIn('acao', ['solicitar_troca_email', 'confirmar_troca_email'])
+                ->whereIn('acao', [
+                    'solicitar_troca_email',
+                    'confirmar_troca_email',
+                    'alterar_nome_conta',
+                    'desativar_conta',
+                    'reativar_conta',
+                ])
                 ->delete();
         }
 
@@ -137,6 +143,15 @@ final class ContaTest extends CIUnitTestCase
             'operador_id' => $operador->id,
             'campos_alterados' => 'nome_completo',
             'resultado' => 'sucesso',
+        ]);
+
+        $this->seeInDatabase('eventos_auditoria', [
+            'usuario_id' => $operador->id,
+            'modulo' => 'contas',
+            'acao' => 'alterar_nome_conta',
+            'entidade_tipo' => 'conta',
+            'entidade_id' => (string) $alvo->id,
+            'resultado' => 'concluida',
         ]);
 
         $consulta = $this->actingAs($operador)->get('admin/contas/' . $alvo->id);
