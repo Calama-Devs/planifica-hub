@@ -29,6 +29,7 @@ class EdicaoContaService
     private BaseConnection $banco;
     private ConfirmacaoOperacaoService $confirmacao;
     private ConfirmacaoEmailContaService $confirmacaoEmail;
+    private ValidadorNomeCompleto $validadorNome;
 
     public function __construct(
         ?UserModel $contas = null,
@@ -42,6 +43,7 @@ class EdicaoContaService
         $this->banco = $banco ?? db_connect();
         $this->confirmacao = $confirmacao ?? service('confirmacaoOperacaoService');
         $this->confirmacaoEmail = $confirmacaoEmail ?? service('confirmacaoEmailContaService');
+        $this->validadorNome = new ValidadorNomeCompleto();
     }
 
     public function consultar(int $contaId, User $operador): array
@@ -100,10 +102,9 @@ class EdicaoContaService
             return $this->falhaHierarquia((int) $operador->id, $contaId);
         }
 
-        $nome = preg_replace('/\s+/u', ' ', trim($nome)) ?? '';
+        $nome = $this->validadorNome->normalizar($nome);
         $nomeAtual = (string) ($conta->nome_completo ?? $conta->username);
-        $nomeAtualNormalizado = preg_replace('/\s+/u', ' ', trim($nomeAtual)) ?? '';
-        $alterarNome = $nome !== $nomeAtualNormalizado;
+        $alterarNome = $nome !== $this->validadorNome->normalizar($nomeAtual);
         $emailAtual = (string) $conta->email;
         $emailInformado ??= $email !== null;
         $justificativaInformada ??= $justificativa !== null;
@@ -123,12 +124,10 @@ class EdicaoContaService
         $emailNovo = $emailInformado ? mb_strtolower(trim((string) $email)) : $emailAtual;
         $alterarEmail = mb_strtolower($emailNovo) !== mb_strtolower(trim($emailAtual));
 
-        if ($alterarNome && ! $this->nomeValido($nome)) {
-            return $this->falha(
-                'validacao',
-                'CONTA_NOME_INVALIDO',
-                'Informe um nome completo válido, com até 255 caracteres.',
-            );
+        $erroNome = $alterarNome ? $this->validadorNome->obterErro($nome) : null;
+
+        if ($erroNome !== null) {
+            return $this->falha('validacao', 'CONTA_NOME_INVALIDO', $erroNome);
         }
 
         if ($alterarEmail) {
@@ -292,11 +291,6 @@ class EdicaoContaService
         ]);
 
         return $this->falha('permissao', 'CONTA_HIERARQUIA_INSUFICIENTE', 'Operação não autorizada.');
-    }
-
-    private function nomeValido(string $nome): bool
-    {
-        return (new ValidadorNomeCompleto())->validar($nome);
     }
 
     protected function emailEmUso(string $email, int $contaId): bool
