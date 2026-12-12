@@ -36,6 +36,7 @@ class AcessoService
      *     contas: list<array{
      *         id: int,
      *         rotulo: string,
+     *         nome: string,
      *         username: string,
      *         email: string,
      *         grupos: list<string>,
@@ -83,6 +84,7 @@ class AcessoService
         $usuarios = $modeloFiltrado
             ->withIdentities()
             ->withGroups()
+            ->orderBy('nome_completo', 'ASC')
             ->orderBy('username', 'ASC')
             ->findAll($limite, $inicio);
 
@@ -206,7 +208,8 @@ class AcessoService
             ->like('secret', $pesquisa, 'both', null, true);
 
         $modelo->groupStart()
-            ->like('username', $pesquisa, 'both', null, true)
+            ->like('nome_completo', $pesquisa, 'both', null, true)
+            ->orLike('username', $pesquisa, 'both', null, true)
             ->orWhereIn('id', $identidades)
             ->groupEnd();
     }
@@ -230,6 +233,7 @@ class AcessoService
      * @return array{
      *     id: int,
      *     rotulo: string,
+     *     nome: string,
      *     username: string,
      *     email: string,
      *     grupos: list<string>,
@@ -244,6 +248,7 @@ class AcessoService
         $resumo = [
             'id'         => (int) $conta->id,
             'rotulo'     => $this->rotular($conta),
+            'nome'       => $this->obterNome($conta),
             'username'   => (string) $conta->username,
             'email'      => (string) $conta->email,
             'grupos'     => $this->titulosDosGrupos($rawGrupos),
@@ -257,16 +262,21 @@ class AcessoService
         return $resumo;
     }
 
+    /**
+     * Nome informado no cadastro (ou alterado depois no Meu Perfil ou pela administração), o mesmo exibido
+     * no perfil e no cabeçalho. Contas antigas sem esse campo usam o username; o e-mail nunca substitui o nome.
+     */
+    private function obterNome(User $conta): string
+    {
+        $nome = trim((string) $conta->nome_completo);
+
+        return $nome !== '' ? $nome : trim((string) $conta->username);
+    }
+
     private function rotular(User $conta): string
     {
-        $nome = (string) $conta->username;
+        $nome = $this->obterNome($conta);
 
-        if ($nome !== '') {
-            return $nome;
-        }
-
-        $email = (string) $conta->email;
-
-        return $email !== '' ? $email : 'Conta ' . $conta->id;
+        return $nome !== '' ? $nome : 'Conta ' . $conta->id;
     }
 }
