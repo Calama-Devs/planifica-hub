@@ -124,7 +124,13 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
                 'senha_admin' => 'SenhaCorreta@123',
             ]);
 
-        $resposta->assertStatus(403);
+        $resposta->assertRedirect();
+        $this->assertNotSame(200, $resposta->response()->getStatusCode());
+
+        $this->dontSeeInDatabase('auth_identities', [
+            'user_id' => $alvo->id,
+            'type'    => 'magic-link',
+        ]);
     }
 
     public function testContaAlvoInativaRetorna422(): void
@@ -156,9 +162,10 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
         );
         $alvo = $this->criarConta('alvo.limite.tentativas', 'user');
 
+        $this->actingAs($admin);
+
         for ($i = 0; $i < $config->maxTentativas; $i++) {
-            $this->actingAs($admin)
-                ->withSession()
+            $this->withSession()
                 ->post($this->endpointParaUsuario((int) $alvo->id), [
                     csrf_token()  => csrf_hash(),
                     'senha_admin' => 'SenhaErrada@999',
@@ -166,8 +173,7 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
         }
 
         // Após atingir o limite, a próxima tentativa deve ser bloqueada.
-        $bloqueado = $this->actingAs($admin)
-            ->withSession()
+        $bloqueado = $this->withSession()
             ->post($this->endpointParaUsuario((int) $alvo->id), [
                 csrf_token()  => csrf_hash(),
                 'senha_admin' => 'SenhaCorreta@123',
@@ -212,7 +218,6 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
         $admin = $this->criarOperadorComSenha('admin.sucesso', 'SenhaCorreta@123');
         $alvo  = $this->criarUsuarioAlvo('alvo.sucesso', 'alvo.sucesso@example.test', 1);
 
-        // Se o projeto usar transporte de e-mail simulado/injetável (ex.: array/mock),
         // configure-o aqui antes do POST para evitar envio SMTP externo real.
         $resposta = $this->actingAs($admin)
             ->withSession()
@@ -239,17 +244,17 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
         // Ajuste o limite conforme a propriedade configurada no serviço/config de redefinição.
         $limiteAlvo = 3;
 
+        $this->actingAs($admin);
+
         for ($i = 0; $i < $limiteAlvo; $i++) {
-            $this->actingAs($admin)
-                ->withSession()
+            $this->withSession()
                 ->post($this->endpointParaUsuario((int) $alvo->id), [
                     csrf_token()  => csrf_hash(),
                     'senha_admin' => 'SenhaCorreta@123',
                 ]);
         }
 
-        $excedido = $this->actingAs($admin) 
-            ->withSession()
+        $excedido = $this->withSession()
             ->post($this->endpointParaUsuario((int) $alvo->id), [
                 csrf_token()  => csrf_hash(),
                 'senha_admin' => 'SenhaCorreta@123',
