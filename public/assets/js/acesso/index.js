@@ -225,7 +225,7 @@ $(document).ready(function () {
                                 ${podeEditarConta ? `<span data-bs-toggle="tooltip" title="Atualizar dados">
                                     <button type="button" class="btn btn-inverse-success button-trans-success btn-icon btn-editar-usuario"
                                         data-bs-toggle="modal" data-bs-target="#modal-atualizar-usuario"
-                                        data-user-id="${userId}" data-username="${nome}" data-email="${email}" aria-label="Atualizar dados de ${nome}">
+                                        data-user-id="${userId}" data-username="${nome}" data-nome="${escapeHtml(row.nome || '')}" data-email="${email}" aria-label="Atualizar dados de ${nome}">
                                         <i class="mdi mdi-pencil"></i>
                                     </button>
                                 </span>` : ''}
@@ -337,11 +337,12 @@ $(document).ready(function () {
     tableElement.on('click', '.btn-editar-usuario', function () {
         var btn = $(this);
         var userId = btn.data('user-id');
-        var username = btn.data('username');
+        // attr() devolve o texto exato, sem a conversão de tipos que o data() aplica.
+        var nome = btn.attr('data-nome') || '';
         var email = btn.data('email');
 
         $('#editar-usuario-id').val(userId);
-        $('#editar-usuario-nome').val(username).removeClass('is-invalid');
+        $('#editar-usuario-nome').val(nome).removeClass('is-invalid');
         $('#editar-usuario-email').val(email).removeClass('is-invalid');
         $('#alerta-atualizar-usuario').addClass('d-none').text('');
     });
@@ -352,7 +353,7 @@ $(document).ready(function () {
         var emailInput = $('#editar-usuario-email');
         var valido = true;
 
-        if (!nomeInput.val().trim()) {
+        if (!nomeInput.val().trim() || !nomeInput[0].checkValidity()) {
             nomeInput.addClass('is-invalid');
             valido = false;
         } else {
@@ -379,7 +380,7 @@ $(document).ready(function () {
             userId,
             nome,
             email,
-            'Salvar alterações cadastrais do usuário (nome completo e e-mail).',
+            'Salvar alterações cadastrais do usuário (nome e e-mail).',
             'modal-atualizar-usuario',
             { nome: nome, email: email }
         );

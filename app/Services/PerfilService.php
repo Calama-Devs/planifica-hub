@@ -13,19 +13,17 @@ use Throwable;
 
 class PerfilService
 {
-    // O Meu Perfil exige mais que o ValidadorNomeCompleto, que é compartilhado com a administração de contas.
-    private const COMPRIMENTO_MINIMO_NOME = 4;
-
-    private const COMPRIMENTO_MAXIMO_NOME = 255;
-
     private UsuarioAutenticacaoModel $usuarios;
 
     private AuditoriaService $auditoria;
 
+    private ValidadorNomeCompleto $validadorNome;
+
     public function __construct(?UsuarioAutenticacaoModel $usuarios = null, ?AuditoriaService $auditoria = null)
     {
-        $this->usuarios  = $usuarios ?? model(UsuarioAutenticacaoModel::class);
-        $this->auditoria = $auditoria ?? new AuditoriaService();
+        $this->usuarios      = $usuarios ?? model(UsuarioAutenticacaoModel::class);
+        $this->auditoria     = $auditoria ?? new AuditoriaService();
+        $this->validadorNome = new ValidadorNomeCompleto();
     }
 
     public function podeEditarEmail(): bool
@@ -55,12 +53,12 @@ class PerfilService
 
     public function obterComprimentoMinimoNome(): int
     {
-        return self::COMPRIMENTO_MINIMO_NOME;
+        return ValidadorNomeCompleto::COMPRIMENTO_MINIMO;
     }
 
     public function obterComprimentoMaximoNome(): int
     {
-        return self::COMPRIMENTO_MAXIMO_NOME;
+        return ValidadorNomeCompleto::COMPRIMENTO_MAXIMO;
     }
 
     /**
@@ -68,8 +66,7 @@ class PerfilService
      */
     public function atualizarNome(User $usuario, string $nome): array
     {
-        // Espaços repetidos entre as palavras são reduzidos a um, para não recusar um nome válido por digitação.
-        $nome = trim((string) preg_replace('/\s+/u', ' ', $nome));
+        $nome = $this->validadorNome->normalizar($nome);
 
         $nomeAtual = (string) ($usuario->nome_completo ?? $usuario->username);
 
@@ -77,7 +74,7 @@ class PerfilService
             return $this->erroValidacao('PERFIL_NOME_SEM_ALTERACAO', 'Informe um nome diferente do atual.');
         }
 
-        $erroNome = $this->validarNome($nome);
+        $erroNome = $this->validadorNome->obterErro($nome);
 
         if ($erroNome !== null) {
             return $this->erroValidacao('PERFIL_NOME_INVALIDO', $erroNome);
@@ -98,27 +95,6 @@ class PerfilService
             'codigo'   => 'PERFIL_NOME_ATUALIZADO',
             'mensagem' => 'Nome atualizado com sucesso.',
         ];
-    }
-
-    private function validarNome(string $nome): ?string
-    {
-        if ($nome === '') {
-            return 'Informe seu nome.';
-        }
-
-        if (mb_strlen($nome) < self::COMPRIMENTO_MINIMO_NOME) {
-            return 'O nome deve ter pelo menos ' . self::COMPRIMENTO_MINIMO_NOME . ' caracteres.';
-        }
-
-        if (mb_strlen($nome) > self::COMPRIMENTO_MAXIMO_NOME) {
-            return 'O nome deve ter no máximo ' . self::COMPRIMENTO_MAXIMO_NOME . ' caracteres.';
-        }
-
-        if (! (new ValidadorNomeCompleto())->validar($nome)) {
-            return 'O nome deve conter apenas letras, acentos e espaços.';
-        }
-
-        return null;
     }
 
     /**

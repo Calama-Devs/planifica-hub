@@ -15,10 +15,18 @@
                     <div id="alerta-atualizar-usuario" class="alert d-none" role="alert"></div>
 
                     <div class="mb-3">
-                        <label for="editar-usuario-nome" class="form-label">Nome completo <span class="text-danger">*</span></label>
+                        <label for="editar-usuario-nome" class="form-label">Nome <span class="text-danger">*</span></label>
                         <input type="text" class="form-control" id="editar-usuario-nome" name="nome"
-                               placeholder="Nome completo do usuário" required>
-                        <div class="invalid-feedback">Informe o nome completo do usuário.</div>
+                               placeholder="Nome do usuário" autocomplete="off"
+                               minlength="<?= esc((string) $comprimentoMinimoNome, 'attr') ?>"
+                               maxlength="<?= esc((string) $comprimentoMaximoNome, 'attr') ?>"
+                               aria-describedby="regras-editar-usuario-nome" required>
+                        <div id="regras-editar-usuario-nome" class="form-text">
+                            O nome deve ter entre <?= esc((string) $comprimentoMinimoNome) ?> e <?= esc((string) $comprimentoMaximoNome) ?> caracteres.
+                        </div>
+                        <div class="invalid-feedback">
+                            Informe o nome do usuário com pelo menos <?= esc((string) $comprimentoMinimoNome) ?> caracteres.
+                        </div>
                     </div>
 
                     <div class="mb-3">

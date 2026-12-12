@@ -1028,6 +1028,41 @@ final class ContaTest extends CIUnitTestCase
         self::assertSame('CONTA_NOME_INVALIDO', json_decode($invalido->getJSON(), true)['codigo']);
     }
 
+    /**
+     * A administração recusa o nome pelos mesmos motivos e com a mesma mensagem do Meu Perfil.
+     */
+    #[DataProvider('provedorNomesInvalidos')]
+    public function testEdicaoAdministrativaAplicaAsRegrasDeNomeDoMeuPerfil(string $nome): void
+    {
+        $operador = $this->criarUsuario('operador', true);
+        $alvo = $this->criarUsuario('conta.alvo');
+
+        $resposta = $this->enviarAtualizacao($operador, (int) $alvo->id, [
+            'nome' => $nome,
+            'senha_admin' => $this->senha,
+        ]);
+        $pelaAdministracao = json_decode($resposta->getJSON(), true);
+        $peloPerfil = service('perfilService')->atualizarNome($alvo, $nome);
+
+        $resposta->assertStatus(422);
+        self::assertSame('CONTA_NOME_INVALIDO', $pelaAdministracao['codigo']);
+        self::assertSame('PERFIL_NOME_INVALIDO', $peloPerfil['codigo']);
+        self::assertSame($peloPerfil['mensagem'], $pelaAdministracao['mensagem']);
+        $this->seeInDatabase('users', ['id' => $alvo->id, 'nome_completo' => null]);
+        $this->dontSeeInDatabase('auditoria_edicao_contas', ['conta_id' => $alvo->id]);
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function provedorNomesInvalidos(): array
+    {
+        return [
+            'abaixo do mínimo do perfil' => ['Ana'],
+            'acima do máximo' => [str_repeat('a', 256)],
+            'com número' => ['Nome 2'],
+            'somente espaços' => ['   '],
+        ];
+    }
+
     #[RequiresPhp('>= 8.2')]
     public function testFalhasDeGravacaoPreservamSigiloDeSenhaEToken(): void
     {
