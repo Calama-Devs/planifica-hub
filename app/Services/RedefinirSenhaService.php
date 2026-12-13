@@ -176,10 +176,15 @@ class RedefinirSenhaService
             // Libera o limite do alvo se o transporte falhou para não penalizar o operador por indisponibilidade SMTP
             $this->limitador->remove($chaveLimiteAlvo);
 
+            $codigoFalha = (string) ($resultadoEnvio['codigo'] ?? '');
+            $descricaoAuditoria = $codigoFalha === 'FALHA_GERACAO_SOLICITACAO'
+                ? 'Solicitação administrativa de redefinição de senha falhou ao gerar o token.'
+                : 'Solicitação administrativa de redefinição de senha aceita, mas falhou ao enviar o e-mail.';
+
             $this->registrarAuditoriaAdministrativa(
                 (int) $alvo->id,
                 'erro',
-                'Solicitação administrativa de redefinição de senha aceita, mas falhou ao enviar o e-mail.'
+                $descricaoAuditoria
             );
 
             return $resultadoEnvio;
