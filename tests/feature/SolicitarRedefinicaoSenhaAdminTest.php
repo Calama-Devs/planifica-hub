@@ -483,4 +483,47 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
         'resultado'   => 'concluida',
         ]);
     }
+
+    public function testFalhaNaGeracaoDoTokenRetornaErroEAudita(): void
+    {
+        $admin = $this->criarOperadorComSenha('admin.falha.token', 'SenhaCorreta@123');
+        $alvo  = $this->criarUsuarioAlvo('alvo.falha.token', 'falha.token@example.test', 1);
+
+        $identidadeEmailSenha = model(IdentidadeRecuperacaoModel::class)
+            ->getIdentityByType($alvo, \CodeIgniter\Shield\Authentication\Authenticators\Session::ID_TYPE_EMAIL_PASSWORD);
+
+        $modeloMock = $this->createMock(IdentidadeRecuperacaoModel::class);
+        $modeloMock->method('getIdentityByType')->willReturn($identidadeEmailSenha);
+        $modeloMock->method('insert')->willReturn(false);
+
+        $servico = new RedefinirSenhaService($modeloMock);
+        Services::injectMock('redefinirSenhaService', $servico);
+
+        $resposta = $this->actingAs($admin)
+            ->withSession()
+            ->post($this->endpointParaUsuario((int) $alvo->id), [
+                csrf_token()  => csrf_hash(),
+                'senha_admin' => 'SenhaCorreta@123',
+            ]);
+
+        $resposta->assertStatus(500);
+        $json = json_decode((string) $resposta->getJSON(), true);
+
+        $this->assertIsArray($json);
+        $this->assertFalse($json['sucesso'] ?? true);
+        $this->assertSame('FALHA_GERACAO_SOLICITACAO', $json['codigo'] ?? null);
+        $this->assertNotEmpty($json['csrf']['hash'] ?? null);
+
+        $this->dontSeeInDatabase('auth_identities', [
+            'user_id' => $alvo->id,
+            'type'    => IdentidadeRecuperacaoModel::TIPO_TOKEN,
+        ]);
+
+        $this->seeInDatabase('eventos_auditoria', [
+            'acao'        => 'solicitar_redefinicao_senha_admin',
+            'usuario_id'  => $admin->id,
+            'entidade_id' => (string) $alvo->id,
+            'resultado'   => 'erro',
+        ]);
+    }
 }
