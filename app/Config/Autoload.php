@@ -93,6 +93,7 @@ class Autoload extends AutoloadConfig
         'setting',
         'form',
         'formulario',
+        'asset',
         'autenticacao',
         'validacao_de_request'
     ];

@@ -2,7 +2,7 @@
 <nav class="navbar p-0 fixed-top d-flex flex-row" aria-label="Barra superior">
     <div class="navbar-brand-wrapper d-flex d-lg-none align-items-center justify-content-center">
         <a class="navbar-brand brand-logo-mini" href="<?= site_url('/') ?>">
-            <img src="<?= base_url('assets/images/logo-ifro-mini.png') ?>" alt="logo" />
+            <img src="<?= esc(url_asset_versionado('assets/images/logo-ifro-mini.png'), 'attr') ?>" alt="logo" />
         </a>
     </div>
     <div class="navbar-menu-wrapper flex-grow d-flex align-items-stretch">
