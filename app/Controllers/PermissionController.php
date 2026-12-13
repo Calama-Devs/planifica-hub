@@ -189,7 +189,10 @@ class PermissionController extends BaseController
             $db->transCommit();
         } catch (\Throwable $e) {
             $db->transRollback();
-
+            log_message('error', '[PermissionController] Falha ao atualizar grupos e permissões ({tipo}): {mensagem}', [
+                'tipo'     => $e::class,
+                'mensagem' => $e->getMessage(),
+            ]);
             return $this->erroJSON(
                 'erro_interno',
                 'ERRO_INTERNO',
