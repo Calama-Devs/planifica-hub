@@ -47,6 +47,15 @@ final class ConfirmacaoAdministrativaTest extends CIUnitTestCase
         auth()->login($this->operador);
     }
 
+    protected function tearDown(): void
+    {
+        if ($this->db->tableExists('eventos_auditoria')) {
+            $this->db->table('eventos_auditoria')->emptyTable();
+        }
+
+        parent::tearDown();
+    }
+
     public function testSenhaCorretaExecutaAOperacaoEDevolveOContratoCompleto(): void
     {
         $conta = $this->criarConta('conta.afetada', 'user');

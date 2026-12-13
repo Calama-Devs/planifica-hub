@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\EstadoContaModel;
+use App\Models\EventoAuditoriaModel;
 use App\Models\IdentidadeRecuperacaoModel;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\RememberModel;
@@ -24,18 +25,23 @@ class EstadoContaService
     private RememberModel $lembrancas;
     private UserIdentityModel $identidades;
     private ConfirmacaoAdministrativaService $confirmacao;
+    private AuditoriaService $auditoria;
 
     public function __construct(
         ?EstadoContaModel $contas = null,
         ?RememberModel $lembrancas = null,
         ?UserIdentityModel $identidades = null,
         ?ConfirmacaoAdministrativaService $confirmacao = null,
+        ?AuditoriaService $auditoria = null,
     ) {
         $this->contas = $contas ?? new EstadoContaModel();
         $this->acessoEssencial = new AcessoEssencialService($this->contas);
         $this->lembrancas = $lembrancas ?? new RememberModel();
         $this->identidades = $identidades ?? new UserIdentityModel();
         $this->confirmacao = $confirmacao ?? service('confirmacaoAdministrativaService');
+        $this->auditoria = $auditoria ?? new AuditoriaService(
+            new EventoAuditoriaModel($this->contas->obterConexao())
+        );
     }
 
     /** @return Resultado */
@@ -165,6 +171,17 @@ class EstadoContaService
             $this->identidades->deleteIdentitiesByType($conta, 'magic-link');
             $this->identidades->deleteIdentitiesByType($conta, IdentidadeRecuperacaoModel::TIPO_TOKEN);
         }
+
+        $this->auditoria->registrar([
+            'modulo'        => 'contas',
+            'acao'          => $ativar ? 'reativar_conta' : 'desativar_conta',
+            'entidade_tipo' => 'conta',
+            'entidade_id'   => (string) $conta->id,
+            'descricao'     => $ativar
+                ? 'Conta reativada administrativamente.'
+                : 'Conta desativada administrativamente.',
+            'resultado'     => 'concluida',
+        ]);
 
         return [
             'sucesso' => true,
