@@ -12,6 +12,7 @@ use CodeIgniter\HTTP\Exceptions\HTTPException;
 class PermissionController extends BaseController
 {
     private PermissionService $service;
+    protected $helpers = ['validacao_de_request'];
 
     public function __construct(?PermissionService $service = null)
     {
@@ -49,7 +50,7 @@ class PermissionController extends BaseController
 
     public function listarGruposEPermissoesDoUsuario(int $userId): ResponseInterface
     {
-        $user = get_user_by_id($userId);
+        $user = $this->buscarUsuarioPorId($userId);
         if ($user === null) {
             return $this->usuarioNaoEncontradoJSON();
         }
@@ -63,7 +64,7 @@ class PermissionController extends BaseController
     // POST'S
     public function atualizarGruposDoUsuario(int $userId): ResponseInterface
     {
-        $userAlvo = get_user_by_id($userId);
+        $userAlvo = $this->buscarUsuarioPorId($userId);
         if ($userAlvo === null) {
             return $this->usuarioNaoEncontradoJSON();
         }
@@ -98,7 +99,7 @@ class PermissionController extends BaseController
 
     public function atualizarPermissoesDoUsuario(int $userId): ResponseInterface
     {
-        $userAlvo = get_user_by_id($userId);
+        $userAlvo = $this->buscarUsuarioPorId($userId);
 
         if ($userAlvo === null) {
             return $this->usuarioNaoEncontradoJSON();
@@ -134,7 +135,7 @@ class PermissionController extends BaseController
 
     public function atualizarPermissoesEGruposDoUsuario(int $userId): ResponseInterface
     {
-        $userAlvo = get_user_by_id($userId);
+        $userAlvo = $this->buscarUsuarioPorId($userId);
         if ($userAlvo === null) {
             return $this->usuarioNaoEncontradoJSON();
         }
@@ -167,8 +168,35 @@ class PermissionController extends BaseController
             return $this->acessoNegadoJSON();
         }
 
-        $resGrupos     = $this->syncGruposDoUsuario($userAlvo, $grupos);
-        $resPermissoes = $this->syncPermissoesDoUsuario($userAlvo, $permissoes);
+        $db = db_connect();
+        $db->transBegin();
+
+        try {
+            $resGrupos     = $this->syncGruposDoUsuario($userAlvo, $grupos);
+            $resPermissoes = $this->syncPermissoesDoUsuario($userAlvo, $permissoes);
+
+            if ($db->transStatus() === false) {
+                $db->transRollback();
+
+                return $this->erroJSON(
+                    'erro_interno',
+                    'ERRO_INTERNO',
+                    'Não foi possível atualizar os grupos e permissões do usuário.',
+                    500
+                );
+            }
+
+            $db->transCommit();
+        } catch (\Throwable $e) {
+            $db->transRollback();
+
+            return $this->erroJSON(
+                'erro_interno',
+                'ERRO_INTERNO',
+                'Não foi possível atualizar os grupos e permissões do usuário.',
+                500
+            );
+        }
 
         return $this->permissoesEGruposJSON(
             $resPermissoes['permissoes'],
@@ -179,6 +207,12 @@ class PermissionController extends BaseController
 
     // ---------------------------------------------------------------------------------------------------
     // A PARTIR DESTE PONTO SÃO OS MÉTODOS PRIVADOS.
+
+    private function buscarUsuarioPorId(int $userId): ?User
+    {
+        return auth()->getProvider()->findById($userId);
+    }
+
     private function lerDadosRequisicao(): array | null
     {
         if ($this->request->is('json')) {

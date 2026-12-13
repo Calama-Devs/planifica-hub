@@ -41,23 +41,3 @@ if (! function_exists('dados_campo_login')) {
         ];
     }
 }
-
-if (! function_exists('get_user_by_id')) {
-    /**
-     * Procura o usuário pelo ID através do CodeIgniter\Shield\Auth<br>
-     *
-     * @return CodeIgniter\Shield\Entities\User | null
-     */
-    function get_user_by_id(int $userId)
-    {
-        /**
-         * @var CodeIgniter\Shield\Auth
-         */
-        $auth = auth();
-        $user = $auth->getProvider()->findById($userId);
-        if ($user === null) {
-            return null;
-        }
-        return $user;
-    }
-}
