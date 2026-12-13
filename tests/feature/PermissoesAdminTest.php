@@ -532,8 +532,7 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $identificador = $resultado['grupo']['identificador'];
         $this->assertNotSame('superadmin', $identificador);
         $this->assertSame([], setting('AuthGroups.matrix')[$identificador]);
-        $this->assertContains('acessos.administrar', setting('AuthGroups.matrix')['superadmin']);
-
+        $this->assertContains('acessos.*', setting('AuthGroups.matrix')['superadmin']);
         $repetido = $servico->salvarGrupo(['nome' => 'superadmin ']);
         $this->assertFalse($repetido['sucesso']);
         $this->assertArrayHasKey('nome', $repetido['erros']);
@@ -690,9 +689,9 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $json = json_decode($resposta->getJSON(), true);
         $this->assertIsArray($json);
         $this->assertSame(2, $json['draw']);
-        $this->assertSame(5, $json['recordsTotal']);
-        $this->assertSame(5, $json['recordsFiltered']);
-        $this->assertCount(5, $json['data']);
+        $this->assertSame(7, $json['recordsTotal']);
+        $this->assertSame(7, $json['recordsFiltered']);
+        $this->assertCount(7, $json['data']);
 
         $porSlug = array_column($json['data'], null, 'identificador');
         $this->assertArrayHasKey('superadmin', $porSlug);
@@ -835,12 +834,12 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $porNome = $this->actingAs($superadmin)->get('admin/permissoes/listar?search[value]=Desenvolvedor');
         $porNome->assertOK();
         $jsonNome = json_decode($porNome->getJSON(), true);
-        $this->assertSame(5, $jsonNome['recordsTotal']);
+        $this->assertSame(7, $jsonNome['recordsTotal']);
         $this->assertSame(1, $jsonNome['recordsFiltered']);
         $this->assertSame('developer', $jsonNome['data'][0]['identificador']);
 
         $porDescricao = $this->actingAs($superadmin)->get(
-            'admin/permissoes/listar?search[value]=editar%20dados%20de%20contas'
+            'admin/permissoes/listar?search[value]=vincula%20grupos'
         );
         $porDescricao->assertOK();
         $jsonDescricao = json_decode($porDescricao->getJSON(), true);
@@ -850,7 +849,7 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $paginado = $this->actingAs($superadmin)->get('admin/permissoes/listar?start=2&length=2');
         $paginado->assertOK();
         $jsonPaginado = json_decode($paginado->getJSON(), true);
-        $this->assertSame(5, $jsonPaginado['recordsTotal']);
+        $this->assertSame(7, $jsonPaginado['recordsTotal']);
         $this->assertCount(2, $jsonPaginado['data']);
     }
 

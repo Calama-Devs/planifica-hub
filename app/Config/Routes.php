@@ -23,6 +23,54 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
         'filter' => 'permission:contas.reativar',
     ]);
 
+    $routes->group('admin/permissoes-v2', static function (RouteCollection $routes): void {
+        // Consultas (GET)
+        $routes->get('grupos', 'PermissionController::listarGrupos', [
+            'filter' => 'permissao-json:grupos.consultar',
+        ]);
+        $routes->get('permissoes', 'PermissionController::listarPermissoes', [
+            'filter' => 'permissao-json:permissoes.consultar',
+        ]);
+        $routes->get('grupos-permissoes', 'PermissionController::listarPermissoesDosGrupos', [
+            'filter' => ['permissao-json:grupos.consultar','permissao-json:permissoes.consultar'],
+        ]);
+        $routes->get('grupo-permissoes/([a-z_-]+)', 'PermissionController::listarPermissoesDoGrupo/$1', [
+            'filter' => ['permissao-json:grupos.consultar','permissao-json:permissoes.consultar']
+        ]);
+        $routes->get('usuarios/(:num)', 'PermissionController::listarGruposEPermissoesDoUsuario/$1', [
+            'filter' => [
+                'permissao-json:grupos.consultar',
+                'permissao-json:permissoes.consultar',
+                'permissao-json:contas.consultar',
+            ]
+        ]);
+
+        // Alterações (POST)
+        $routes->post('usuarios/(:num)/grupos', 'PermissionController::atualizarGruposDoUsuario/$1', [
+            'filter' => [
+                'permissao-json:grupos.consultar',
+                'permissao-json:grupos.atribuir',
+                'permissao-json:contas.consultar',
+            ]
+        ]);
+        $routes->post('usuarios/(:num)/permissoes', 'PermissionController::atualizarPermissoesDoUsuario/$1', [
+            'filter' => [
+                'permissao-json:permissoes.consultar',
+                'permissao-json:permissoes.atribuir',
+                'permissao-json:contas.consultar',
+            ]
+        ]);
+        $routes->post('usuarios/(:num)/grupos-permissoes', 'PermissionController::atualizarPermissoesEGruposDoUsuario/$1', [
+            'filter' => [
+                'permissao-json:grupos.consultar',
+                'permissao-json:grupos.atribuir',
+                'permissao-json:permissoes.consultar',
+                'permissao-json:permissoes.atribuir',
+                'permissao-json:contas.consultar',
+            ]
+        ]);
+    });
+
     $routes->group('admin/auditoria', ['filter' => 'permission:acessos.administrar'], static function (RouteCollection $routes): void {
         $routes->get('/', 'AuditoriaController::index', ['as' => 'auditoria.index']);
     });
