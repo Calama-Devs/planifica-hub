@@ -32,7 +32,7 @@ class RedefinirSenhaController extends BaseController
             return $this->responderJson([
                 'sucesso'   => false,
                 'tipo'      => 'validacao',
-                'codigo'    => 'ALVO_INVALIDADO',
+                'codigo'    => 'ALVO_INVALIDO',
                 'mensagem'  => 'Conta destinatária inválida.',
             ], 422);
         }
