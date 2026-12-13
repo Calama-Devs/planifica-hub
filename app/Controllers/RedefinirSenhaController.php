@@ -46,12 +46,8 @@ class RedefinirSenhaController extends BaseController
         );
 
         if (! $confirmacao instanceof User) {
-            $status = match ($confirmacao['codigo'] ?? '') {
-                'AUTENTICACAO_NECESSARIA'       => 401,
-                'CONFIRMACAO_SEM_PERMISSAO'     => 403,
-                'CONFIRMACAO_LIMITE_EXCEDIDO'   => 429,
-                default                         => 422,
-            };
+            $codigo = (string) ($confirmacao['codigo'] ?? '');
+            $status = config(ConfirmacaoAdministrativa::class)->statusDaRecusa($codigo) ?? 422;
 
             return $this->responderJson($confirmacao, $status);
         }
