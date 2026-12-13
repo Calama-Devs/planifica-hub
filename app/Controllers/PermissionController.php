@@ -217,29 +217,6 @@ class PermissionController extends BaseController
         ];
     }
 
-    private function acessoNegadoJSON(): ResponseInterface
-    {
-        return $this->responderJSON([
-            'sucesso'  => false,
-            'mensagem' => 'Você não tem permissão para realizar esta ação.',
-        ], 403);
-    }
-
-    private function grupoInvalidoJSON(): ResponseInterface
-    {
-        return $this->responderJSON([
-            'sucesso'  => false,
-            'mensagem' => 'Grupo não encontrado.',
-        ], 400);
-    }
-    private function dadosInvalidosJSON(): ResponseInterface
-    {
-         return $this->responderJSON([
-            'sucesso'  => false,
-            'mensagem' => 'Não foi possível processar a requisição. Verifique os dados enviados.',
-         ], 400);
-    }
-
     private function comDescartadas(array $resposta, array $descartadas): array
     {
         if ($descartadas !== []) {
@@ -253,33 +230,31 @@ class PermissionController extends BaseController
     {
         return $this->responderJSON($this->comDescartadas([
             'sucesso' => true,
+            'tipo'    => 'sucesso',
+            'codigo'  => 'OPERACAO_REALIZADA',
             'grupos'  => $grupos,
         ], $descartadas));
     }
 
     private function permissoesJSON(array $permissoes, array $descartadas = []): ResponseInterface
     {
-          return $this->responderJSON($this->comDescartadas([
+        return $this->responderJSON($this->comDescartadas([
             'sucesso'    => true,
+            'tipo'       => 'sucesso',
+            'codigo'     => 'OPERACAO_REALIZADA',
             'permissoes' => $permissoes,
-          ], $descartadas));
+        ], $descartadas));
     }
 
     private function permissoesEGruposJSON(array $permissoes, array $grupos, array $descartadas = []): ResponseInterface
     {
         return $this->responderJSON($this->comDescartadas([
             'sucesso'    => true,
+            'tipo'       => 'sucesso',
+            'codigo'     => 'OPERACAO_REALIZADA',
             'permissoes' => $permissoes,
             'grupos'     => $grupos,
         ], $descartadas));
-    }
-
-    private function usuarioNaoEncontradoJSON(): ResponseInterface
-    {
-        return $this->responderJSON([
-            'sucesso'  => false,
-            'mensagem' => 'Usuário não encontrado.',
-        ], 404);
     }
 
     private function responderJSON(array $payload, int $status = 200): ResponseInterface
@@ -294,5 +269,55 @@ class PermissionController extends BaseController
             ->setStatusCode($status)
             ->setHeader('Cache-Control', 'no-store')
             ->setJSON($payload);
+    }
+
+    private function erroJSON(string $tipo, string $codigo, string $mensagem, int $status): ResponseInterface
+    {
+        return $this->responderJSON([
+            'sucesso'  => false,
+            'tipo'     => $tipo,
+            'codigo'   => $codigo,
+            'mensagem' => $mensagem,
+        ], $status);
+    }
+
+    private function acessoNegadoJSON(): ResponseInterface
+    {
+        return $this->erroJSON(
+            'permissao',
+            'PERMISSAO_NEGADA',
+            'Você não tem permissão para realizar esta ação.',
+            403
+        );
+    }
+
+    private function grupoInvalidoJSON(): ResponseInterface
+    {
+        return $this->erroJSON(
+            'validacao',
+            'GRUPO_NAO_ENCONTRADO',
+            'Grupo não encontrado.',
+            400
+        );
+    }
+
+    private function dadosInvalidosJSON(): ResponseInterface
+    {
+        return $this->erroJSON(
+            'validacao',
+            'DADOS_INVALIDOS',
+            'Não foi possível processar a requisição. Verifique os dados enviados.',
+            400
+        );
+    }
+
+    private function usuarioNaoEncontradoJSON(): ResponseInterface
+    {
+        return $this->erroJSON(
+            'nao_encontrado',
+            'USUARIO_NAO_ENCONTRADO',
+            'Usuário não encontrado.',
+            404
+        );
     }
 }
