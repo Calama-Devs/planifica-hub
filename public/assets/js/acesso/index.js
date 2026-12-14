@@ -601,9 +601,21 @@ $(document).ready(function () {
         }).val(hash);
     }
 
+    var temporizadorSucesso = null;
+
+    function exibirSucessoUsuarios(mensagem) {
+        var alerta = $('#alerta-sucesso-usuarios');
+
+        // Cancela o temporizador anterior para ele não esconder a mensagem nova antes da hora.
+        clearTimeout(temporizadorSucesso);
+        alerta.removeClass('d-none').text(mensagem);
+        temporizadorSucesso = setTimeout(function () {
+            alerta.addClass('d-none').text('');
+        }, 5000);
+    }
+
     function aoConcluirConfirmacao(resposta) {
-        exibirAlertaConfirmacao('alert-success', resposta.mensagem || 'Operação concluída.');
-        $('#btn-cancelar-confirmacao').text('Fechar');
+        exibirSucessoUsuarios(resposta.mensagem || 'Operação concluída.');
 
         if ($.fn.DataTable && $.fn.DataTable.isDataTable(tableElement)) {
             tableElement.DataTable().ajax.reload(null, false);
@@ -683,7 +695,10 @@ $(document).ready(function () {
             definirEnvioConfirmacao(false);
 
             if (concluida) {
+                // O botão segue desabilitado durante a animação, para impedir uma segunda confirmação. A modal só
+                // pode fechar aqui: enquanto o envio está em andamento, o evento hide.bs.modal é cancelado.
                 $('#btn-executar-confirmacao').prop('disabled', true);
+                fecharModalPorId('modal-confirmar-senha-admin');
             } else {
                 campoSenhaAdmin.trigger('focus');
             }
@@ -698,9 +713,9 @@ $(document).ready(function () {
         }
     }).on('hidden.bs.modal', function () {
         // Cancelar ou fechar não envia nada ao servidor: só limpa o campo e o contexto da ação pendente.
-        campoSenhaAdmin.val('').removeClass('is-invalid');
+        campoSenhaAdmin.val('').removeClass('is-invalid').attr('type', 'password');
+        $('#icone-toggle-admin-password').removeClass('mdi-eye-off-outline').addClass('mdi-eye-outline');
         $('#alerta-confirmar-senha').addClass('d-none').text('');
-        $('#btn-cancelar-confirmacao').text('Cancelar');
         acaoPendente.tipo = null;
         acaoPendente.userId = null;
         acaoPendente.dadosExtras = null;
