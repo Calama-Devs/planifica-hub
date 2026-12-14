@@ -126,7 +126,7 @@ class RedefinirSenhaService
      *
      * @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string, espera_segundos?: int}
      */
-    public function solicitarRedefinicaoAdministrativa(User $operador, int $usuarioAlvoId): array
+    public function solicitarRedefinicaoAdministrativa(int $usuarioAlvoId): array
     {
         $modeloUsuario = model(UserModel::class);
         $alvo          = $modeloUsuario->findById($usuarioAlvoId);
@@ -141,7 +141,7 @@ class RedefinirSenhaService
             return $this->erro(
                 'regra_negocio',
                 'CONTA_INELEGIVEL',
-                'Esta Conta não está elegivel para receber redefinição de senha no momento.'
+                'Esta conta não está elegível para receber redefinição de senha no momento.'
             );
         }
 
@@ -166,7 +166,8 @@ class RedefinirSenhaService
                 'regra_negocio',
                 'LIMITE_SOLICITACOES_EXCEDIDO',
                 'Já existe uma solicitação recente para esta conta. Aguarde '
-                    . $this->formatarEspera($espera) . ' antes de enviar novamente.'
+                    . trim($this->formatarEspera($espera)) 
+                    . ' antes de enviar novamente.'
             ) + ['espera_segundos' => $espera];
         }
 
@@ -342,12 +343,12 @@ class RedefinirSenhaService
     private function formatarEspera(int $segundos): string
     {
         if ($segundos < 60) {
-            return $segundos . ($segundos === 1 ? ' segundo ' : ' segundos ');
+            return $segundos . ($segundos === 1 ? ' segundo' : ' segundos');
         }
 
         $minutos = (int) ceil($segundos / 60);
 
-        return $minutos . ($minutos === 1 ? ' minuto ' : ' minutos ');
+        return $minutos . ($minutos === 1 ? ' minuto' : ' minutos');
     }
 
     /**

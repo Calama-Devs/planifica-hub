@@ -52,7 +52,7 @@ class RedefinirSenhaController extends BaseController
             return $this->responderJson($confirmacao, $status);
         }
 
-        $resultado = $this->redefinirSenhaService->solicitarRedefinicaoAdministrativa($confirmacao, $usuarioId);
+        $resultado = $this->redefinirSenhaService->solicitarRedefinicaoAdministrativa($usuarioId);
 
         if (! $resultado['sucesso']) {
             $status = match ($resultado['codigo'] ?? '') {
