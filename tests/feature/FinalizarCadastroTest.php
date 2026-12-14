@@ -12,6 +12,7 @@ use Config\Services;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
+use CodeIgniter\Test\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class FinalizarCadastroTest extends CIUnitTestCase
@@ -36,6 +37,7 @@ final class FinalizarCadastroTest extends CIUnitTestCase
     {
         $this->resetServices();
         $_SESSION = [];
+        $this->db->table('eventos_auditoria')->emptyTable();
         parent::tearDown();
     }
 
@@ -476,5 +478,122 @@ final class FinalizarCadastroTest extends CIUnitTestCase
         $resposta->assertOK();
         $this->assertStringContainsString('value="Nome 123"', $resposta->getBody());
         $this->assertStringNotContainsString('SenhaForte@123', $resposta->getBody());
+    }
+
+    public function testSenhaCurtaInformaOsDoisCamposEMantemOConvitePendente(): void
+    {
+        $token = $this->criarConvitePendente('convidado.curta@example.com');
+
+        $resposta = $this->enviarCadastro($token, 'Bob');
+
+        $resposta->assertRedirect();
+        $erros = session('errors');
+        $this->assertSame('A senha deve ter pelo menos 8 caracteres.', $erros['password']);
+        $this->assertSame('A confirmação deve ter pelo menos 8 caracteres.', $erros['password_confirm']);
+        $this->assertNull(old('password'));
+        $this->assertNull(old('password_confirm'));
+        $this->seeInDatabase('convites', ['token_hash' => hash('sha256', $token), 'status' => 'pendente']);
+        $this->dontSeeInDatabase('auth_identities', ['secret' => 'convidado.curta@example.com']);
+
+        $pagina = $this->withSession($_SESSION)->get('finalizar-cadastro?token=' . $token);
+        $corpo = html_entity_decode((string) $pagina->getBody(), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        $pagina->assertOK();
+        $this->assertStringContainsString('A senha deve ter pelo menos 8 caracteres.', $corpo);
+        $this->assertStringContainsString('value="Maria da Silva"', $corpo);
+    }
+
+    #[DataProvider('senhasRecusadasPelaPolitica')]
+    public function testSenhaRecusadaPelaPoliticaApontaOCampoSenha(string $senha): void
+    {
+        $token = $this->criarConvitePendente('convidado.fraca@example.com');
+
+        $resposta = $this->enviarCadastro($token, $senha);
+
+        $resposta->assertRedirectTo(site_url('finalizar-cadastro?token=' . $token));
+        $this->assertStringContainsString('requisitos de segurança', session('errors')['password']);
+        $this->assertNull(session('error'));
+        $this->seeInDatabase('convites', ['token_hash' => hash('sha256', $token), 'status' => 'pendente']);
+        $this->dontSeeInDatabase('auth_identities', ['secret' => 'convidado.fraca@example.com']);
+        $this->dontSeeInDatabase('eventos_auditoria', ['acao' => 'concluir_cadastro']);
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function senhasRecusadasPelaPolitica(): array
+    {
+        return [
+            'senha comum'              => ['password'],
+            'senha com dados pessoais' => ['convidado.fraca@example.com'],
+        ];
+    }
+
+    public function testDepoisDeSenhaRecusadaONovoEnvioComSenhaForteConcluiOCadastro(): void
+    {
+        $token = $this->criarConvitePendente('convidado.retorno@example.com');
+        $this->enviarCadastro($token, 'password');
+
+        $resposta = $this->withSession($_SESSION)->enviarCadastro($token, 'Tr1lha-Verde-92-Lua');
+
+        $resposta->assertRedirectTo(site_url('login'));
+        $this->seeInDatabase('convites', ['token_hash' => hash('sha256', $token), 'status' => 'consumido']);
+        $this->seeInDatabase('auth_identities', ['secret' => 'convidado.retorno@example.com']);
+    }
+
+    /**
+     * @param list<string>|string $senha
+     */
+    #[DataProvider('senhasSemTextoUtil')]
+    public function testSenhaEmListaOuSoComEspacosViraErroDeValidacao(array|string $senha): void
+    {
+        $resposta = $this->enviarCadastro('token-valido-123456', $senha);
+
+        $resposta->assertRedirect();
+        $this->assertSame('Informe a senha.', session('errors')['password']);
+        $this->assertSame('Confirme a senha.', session('errors')['password_confirm']);
+    }
+
+    /**
+     * @return array<string, array{0: list<string>|string}>
+     */
+    public static function senhasSemTextoUtil(): array
+    {
+        return [
+            'lista no lugar de texto' => [['Bob']],
+            'somente espaços'         => ['        '],
+        ];
+    }
+
+    private function criarConvitePendente(string $email): string
+    {
+        $usuarios = model(UserModel::class);
+        $usuarios->save(new User(['username' => 'emissor-teste', 'active' => true]));
+        $token = 'token-' . bin2hex(random_bytes(16));
+        $this->assertNotFalse(model(ConviteModel::class)->insert([
+            'emissor_id' => $usuarios->getInsertID(),
+            'email' => $email,
+            'email_pendente' => $email,
+            'token_hash' => hash('sha256', $token),
+            'status' => 'pendente',
+            'expira_em' => date('Y-m-d H:i:s', time() + 1800),
+            'grupos' => json_encode(['user'], JSON_THROW_ON_ERROR),
+        ]));
+
+        return $token;
+    }
+
+    /**
+     * @param list<string>|string $senha
+     */
+    private function enviarCadastro(string $token, array|string $senha): TestResponse
+    {
+        return $this->post('finalizar-cadastro', [
+            'token'            => $token,
+            'nome_completo'    => 'Maria da Silva',
+            'password'         => $senha,
+            'password_confirm' => $senha,
+            csrf_token()       => csrf_hash(),
+        ]);
     }
 }

@@ -32,20 +32,47 @@ $(function () {
     var $botaoSubmit = $formulario.find('button[type="submit"]');
     var $inputSenha = $('#senha');
     var $inputConfirmar = $('#confirmar-senha');
+    var $feedbackSenha = $('#erro-senha-curta');
     var $feedbackDivergencia = $('#erro-divergencia-senha');
     var textoOriginal = $botaoSubmit.html() || '';
+    var minimoSenha = parseInt($inputSenha.attr('minlength'), 10) || 8;
+
+    // Marca o campo e escreve a mensagem abaixo dele; mensagem vazia limpa o estado
+    function mostrarErro($campo, $feedback, mensagem) {
+        $campo.toggleClass('is-invalid', mensagem !== '');
+        $feedback.text(mensagem)
+            .toggleClass('d-block', mensagem !== '')
+            .toggleClass('d-none', mensagem === '');
+    }
 
     $formulario.on('submit', function (evento) {
-        // Limpar estados visuais prévios de divergência
-        $inputConfirmar.removeClass('is-invalid');
-        $feedbackDivergencia.addClass('d-none');
+        var senha = String($inputSenha.val() || '');
+        var confirmacao = String($inputConfirmar.val() || '');
+        // Como no servidor, os espaços das pontas não contam para o tamanho mínimo
+        var senhaCurta = Array.from(senha.trim()).length < minimoSenha;
+        var erroSenha = '';
+        var erroConfirmacao = '';
 
-        // Validação de correspondência de senhas no front-end
-        if ($inputSenha.length > 0 && $inputConfirmar.length > 0 && $inputSenha.val() !== $inputConfirmar.val()) {
+        if (senha.trim() === '') {
+            erroSenha = 'Informe a senha.';
+        } else if (senhaCurta) {
+            erroSenha = 'A senha deve ter pelo menos ' + minimoSenha + ' caracteres.';
+        }
+
+        if (confirmacao.trim() === '') {
+            erroConfirmacao = 'Confirme a senha.';
+        } else if (confirmacao !== senha) {
+            erroConfirmacao = 'As senhas informadas não correspondem.';
+        } else if (senhaCurta) {
+            erroConfirmacao = 'A confirmação deve ter pelo menos ' + minimoSenha + ' caracteres.';
+        }
+
+        mostrarErro($inputSenha, $feedbackSenha, erroSenha);
+        mostrarErro($inputConfirmar, $feedbackDivergencia, erroConfirmacao);
+
+        if (erroSenha !== '' || erroConfirmacao !== '') {
             evento.preventDefault();
-            $inputConfirmar.addClass('is-invalid');
-            $feedbackDivergencia.removeClass('d-none');
-            $inputConfirmar.trigger('focus');
+            (erroSenha !== '' ? $inputSenha : $inputConfirmar).trigger('focus');
             return;
         }
 
