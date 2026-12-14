@@ -82,7 +82,7 @@ A modal de confirmação da área Gerenciamento de Usuários envia a senha **jun
 **Comportamento da modal** (`public/assets/js/acesso/index.js`):
 
 - A troca de e-mail exige `justificativa` (15 a 500 caracteres) no servidor. A modal repassa o campo quando ele existir em `dadosExtras`; enquanto a tela não tiver esse campo, o servidor recusa a troca e a modal mostra a mensagem dele.
-- A mensagem do servidor aparece no alerta da própria modal, sempre com `.text()`. Sucesso usa `alert-success`; recusa usa `alert-danger`. Só `sucesso === true` no JSON conclui a operação: uma resposta 2xx sem isso é tratada como recusa.
+- A mensagem do servidor é exibida sempre com `.text()`. No sucesso, a modal fecha e a mensagem aparece na página, em `#alerta-sucesso-usuarios`, por 5 segundos. Na recusa, a modal continua aberta e mostra a mensagem em `alert-danger`, para uma nova tentativa. Só `sucesso === true` no JSON conclui a operação: uma resposta 2xx sem isso é tratada como recusa.
 - O campo de senha é limpo assim que a tentativa é enviada e quando a modal fecha.
 - **Cancelar ou fechar a modal não envia nada ao servidor**, então nenhuma alteração é persistida. Durante o envio, a modal não fecha.
 - Sessão revogada (conta desativada ou sessão encerrada pela administração): o `AutenticacaoSessaoService` responde 403 em JSON com `redirecionamento`, antes de chegar ao Controller, e a modal segue o destino. HTTP 401 ou resposta que não é JSON também levam ao login. Quando o token CSRF some junto com a sessão, o servidor responde 403 sem JSON e a modal pede para recarregar a página.
