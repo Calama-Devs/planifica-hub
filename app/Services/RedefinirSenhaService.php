@@ -166,7 +166,7 @@ class RedefinirSenhaService
                 'regra_negocio',
                 'LIMITE_SOLICITACOES_EXCEDIDO',
                 'Já existe uma solicitação recente para esta conta. Aguarde '
-                    . trim($this->formatarEspera($espera)) 
+                    . trim($this->formatarEspera($espera))
                     . ' antes de enviar novamente.'
             ) + ['espera_segundos' => $espera];
         }
