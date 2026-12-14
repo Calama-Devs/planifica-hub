@@ -129,7 +129,6 @@ $(document).ready(function () {
     var tipoSaida = 'link';
     var $formSaida = $();
     var sentinelaVoltar = false;
-    var nivelSentinela = 0;
 
     // Todas as saidas da tela (links, menu, breadcrumb, Cancelar, Sair do topo e
     // botao Voltar do navegador) passam por aqui e abrem o mesmo aviso.
@@ -152,8 +151,7 @@ $(document).ready(function () {
     }
 
     function criarEntradaHistorico() {
-        nivelSentinela = nivelHistoricoAtual() + 1;
-        history.pushState({ grupoNivel: nivelSentinela }, '', location.href);
+        history.pushState({ grupoNivel: nivelHistoricoAtual() + 1 }, '', location.href);
     }
 
     // Sai da tela pelo historico, pulando as entradas extras criadas por nos.
@@ -202,8 +200,9 @@ $(document).ready(function () {
     });
 
     // Formularios fora do grupo que saem da tela, como o "Sair" (logout) do topo.
+    // Formularios tratados por AJAX ja cancelam o envio e continuam na tela.
     $(document).on('submit', 'form', function (e) {
-        if (this === $form[0] || !saidaPrecisaConfirmar()) return;
+        if (this === $form[0] || e.isDefaultPrevented() || !saidaPrecisaConfirmar()) return;
         e.preventDefault();
         $formSaida = $(this);
         abrirModalSaida('#', 'formulario');
@@ -217,7 +216,8 @@ $(document).ready(function () {
             $formSaida[0].submit();
         } else if (tipoSaida === 'voltar') {
             e.preventDefault();
-            sairPeloHistorico(nivelSentinela);
+            // A entrada atual do historico e a sentinela criada ao apertar voltar.
+            sairPeloHistorico(nivelHistoricoAtual());
         }
     });
 
