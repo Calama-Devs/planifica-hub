@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Exceptions\IdentificadorGrupoInvalidoException;
-use App\Models\PermissaoModel;
 use App\Models\EventoAuditoriaModel;
-use App\Models\GrupoModel;
 use App\Models\GrupoUsuarioModel;
+use App\Models\PermissaoModel;
 use App\Services\AuditoriaService;
 use App\Services\PermissaoService;
 use CodeIgniter\Shield\Authorization\AuthorizationException;
@@ -59,10 +58,6 @@ final class PermissaoServiceTest extends CIUnitTestCase
                 ->where('modulo', 'permissoes')
                 ->whereIn('acao', ['listar_grupos', 'consultar_grupo', 'reativar_grupo', 'editar_grupo'])
                 ->delete();
-        }
-
-        if ($this->db->tableExists('grupos')) {
-            $this->db->table('grupos')->emptyTable();
         }
 
         parent::tearDown();
@@ -334,12 +329,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
                 throw new RuntimeException('Falha simulada de auditoria.');
             }
         };
-        $service = new PermissaoService(
-            $this->model,
-            model(GrupoUsuarioModel::class),
-            model(GrupoModel::class),
-            $auditoria
-        );
+        $service = new PermissaoService($this->model, auditoria: $auditoria);
 
         try {
             $service->listarGrupos();
@@ -359,11 +349,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
                 throw new RuntimeException('Falha simulada na consulta.');
             }
         };
-        $service = new PermissaoService(
-            $this->model,
-            $grupoUsuarioModel,
-            model(GrupoModel::class)
-        );
+        $service = new PermissaoService($this->model, $grupoUsuarioModel);
 
         try {
             $service->listarGrupos();
@@ -427,6 +413,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
 
     public function testListarGruposFiltraAtivosEInativosEReativaGrupoComSucesso(): void
     {
+        $this->assertFalse($this->db->tableExists('grupos'));
         service('settings')->set('AuthGroups.groups', [
             'alfa' => ['title' => 'Grupo Alfa', 'description' => 'Primeiro'],
             'beta' => ['title' => 'Grupo Beta', 'description' => 'Segundo'],
@@ -622,14 +609,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $grupos[$identificador] = ['title' => 'Coordenação', 'description' => 'Anterior'];
         service('settings')->set('AuthGroups.groups', $grupos);
 
-        $modelo = $this->getMockBuilder(GrupoModel::class)
-            ->setConstructorArgs([$this->db])
-            ->onlyMethods(['atualizarMetadadosCadastrados'])
-            ->getMock();
-        $modelo->expects($this->never())->method('atualizarMetadadosCadastrados');
-        $servico = new PermissaoService(grupoModel: $modelo);
-
-        $resultado = $servico->atualizarGrupo([
+        $resultado = $this->service->atualizarGrupo([
             'identificador' => $identificador,
             'nome'          => 'Coordenação de curso',
             'descricao'     => 'Atualizada',

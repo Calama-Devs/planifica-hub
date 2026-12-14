@@ -14,9 +14,6 @@ declare(strict_types=1);
 namespace Config;
 
 use CodeIgniter\Shield\Config\AuthGroups as ShieldAuthGroups;
-// uses Legado:
-use App\Models\GrupoModel;
-use App\Models\GrupoPermissaoModel;
 use Throwable;
 
 class AuthGroups extends ShieldAuthGroups
@@ -147,8 +144,6 @@ class AuthGroups extends ShieldAuthGroups
         'beta'      => [],
     ];
 
-    // CODIGO LEGADO 
-    // (está ai para não quebrar o sistema ate a integração com o novo back end):
     /** @var array<string, true> */
     private array $identificadoresNativos;
 
@@ -158,46 +153,11 @@ class AuthGroups extends ShieldAuthGroups
 
         $this->identificadoresNativos = array_fill_keys([...array_keys($this->groups), ...array_keys($this->matrix)], true);
         $this->carregarPermissoes();
-        $this->carregarGruposCadastrados();
     }
 
     public function identificadorNativo(string $identificador): bool
     {
         return isset($this->identificadoresNativos[$identificador]);
-    }
-
-    public function carregarGruposCadastrados(): void
-    {
-        try {
-            $banco = db_connect();
-            $grupoModel = new GrupoModel($banco);
-            $grupos = $grupoModel->obterMapaGrupos();
-            if ($grupos === []) {
-                return;
-            }
-
-            $matriz = (new GrupoPermissaoModel($banco))
-                ->mapearPermissoesAtivasPorGrupo($grupoModel->temChavePrimariaNumerica());
-
-            foreach ($grupos as $identificador => $grupo) {
-                if (
-                    ($grupo['nome'] ?? null) === null
-                    || ! $grupo['ativo']
-                    || isset($this->groups[$identificador])
-                    || isset($this->matrix[$identificador])
-                ) {
-                    continue;
-                }
-
-                $this->groups[$identificador] = [
-                    'title'       => $grupo['nome'],
-                    'description' => $grupo['descricao'] ?? '',
-                ];
-                $this->matrix[$identificador] = $matriz[$identificador] ?? [];
-            }
-        } catch (Throwable $erro) {
-            log_message('error', 'Falha ao carregar os grupos do Shield ({tipo}).', ['tipo' => $erro::class]);
-        }
     }
 
     /**

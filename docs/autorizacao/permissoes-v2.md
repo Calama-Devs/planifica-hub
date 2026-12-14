@@ -8,7 +8,7 @@ Este documento descreve a **regra de negócio atual de grupos e permissões** do
 
 O modelo novo (`permissoes-v2`) separa claramente **o que é definição fixa de código** do **que é vínculo por usuário no banco**:
 
-- **Grupos nativos e catálogo base de permissões são definidos em código** em [`app/Config/AuthGroups.php`](../../app/Config/AuthGroups.php). Os grupos legados ativos e suas permissões vigentes são acrescentados ao catálogo em memória. A API v2 não cria, edita nem exclui definições de grupos.
+- **Grupos nativos e catálogo base de permissões são definidos em código** em [`app/Config/AuthGroups.php`](../../app/Config/AuthGroups.php). O catálogo de permissões também carrega permissões ativas do banco. A API v2 não cria, edita nem exclui definições de grupos.
 - **Vínculos de usuários ficam no banco (tabelas nativas do Shield)**:
   - `auth_groups_users`: grupos vinculados a cada usuário.
   - `auth_permissions_users`: permissões **avulsas** (diretas) concedidas a cada usuário.
@@ -22,8 +22,6 @@ flowchart LR
     A["AuthGroups.php (código)"] --> G["Catálogo de Grupos ($groups)"]
     A --> P["Catálogo de Permissões ($permissions)"]
     A --> M["Matriz Grupo → Permissões ($matrix)"]
-    S["Settings (grupos legados)"] --> G
-    S --> M
 
     U["Usuário (Shield)"] --> UG["Grupos do Usuário (auth_groups_users)"]
     U --> UP["Permissões Avulsas (auth_permissions_users)"]
@@ -62,7 +60,7 @@ flowchart LR
 > [!IMPORTANT]
 > **Invariante garantida por teste automatizado ([`tests/unit/AuthGroupsTest.php`](../../tests/unit/AuthGroupsTest.php)):**
 > 1. Toda permissão usada na `$matrix` (ou correspondida por curinga `*`) precisa existir em `$permissions`.
-> 2. Todo grupo nativo em `$groups` — exceto `superadmin` — **precisa** ter uma permissão correspondente `gerenciar.<grupo>` declarada em `$permissions`. A migração de grupos legados preserva os acessos existentes, sem criar permissões de gerenciamento.
+> 2. Todo grupo nativo em `$groups` — exceto `superadmin` — **precisa** ter uma permissão correspondente `gerenciar.<grupo>` declarada em `$permissions`.
 
 ---
 
