@@ -5,7 +5,7 @@
 <?= $this->section('pageStyles') ?>
 <link
     rel="stylesheet"
-    href="<?= base_url('assets/css/recuperacao-senha.css?v=' . filemtime(FCPATH . 'assets/css/recuperacao-senha.css')) ?>"
+    href="<?= esc(url_asset_versionado('assets/css/recuperacao-senha.css'), 'attr') ?>"
 >
 <?= $this->endSection() ?>
 
@@ -100,5 +100,5 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('pageScripts') ?>
-<script src="<?= esc(base_url('assets/js/redefinir-senha.js')) ?>" data-script-envio-unico="true"></script>
+<script src="<?= esc(url_asset_versionado('assets/js/redefinir-senha.js'), 'attr') ?>" data-script-envio-unico="true"></script>
 <?= $this->endSection() ?>

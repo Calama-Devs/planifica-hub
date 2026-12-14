@@ -149,7 +149,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
 
         $authGroups = new AuthGroups();
         $this->assertSame(
-            'Consultar a lista e os dados das contas de usuário',
+            'Consultar a lista de contas de usuário e seus dados',
             $authGroups->permissions['contas.consultar']
         );
     }
@@ -164,9 +164,9 @@ final class PermissaoServiceTest extends CIUnitTestCase
 
         $resultado = $this->service->listarGrupos(0, 10);
 
-        $this->assertSame(5, $resultado['total']);
-        $this->assertSame(5, $resultado['filtrados']);
-        $this->assertCount(5, $resultado['grupos']);
+        $this->assertSame(7, $resultado['total']);
+        $this->assertSame(7, $resultado['filtrados']);
+        $this->assertCount(7, $resultado['grupos']);
 
         $porSlug = array_column($resultado['grupos'], null, 'identificador');
         $this->assertSame(1, $porSlug['superadmin']['usuarios_vinculados']);
@@ -181,18 +181,18 @@ final class PermissaoServiceTest extends CIUnitTestCase
     public function testListarGruposAplicaBuscaEPaginacaoCorretamente(): void
     {
         $buscaNome = $this->service->listarGrupos(0, 10, 'beta');
-        $this->assertSame(5, $buscaNome['total']);
+        $this->assertSame(7, $buscaNome['total']);
         $this->assertSame(1, $buscaNome['filtrados']);
         $this->assertSame('beta', $buscaNome['grupos'][0]['identificador']);
 
         $semResultado = $this->service->listarGrupos(0, 10, 'grupo-inexistente-xyz');
-        $this->assertSame(5, $semResultado['total']);
+        $this->assertSame(7, $semResultado['total']);
         $this->assertSame(0, $semResultado['filtrados']);
         $this->assertSame([], $semResultado['grupos']);
 
         $pagina = $this->service->listarGrupos(1, 2);
-        $this->assertSame(5, $pagina['total']);
-        $this->assertSame(5, $pagina['filtrados']);
+        $this->assertSame(7, $pagina['total']);
+        $this->assertSame(7, $pagina['filtrados']);
         $this->assertCount(2, $pagina['grupos']);
     }
 
@@ -207,7 +207,20 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertNotNull($grupo);
         $this->assertSame([
             ...$grupoListagem,
-            'permissoes'            => ['contas.consultar', 'contas.criar', 'contas.editar'],
+            'permissoes'            => [
+                'contas.consultar',
+                'contas.criar',
+                'contas.editar',
+                'grupos.consultar',
+                'grupos.atribuir',
+                'permissoes.consultar',
+                'permissoes.atribuir',
+                'gerenciar.refeicoes',
+                'gerenciar.horarios',
+                'gerenciar.developer',
+                'gerenciar.user',
+                'gerenciar.beta',
+            ],
             'campos_protegidos'     => [],
             'categorias_permissoes' => $this->service->listarPermissoesPorCategoria(auth()->user()),
         ], $grupo);
@@ -639,7 +652,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
 
         // Tentar conceder contas.desativar (que o operador não tem e o grupo não tinha) deve falhar.
         $recusa = $this->service->atualizarGrupo([
-            'identificador' => 'admin',
+            'identificador'          => 'admin',
             'permissoes'    => ['contas.consultar', 'contas.desativar'],
         ], (int) $operadorLimitado->id);
 
@@ -652,7 +665,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
     {
         $duplicado = $this->service->atualizarGrupo([
             'identificador' => 'developer',
-            'nome'          => 'administrador de contas',
+            'nome'          => 'administrador',
         ], $this->usuarioId);
         $this->assertFalse($duplicado['sucesso']);
         $this->assertArrayHasKey('nome', $duplicado['erros']);
