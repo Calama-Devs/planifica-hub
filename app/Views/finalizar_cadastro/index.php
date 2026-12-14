@@ -133,6 +133,7 @@
                                 <i class="mdi mdi-eye" aria-hidden="true"></i>
                             </button>
                         </div>
+                        <div id="erro-senha-curta" class="text-danger small mt-1 d-none" role="alert"></div>
                         <div id="orientacoes-senha" class="form-text text-muted small mt-1">
                             Use pelo menos <?= esc((string) config('Auth')->minimumPasswordLength) ?> caracteres. A senha não pode ser comum nem conter dados pessoais.
                         </div>
@@ -164,7 +165,7 @@
                                 <i class="mdi mdi-eye" aria-hidden="true"></i>
                             </button>
                         </div>
-                        <div id="erro-divergencia-senha" class="invalid-feedback d-none">
+                        <div id="erro-divergencia-senha" class="invalid-feedback d-none" role="alert">
                             As senhas informadas não correspondem.
                         </div>
                         <?php if (session('errors.password_confirm')) : ?>
