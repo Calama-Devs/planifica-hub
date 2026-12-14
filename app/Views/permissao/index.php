@@ -32,15 +32,6 @@
             <div class="card-body acoes-cabecalho">
                 <h4 class="card-title">Ações</h4>
                 <div class="d-flex flex-wrap gap-2">
-                    <?php if ($podeCriarGrupo) : ?>
-                        <a href="<?= esc($destinoCriarGrupo, 'attr') ?>"
-                           class="btn btn-primary btn-icon-text"
-                           data-destino="<?= esc($destinoCriarGrupo, 'attr') ?>">
-                            <i class="mdi mdi-account-multiple-plus btn-icon-prepend" aria-hidden="true"></i>
-                            Criar grupo
-                        </a>
-                    <?php endif ?>
-
                     <?php if (($situacao ?? 'ativos') === 'inativos') : ?>
                         <a href="<?= esc(url_to('permissoes.index'), 'attr') ?>?situacao=ativos" class="btn btn-secondary btn-icon-text">
                             <i class="mdi mdi-account-multiple-check btn-icon-prepend" aria-hidden="true"></i> Grupos ativos
