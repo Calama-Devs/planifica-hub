@@ -123,12 +123,21 @@ $(document).ready(function () {
 
     $('#accordion-permissoes').on('shown.bs.collapse hidden.bs.collapse', atualizarBotaoAlternar);
 
+    // Entradas extras que esta tela cria no historico da aba. So valem as que
+    // foram criadas por ela, nunca o estado deixado por outra tela.
+    function nivelHistoricoAtual() {
+        var estado = history.state;
+        if (!estado || estado.grupoTela !== location.pathname) return 0;
+        return Number(estado.grupoNivel) || 0;
+    }
+
     // Ao abrir, a tela e a ultima entrada do historico desta aba: o que vem antes
     // dela (fora as entradas extras de um recarregamento) sao paginas anteriores.
-    var temPaginaAnterior = history.length - 1 - ((history.state && history.state.grupoNivel) || 0) > 0;
+    var temPaginaAnterior = history.length - 1 - nivelHistoricoAtual() > 0;
     var tipoSaida = 'link';
     var $formSaida = $();
-    var sentinelaVoltar = false;
+    // Depois de recarregar a tela em uma entrada extra, o Voltar ja e tratado.
+    var sentinelaVoltar = nivelHistoricoAtual() > 0;
 
     // Todas as saidas da tela (links, menu, breadcrumb, Cancelar, Sair do topo e
     // botao Voltar do navegador) passam por aqui e abrem o mesmo aviso.
@@ -146,12 +155,8 @@ $(document).ready(function () {
     // botao Voltar do navegador fica na tela e abre o mesmo aviso das outras saidas.
     // O nivel conta quantas entradas extras ja existem no historico (por exemplo,
     // se a pagina foi recarregada), para voltar a quantidade certa ao sair.
-    function nivelHistoricoAtual() {
-        return (history.state && history.state.grupoNivel) || 0;
-    }
-
     function criarEntradaHistorico() {
-        history.pushState({ grupoNivel: nivelHistoricoAtual() + 1 }, '', location.href);
+        history.pushState({ grupoTela: location.pathname, grupoNivel: nivelHistoricoAtual() + 1 }, '', location.href);
     }
 
     // Sai da tela pelo historico, pulando as entradas extras criadas por nos.
