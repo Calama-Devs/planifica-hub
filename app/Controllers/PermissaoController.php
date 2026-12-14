@@ -8,13 +8,12 @@ use App\Controllers\Traits\RespostaAdministrativaTrait;
 use App\Exceptions\IdentificadorGrupoInvalidoException;
 use App\Services\PermissaoService;
 use CodeIgniter\Exceptions\PageNotFoundException;
-use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Shield\Entities\User;
 use Throwable;
 
 /**
- * Tela de Grupos e permissões (listagem server-side e formulários de criação e edição de grupo).
+ * Tela de Grupos e permissões (listagem server-side e edição de grupos).
  *
  * As rotas exigem `session` e a permissão de cada operação.
  */
@@ -35,7 +34,6 @@ class PermissaoController extends BaseController
         $operador = auth()->user();
 
         $podeConsultarGrupo     = $operador?->can('grupos.consultar') ?? false;
-        $podeCriarGrupo         = $operador?->can('grupos.criar') ?? false;
         $podeEditarGrupo        = $operador?->can('grupos.editar') ?? false;
         $podeDesativarGrupo     = $operador?->can('grupos.desativar') ?? false;
         $podeReativarGrupo      = $operador?->can('grupos.reativar') ?? false;
@@ -45,36 +43,11 @@ class PermissaoController extends BaseController
             'situacao'               => $situacao,
             'urlListar'              => url_to('permissoes.grupos.listar'),
             'urlReativar'            => url_to('permissoes.grupos.reativar', '999999999'),
-            'destinoCriarGrupo'      => url_to('permissoes.grupos.novo'),
             'podeConsultarGrupo'     => $podeConsultarGrupo,
-            'podeCriarGrupo'         => $podeCriarGrupo,
             'podeEditarGrupo'        => $podeEditarGrupo,
             'podeDesativarGrupo'     => $podeDesativarGrupo,
             'podeReativarGrupo'      => $podeReativarGrupo,
             'podeAdministrarAcessos' => $podeAdministrarAcessos,
-            'versaoCss'              => $this->versaoAsset('assets/css/permissao/index.css'),
-            'versaoJs'               => $this->versaoAsset('assets/js/permissao/index.js'),
-        ]);
-    }
-
-    public function criarGrupo(): string
-    {
-        $operador = auth()->user();
-        $selecionadas = old('permissoes');
-        if (! is_array($selecionadas)) {
-            $selecionadas = [];
-        }
-
-        $categorias = $this->permissaoService->listarPermissoesPorCategoria($operador);
-
-        return view('permissao/criar_grupo', [
-            'categoriasPermissoes'   => $categorias,
-            'permissoesSelecionadas' => array_values(array_filter($selecionadas, 'is_string')),
-            'errosCampos'            => session('errors') ?? [],
-            'urlSalvar'              => url_to('permissoes.grupos.salvar'),
-            'urlVoltar'              => url_to($operador?->can('grupos.consultar') ? 'permissoes.index' : 'dashboard'),
-            'versaoCss'              => $this->versaoAsset('assets/css/permissao/formulario_grupo.css'),
-            'versaoJs'               => $this->versaoAsset('assets/js/permissao/formulario_grupo.js'),
         ]);
     }
 
@@ -94,35 +67,12 @@ class PermissaoController extends BaseController
 
         return view('permissao/editar_grupo', [
             'identificadorGrupo'   => $slug,
-            'modoEdicao'           => true,
             'rotuloBotaoSalvar'    => 'Salvar alterações',
             'categoriasPermissoes' => $this->permissaoService->listarPermissoesPorCategoria($operador),
             'urlConsultar'         => url_to('permissoes.grupos.consultar', $slugCodificado),
             'urlSalvar'            => url_to('permissoes.grupos.atualizar', $slugCodificado),
             'urlVoltar'            => url_to($operador?->can('grupos.consultar') ? 'permissoes.index' : 'dashboard'),
-            'versaoCss'            => $this->versaoAsset('assets/css/permissao/formulario_grupo.css'),
-            'versaoJs'             => $this->versaoAsset('assets/js/permissao/formulario_grupo.js'),
         ]);
-    }
-
-    public function salvarGrupo(): RedirectResponse
-    {
-        $resultado = $this->permissaoService->salvarGrupo([
-            'nome'       => $this->request->getPost('nome'),
-            'descricao'  => $this->request->getPost('descricao'),
-            'permissoes' => $this->request->getPost('permissoes'),
-        ]);
-
-        if (! $resultado['sucesso']) {
-            return redirect()->route('permissoes.grupos.novo')
-                ->withInput()
-                ->with('errors', $resultado['erros'] ?? [])
-                ->with('error', $resultado['mensagem']);
-        }
-
-        $destino = auth()->user()?->can('grupos.consultar') ? 'permissoes.index' : 'dashboard';
-
-        return redirect()->route($destino)->with('success', $resultado['mensagem']);
     }
 
     /**
@@ -375,19 +325,6 @@ class PermissaoController extends BaseController
         }
 
         return is_string($buscaDireta) ? $buscaDireta : null;
-    }
-
-    private function versaoAsset(string $caminhoRelativo): string
-    {
-        $caminho = FCPATH . $caminhoRelativo;
-
-        if (! is_file($caminho)) {
-            return '1';
-        }
-
-        $mtime = filemtime($caminho);
-
-        return $mtime !== false ? (string) $mtime : '1';
     }
 
     private function erroValidacaoListagem(): ResponseInterface

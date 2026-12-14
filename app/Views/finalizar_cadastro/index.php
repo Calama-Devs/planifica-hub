@@ -4,7 +4,7 @@
 <?= $this->section('title') ?>Finalize seu cadastro<?= $this->endSection() ?>
 
 <?= $this->section('estilos') ?>
-<link rel="stylesheet" href="<?= base_url('assets/css/finalizar-cadastro.css?v=' . (file_exists(FCPATH . 'assets/css/finalizar-cadastro.css') ? filemtime(FCPATH . 'assets/css/finalizar-cadastro.css') : '1')) ?>">
+<link rel="stylesheet" href="<?= esc(url_asset_versionado('assets/css/finalizar-cadastro.css'), 'attr') ?>">
 <?= $this->endSection() ?>
 
 <?= $this->section('conteudo') ?>
@@ -15,7 +15,7 @@
             <!-- Identidade Visual Institucional -->
             <div class="mb-4 text-center">
                 <div class="d-flex align-items-center justify-content-center mb-3">
-                    <img src="<?= base_url('assets/images/logo-ifro-mini.png') ?>" alt="Logo IFRO" class="me-2 finalizar-cadastro-logo">
+                    <img src="<?= esc(url_asset_versionado('assets/images/logo-ifro-mini.png'), 'attr') ?>" alt="Logo IFRO" class="me-2 finalizar-cadastro-logo">
                     <div class="text-start">
                         <h4 class="text-white mb-0 fw-bold">PlanIFica</h4>
                         <small class="text-muted">Acesso ao Sistema</small>
@@ -285,6 +285,6 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script src="<?= esc(base_url('assets/vendor/js/vendor.bundle.base.js'), 'attr') ?>"></script>
-<script src="<?= base_url('assets/js/finalizar-cadastro.js?v=' . (file_exists(FCPATH . 'assets/js/finalizar-cadastro.js') ? filemtime(FCPATH . 'assets/js/finalizar-cadastro.js') : '1')) ?>"></script>
+<script src="<?= esc(url_asset_versionado('assets/vendor/js/vendor.bundle.base.js'), 'attr') ?>"></script>
+<script src="<?= esc(url_asset_versionado('assets/js/finalizar-cadastro.js'), 'attr') ?>"></script>
 <?= $this->endSection() ?>

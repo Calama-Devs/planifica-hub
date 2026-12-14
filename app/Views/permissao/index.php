@@ -3,8 +3,8 @@
 <?= $this->section('titulo') ?>Grupos e permissões<?= $this->endSection() ?>
 
 <?= $this->section('estilos') ?>
-<link rel="stylesheet" href="<?= esc(base_url('assets/vendor/datatables.net-bs4/dataTables.bootstrap4.css'), 'attr') ?>">
-<link rel="stylesheet" href="<?= esc(base_url('assets/css/permissao/index.css'), 'attr') ?>?v=<?= esc($versaoCss, 'attr') ?>">
+<link rel="stylesheet" href="<?= esc(url_asset_versionado('assets/vendor/datatables.net-bs4/dataTables.bootstrap4.css'), 'attr') ?>">
+<link rel="stylesheet" href="<?= esc(url_asset_versionado('assets/css/permissao/index.css'), 'attr') ?>">
 <?= $this->endSection() ?>
 
 <?= $this->section('conteudo') ?>
@@ -32,15 +32,6 @@
             <div class="card-body acoes-cabecalho">
                 <h4 class="card-title">Ações</h4>
                 <div class="d-flex flex-wrap gap-2">
-                    <?php if ($podeCriarGrupo) : ?>
-                        <a href="<?= esc($destinoCriarGrupo, 'attr') ?>"
-                           class="btn btn-primary btn-icon-text"
-                           data-destino="<?= esc($destinoCriarGrupo, 'attr') ?>">
-                            <i class="mdi mdi-account-multiple-plus btn-icon-prepend" aria-hidden="true"></i>
-                            Criar grupo
-                        </a>
-                    <?php endif ?>
-
                     <?php if (($situacao ?? 'ativos') === 'inativos') : ?>
                         <a href="<?= esc(url_to('permissoes.index'), 'attr') ?>?situacao=ativos" class="btn btn-secondary btn-icon-text">
                             <i class="mdi mdi-account-multiple-check btn-icon-prepend" aria-hidden="true"></i> Grupos ativos
@@ -85,7 +76,7 @@
                            data-pode-administrar-acessos="<?= $podeAdministrarAcessos ? 'true' : 'false' ?>"
                            data-marcador-grupo="999999999"
                            data-situacao="<?= esc($situacao ?? 'ativos', 'attr') ?>"
-                           data-traducao="<?= esc(base_url('assets/js/traducao-dataTable/pt_br.json'), 'attr') ?>">
+                           data-traducao="<?= esc(url_asset_versionado('assets/js/traducao-dataTable/pt_br.json'), 'attr') ?>">
                         <thead>
                             <tr>
                                 <th scope="col" class="coluna-grupo">Grupo</th>
@@ -105,7 +96,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script src="<?= esc(base_url('assets/vendor/datatables.net/jquery.dataTables.js'), 'attr') ?>"></script>
-<script src="<?= esc(base_url('assets/vendor/datatables.net-bs4/dataTables.bootstrap4.js'), 'attr') ?>"></script>
-<script src="<?= esc(base_url('assets/js/permissao/index.js'), 'attr') ?>?v=<?= esc($versaoJs, 'attr') ?>"></script>
+<script src="<?= esc(url_asset_versionado('assets/vendor/datatables.net/jquery.dataTables.js'), 'attr') ?>"></script>
+<script src="<?= esc(url_asset_versionado('assets/vendor/datatables.net-bs4/dataTables.bootstrap4.js'), 'attr') ?>"></script>
+<script src="<?= esc(url_asset_versionado('assets/js/permissao/index.js'), 'attr') ?>"></script>
 <?= $this->endSection() ?>

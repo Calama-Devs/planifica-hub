@@ -4,8 +4,8 @@ $itensMenu = $itensMenu ?? [];
 <nav class="sidebar sidebar-offcanvas" id="sidebar" aria-label="Menu principal de navegação">
     <div class="sidebar-brand-wrapper d-none d-lg-flex align-items-center justify-content-center fixed-top">
         <a href="<?= base_url('/') ?>">
-            <img src="<?= base_url('assets/images/logo-ifro.png') ?>" class="sidebar-brand brand-logo" alt="logo" />
-            <img src="<?= base_url('assets/images/logo-ifro-mini.png') ?>" class="sidebar-brand brand-logo-mini" alt="logo" />
+            <img src="<?= esc(url_asset_versionado('assets/images/logo-ifro.png'), 'attr') ?>" class="sidebar-brand brand-logo" alt="logo" />
+            <img src="<?= esc(url_asset_versionado('assets/images/logo-ifro-mini.png'), 'attr') ?>" class="sidebar-brand brand-logo-mini" alt="logo" />
         </a>
     </div>
 

@@ -60,6 +60,20 @@ try {
 
 O evento do exemplo descreve a transição efetivamente realizada: se a situação anterior não for `planejada`, a escrita não afeta o registro e não gera evento de sucesso. Para registrar múltiplos eventos, utilize `registrarVarios()` na mesma transação. Se um módulo usar outra conexão ou persistência externa, valide a estratégia de integração com o responsável técnico antes de implementar: duas conexões não compartilham a mesma transação, e gravar o evento depois do commit não garante a integridade exigida.
 
+## Ações de conta auditadas
+
+As operações administrativas de conta abaixo registram eventos na tabela `eventos_auditoria`, por meio do `AuditoriaService`:
+
+| Ação | Identificador (`acao`) | Quando é registrada |
+|---|---|---|
+| Alteração administrativa do nome | `alterar_nome_conta` | Após a atualização do nome e o registro da auditoria administrativa correspondente. |
+| Desativação de conta | `desativar_conta` | Após a alteração do estado da conta e a revogação das credenciais persistentes. |
+| Reativação de conta | `reativar_conta` | Após a alteração do estado da conta para ativa. |
+
+Os três eventos utilizam o módulo `contas` e identificam a entidade afetada como `conta`. O responsável é obtido pela autenticação do Shield, conforme as regras gerais desta documentação.
+
+As operações são registradas na mesma transação das alterações de negócio. Em caso de falha na persistência da auditoria, a operação deve ser revertida.
+
 ## Falhas de auditoria
 
 Se a escrita de negócio ou o registro da auditoria falhar, o Service responsável deve reverter a transação. Não confirme a operação sem o evento obrigatório nem reporte sucesso antes do commit. Trate o erro conforme o [padrão de back-end](padroes/arquitetura-backend.md), sem expor detalhes técnicos ao usuário.
