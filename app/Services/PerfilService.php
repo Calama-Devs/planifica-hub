@@ -70,7 +70,7 @@ class PerfilService
 
         $nomeAtual = (string) ($usuario->nome_completo ?? $usuario->username);
 
-        if ($nome === trim($nomeAtual)) {
+        if ($nome === $this->validadorNome->normalizar($nomeAtual)) {
             return $this->erroValidacao('PERFIL_NOME_SEM_ALTERACAO', 'Informe um nome diferente do atual.');
         }
 
