@@ -178,6 +178,12 @@ class PermissaoController extends BaseController
 
         $dados['identificador'] = trim(rawurldecode($identificador));
         $resultado = $this->permissaoService->atualizarGrupo($dados, (int) auth()->id());
+
+        // A mensagem de sucesso é exibida na lista de grupos, para onde a tela volta após salvar.
+        if ($resultado['sucesso'] === true) {
+            session()->setFlashdata('success', $resultado['mensagem']);
+        }
+
         $statusFalha = match ($resultado['tipo']) {
             'permissao'                    => 403,
             'nao_encontrado'               => 404,
