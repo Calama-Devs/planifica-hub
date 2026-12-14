@@ -2,7 +2,6 @@ $(document).ready(function () {
     var $form = $('#form-grupo');
     if (!$form.length) return;
 
-    var emEdicao = $form.data('modo') === 'edicao';
     var urlConsulta = String($form.data('url-consulta') || '');
     var urlSalvar = String($form.attr('action') || '');
 
@@ -17,9 +16,8 @@ $(document).ready(function () {
     var $campoDescricao = $('#grupo-descricao');
 
     var alteracoesPendentes = false;
-    var enviando = false;
     var salvandoEdicao = false;
-    var grupoCarregado = !emEdicao;
+    var grupoCarregado = false;
     var permissoesEditaveis = true;
     var estadoInicial = '';
 
@@ -53,7 +51,7 @@ $(document).ready(function () {
 
     function marcarAlterado() {
         if (!grupoCarregado) return;
-        alteracoesPendentes = emEdicao ? capturarEstado() !== estadoInicial : true;
+        alteracoesPendentes = capturarEstado() !== estadoInicial;
         if (alteracoesPendentes) registrarSentinelaVoltar();
     }
 
@@ -151,7 +149,7 @@ $(document).ready(function () {
     }
 
     $(window).on('popstate', function () {
-        if (!sentinelaVoltar || enviando) return;
+        if (!sentinelaVoltar) return;
         if (!alteracoesPendentes) {
             history.back();
             return;
@@ -161,14 +159,14 @@ $(document).ready(function () {
     });
 
     $('.link-saida-protegida, .sidebar a[href], .navbar a[href]').on('click', function (e) {
-        if (!alteracoesPendentes || enviando) return;
+        if (!alteracoesPendentes) return;
         e.preventDefault();
         abrirModalSaida($(this).attr('href'), 'link');
     });
 
     // O "Sair" do topo e um botao de formulario (logout), nao um link.
     $formLogout.on('submit', function (e) {
-        if (!alteracoesPendentes || enviando) return;
+        if (!alteracoesPendentes) return;
         e.preventDefault();
         abrirModalSaida('#', 'logout');
     });
@@ -187,7 +185,7 @@ $(document).ready(function () {
     });
 
     $(window).on('beforeunload', function (e) {
-        if (!alteracoesPendentes || enviando) return undefined;
+        if (!alteracoesPendentes) return undefined;
         e.preventDefault();
         return '';
     });
@@ -205,26 +203,8 @@ $(document).ready(function () {
     }
 
     $form.on('submit', function (e) {
-        if (emEdicao) {
-            e.preventDefault();
-            enviarEdicao();
-            return;
-        }
-
-        if (enviando) {
-            e.preventDefault();
-            return;
-        }
-
-        if ($campoNome.val().trim().length < 3) {
-            e.preventDefault();
-            $campoNome.addClass('is-invalid').trigger('focus');
-            return;
-        }
-
-        enviando = true;
-        alteracoesPendentes = false;
-        mostrarSalvando(true);
+        e.preventDefault();
+        enviarEdicao();
     });
 
     function atualizarContadorCaracteres() {
@@ -248,8 +228,6 @@ $(document).ready(function () {
 
     atualizarContadores();
     atualizarBotaoAlternar();
-
-    if (!emEdicao) return;
 
     /* ---------- Edição de grupo ---------- */
 
