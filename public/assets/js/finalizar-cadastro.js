@@ -45,21 +45,26 @@ $(function () {
             .toggleClass('d-none', mensagem === '');
     }
 
+    // Igual ao trim() do PHP, usado no servidor; o do JavaScript também tira o espaço não separável
+    function aparar(texto) {
+        return texto.replace(/^[ \t\n\r\x00\x0B]+|[ \t\n\r\x00\x0B]+$/g, '');
+    }
+
     $formulario.on('submit', function (evento) {
         var senha = String($inputSenha.val() || '');
         var confirmacao = String($inputConfirmar.val() || '');
-        // Como no servidor, os espaços das pontas não contam para o tamanho mínimo
-        var senhaCurta = Array.from(senha.trim()).length < minimoSenha;
+        // Como no servidor (Shield), os espaços das pontas não contam para o tamanho mínimo
+        var senhaCurta = Array.from(aparar(senha)).length < minimoSenha;
         var erroSenha = '';
         var erroConfirmacao = '';
 
-        if (senha.trim() === '') {
+        if (aparar(senha) === '') {
             erroSenha = 'Informe a senha.';
         } else if (senhaCurta) {
             erroSenha = 'A senha deve ter pelo menos ' + minimoSenha + ' caracteres.';
         }
 
-        if (confirmacao.trim() === '') {
+        if (aparar(confirmacao) === '') {
             erroConfirmacao = 'Confirme a senha.';
         } else if (confirmacao !== senha) {
             erroConfirmacao = 'As senhas informadas não correspondem.';

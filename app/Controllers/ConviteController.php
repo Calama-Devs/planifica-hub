@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use Closure;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
 use Throwable;
@@ -202,21 +203,36 @@ class ConviteController extends BaseController
         $minimo = config('Auth')->minimumPasswordLength;
 
         $senha = $regrasShield->getPasswordRules();
-        $senha['rules'][] = "min_length[{$minimo}]";
-        $senha['errors'] += [
-            'required' => 'Informe a senha.',
-            'min_length' => "A senha deve ter pelo menos {$minimo} caracteres.",
-        ];
+        $senha['rules'][] = $this->regraTamanhoMinimo("A senha deve ter pelo menos {$minimo} caracteres.");
+        $senha['errors'] += ['required' => 'Informe a senha.'];
 
         $confirmacao = $regrasShield->getPasswordConfirmRules();
-        $confirmacao['rules'] .= "|min_length[{$minimo}]";
+        $confirmacao['rules'] = [
+            ...explode('|', $confirmacao['rules']),
+            $this->regraTamanhoMinimo("A confirmação deve ter pelo menos {$minimo} caracteres."),
+        ];
         $confirmacao['errors'] = [
             'required' => 'Confirme a senha.',
             'matches' => 'As senhas informadas não correspondem.',
-            'min_length' => "A confirmação deve ter pelo menos {$minimo} caracteres.",
         ];
 
         return ['password' => $senha, 'password_confirm' => $confirmacao];
+    }
+
+    // Conta como o Shield, sem os espaços das pontas; a regra min_length do framework os contaria.
+    private function regraTamanhoMinimo(string $mensagem): Closure
+    {
+        $minimo = config('Auth')->minimumPasswordLength;
+
+        return static function (?string $valor, array $dados, ?string &$erro) use ($minimo, $mensagem): bool {
+            if (mb_strlen(trim((string) $valor)) >= $minimo) {
+                return true;
+            }
+
+            $erro = $mensagem;
+
+            return false;
+        };
     }
 
     private function erroValidacaoListagem(): ResponseInterface

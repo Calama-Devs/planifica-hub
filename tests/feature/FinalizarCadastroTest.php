@@ -480,11 +480,22 @@ final class FinalizarCadastroTest extends CIUnitTestCase
         $this->assertStringNotContainsString('SenhaForte@123', $resposta->getBody());
     }
 
-    public function testSenhaCurtaInformaOsDoisCamposEMantemOConvitePendente(): void
+    /** @return array<string, array{string}> */
+    public static function senhasCurtas(): array
+    {
+        return [
+            'três letras' => ['Bob'],
+            // Onze caracteres ao todo e sete sem os espaços das pontas, que o Shield não conta.
+            'completada com espaços' => ['  Bob1234  '],
+        ];
+    }
+
+    #[DataProvider('senhasCurtas')]
+    public function testSenhaCurtaInformaOsDoisCamposEMantemOConvitePendente(string $senha): void
     {
         $token = $this->criarConvitePendente('convidado.curta@example.com');
 
-        $resposta = $this->enviarCadastro($token, 'Bob');
+        $resposta = $this->enviarCadastro($token, $senha);
 
         $resposta->assertRedirect();
         $erros = session('errors');
@@ -501,6 +512,16 @@ final class FinalizarCadastroTest extends CIUnitTestCase
         $pagina->assertOK();
         $this->assertStringContainsString('A senha deve ter pelo menos 8 caracteres.', $corpo);
         $this->assertStringContainsString('value="Maria da Silva"', $corpo);
+    }
+
+    public function testSenhaComOitoCaracteresEntreEspacosContinuaAceita(): void
+    {
+        $token = $this->criarConvitePendente('convidado.limite@example.com');
+
+        $resposta = $this->enviarCadastro($token, '  Xq7!vK2m  ');
+
+        $resposta->assertRedirectTo(site_url('login'));
+        $this->seeInDatabase('auth_identities', ['secret' => 'convidado.limite@example.com']);
     }
 
     #[DataProvider('senhasRecusadasPelaPolitica')]
