@@ -44,7 +44,7 @@ final class PerfilServiceTest extends CIUnitTestCase
 
         $grupos = $this->service->obterGruposDoUsuario($this->usuario);
 
-        $this->assertSame(['Administrador geral'], $grupos);
+        $this->assertSame(['Superadministrador'], $grupos);
     }
 
     public function testObterGruposDoUsuarioRetornaArrayVazioSemGrupos(): void

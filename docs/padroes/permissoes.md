@@ -28,8 +28,8 @@ O Shield recusa (`AuthorizationException`) qualquer permissão atribuída a um u
 As rotas desta área exigem sessão autenticada e conta ativa.
 
 - **Consulta de grupos:** O item **Permissões** na barra lateral e a tela `/admin/permissoes` exigem `grupos.consultar`, assim como a listagem JSON e a consulta individual. Os links **Grupos ativos/inativos** abrem a mesma tela com outro filtro de situação e ficam sob a mesma permissão da rota.
-- **Criação de grupo:** Abrir e enviar o formulário em `/admin/permissoes/grupos/novo` exige `grupos.criar`. O catálogo e o envio usam a mesma regra: o operador pode selecionar permissões ativas que possui ou que foi autorizado a delegar. O grupo, os vínculos com as permissões e o evento de auditoria são gravados na mesma transação.
-- **Delegação na criação:** Cada permissão abaixo libera a seleção dos identificadores da sua lista, mesmo que o operador não os possua. As listas são explícitas no `PermissaoService`: novas permissões do mesmo contexto não são incluídas automaticamente. As três permissões de delegação não podem ser adicionadas a um grupo por esse cadastro.
+- **Catálogo de grupos:** O Hub disponibiliza grupos definidos pela aplicação e grupos já persistidos. No catálogo usado pela consulta e pela edição, a seleção continua sujeita a `grupos.criar` e às permissões que o operador possui ou pode delegar. A atualização valida no servidor quais permissões o operador pode conceder.
+- **Delegação no catálogo:** Cada permissão abaixo habilita a seleção dos identificadores da sua lista, mesmo que o operador não os possua. As listas são explícitas no `PermissaoService`. As permissões de delegação ficam desabilitadas no seletor.
     - `grupos.permissoes_contas`: `contas.consultar`, `contas.criar`, `contas.editar`, `contas.desativar` e `contas.reativar`.
     - `grupos.permissoes_acessos`: `acessos.administrar`.
     - `grupos.permissoes_grupos`: `grupos.consultar`, `grupos.criar`, `grupos.editar`, `grupos.desativar` e `grupos.reativar`.
@@ -46,7 +46,7 @@ As rotas desta área exigem sessão autenticada e conta ativa.
 ## Convenção de nomes
 
 - Formato `contexto.acao`: o contexto é o recurso, no plural (`contas`, `acessos`), e a ação é um verbo no infinitivo (`consultar`, `criar`, `administrar`).
-- Exceção: os três identificadores `grupos.permissoes_*` usam um prefixo comum para distinguir as autorizações de seleção por categoria das ações do cadastro de grupos.
+- Exceção: os três identificadores `grupos.permissoes_*` usam um prefixo comum para distinguir as autorizações de seleção por categoria das demais ações de grupos.
 - Português, minúsculas, sem acento; `snake_case` se uma parte tiver mais de uma palavra. O Shield converte a permissão consultada para minúsculas, então um identificador com maiúscula nunca seria reconhecido.
 - Um identificador por ação. Não reaproveite uma permissão existente para outra ação.
 - Descrição em português, curta, começando com verbo e dizendo o que a permissão libera.
@@ -64,17 +64,17 @@ As rotas desta área exigem sessão autenticada e conta ativa.
 | `contas.reativar` | Reativar contas de usuário | `superadmin` |
 | `acessos.administrar` | Conceder e remover grupos e permissões das contas de usuário | `superadmin` |
 | `grupos.consultar` | Consultar grupos e a quantidade de integrantes | `superadmin` |
-| `grupos.criar` | Criar grupos de usuários | `superadmin` |
+| `grupos.criar` | Permissão histórica usada na seleção do catálogo de grupos | `superadmin` |
 | `grupos.editar` | Editar o nome e a descrição de grupos | `superadmin` |
 | `grupos.desativar` | Desativar grupos ativos | `superadmin` |
 | `grupos.reativar` | Reativar grupos inativos | `superadmin` |
-| `grupos.permissoes_contas` | Atribuir permissões de contas ao criar grupos de usuários | `superadmin` |
-| `grupos.permissoes_acessos` | Atribuir permissões de acessos ao criar grupos de usuários | `superadmin` |
-| `grupos.permissoes_grupos` | Atribuir permissões de grupos ao criar grupos de usuários | `superadmin` |
+| `grupos.permissoes_contas` | Habilitar a seleção de permissões de contas no catálogo de grupos | `superadmin` |
+| `grupos.permissoes_acessos` | Habilitar a seleção de permissões de acessos no catálogo de grupos | `superadmin` |
+| `grupos.permissoes_grupos` | Habilitar a seleção de permissões de grupos no catálogo de grupos | `superadmin` |
 
 - `acessos.administrar` fica num contexto separado de `contas` para que uma concessão a `contas` nunca libere, por engano, a administração de acessos.
 - `contas.consultar` protege a listagem de contas. Sem `acessos.administrar`, o operador pode consultar a própria conta e contas abaixo de seu nível na hierarquia, incluindo nas buscas e contagens.
-- `grupos.criar` já protege o formulário de novo grupo. `grupos.editar` e `grupos.desativar` estão no catálogo, mas as operações correspondentes ainda não estão disponíveis.
+- O Hub mantém `grupos.criar` e seus vínculos no Shield para preservar a autorização do catálogo de grupos.
 - A matriz concede cada permissão de forma explícita, sem curinga (`contas.*`). Toda nova permissão entra em `$matrix['superadmin']`; para os demais grupos, a concessão depende da necessidade e deve ser registrada na entrega.
 - Os grupos `developer`, `user` (grupo padrão de quem se cadastra) e `beta` não têm permissões administrativas (menor privilégio, manual 11.3).
 
@@ -150,8 +150,8 @@ As permissões de novas funcionalidades são versionadas no código e persistida
    - `$permissions`: declare a permissão e sua descrição em português.
    - `PERMISSOES_NATIVAS`: preserve a definição do código quando o mesmo identificador for carregado do banco.
    - `$matrix['superadmin']`: conceda a permissão a todas as contas já vinculadas ao SuperAdmin. Inclua em `$matrix['admin']` ou em outro grupo nativo apenas se ele precisar desse acesso.
-4. Para disponibilizar a permissão em `permissoes` no ambiente local, abra o formulário **Novo grupo**, que sincroniza os registros ausentes, ou execute o seeder existente (`php spark db:seed PermissoesSeeder`). Ambos inserem apenas identificadores ausentes e não reativam registros excluídos logicamente. Não é preciso criar um seeder por funcionalidade.
-5. Ao cadastrar um grupo que precisa da permissão, selecione-a no formulário. O Hub grava o vínculo em `grupos_permissoes`; a presença no catálogo por si só não concede acesso.
+4. Para disponibilizar a permissão em `permissoes` no ambiente local, consulte o catálogo de grupos ou execute `php spark db:seed PermissoesSeeder`. A sincronização insere apenas identificadores ausentes e preserva as exclusões lógicas.
+5. A presença no catálogo por si só não concede acesso. A autorização depende da matriz do Shield e dos vínculos persistidos.
 6. Proteja a rota com `permission:` e repita a checagem no Service quando a operação for sensível.
 7. Nos testes automatizados e manuais, confira o acesso com uma conta do SuperAdmin sem concessão individual e a negação de acesso direto para uma conta sem a permissão, conforme o [roteiro de testes](validacao-e-testes.md). Atualize a tabela deste documento.
 8. Na descrição da entrega, marque "Altera permissões ou regras de acesso" e informe quais grupos receberam a permissão.

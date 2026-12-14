@@ -149,7 +149,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
 
         $authGroups = new AuthGroups();
         $this->assertSame(
-            'Consultar a lista e os dados das contas de usuário',
+            'Consultar a lista de contas de usuário e seus dados',
             $authGroups->permissions['contas.consultar']
         );
     }
@@ -164,9 +164,9 @@ final class PermissaoServiceTest extends CIUnitTestCase
 
         $resultado = $this->service->listarGrupos(0, 10);
 
-        $this->assertSame(5, $resultado['total']);
-        $this->assertSame(5, $resultado['filtrados']);
-        $this->assertCount(5, $resultado['grupos']);
+        $this->assertSame(7, $resultado['total']);
+        $this->assertSame(7, $resultado['filtrados']);
+        $this->assertCount(7, $resultado['grupos']);
 
         $porSlug = array_column($resultado['grupos'], null, 'identificador');
         $this->assertSame(1, $porSlug['superadmin']['usuarios_vinculados']);
@@ -181,18 +181,18 @@ final class PermissaoServiceTest extends CIUnitTestCase
     public function testListarGruposAplicaBuscaEPaginacaoCorretamente(): void
     {
         $buscaNome = $this->service->listarGrupos(0, 10, 'beta');
-        $this->assertSame(5, $buscaNome['total']);
+        $this->assertSame(7, $buscaNome['total']);
         $this->assertSame(1, $buscaNome['filtrados']);
         $this->assertSame('beta', $buscaNome['grupos'][0]['identificador']);
 
         $semResultado = $this->service->listarGrupos(0, 10, 'grupo-inexistente-xyz');
-        $this->assertSame(5, $semResultado['total']);
+        $this->assertSame(7, $semResultado['total']);
         $this->assertSame(0, $semResultado['filtrados']);
         $this->assertSame([], $semResultado['grupos']);
 
         $pagina = $this->service->listarGrupos(1, 2);
-        $this->assertSame(5, $pagina['total']);
-        $this->assertSame(5, $pagina['filtrados']);
+        $this->assertSame(7, $pagina['total']);
+        $this->assertSame(7, $pagina['filtrados']);
         $this->assertCount(2, $pagina['grupos']);
     }
 
@@ -208,7 +208,20 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertNotNull($grupo);
         $this->assertSame([
             ...$grupoListagem,
-            'permissoes'            => ['contas.consultar', 'contas.criar', 'contas.editar'],
+            'permissoes'            => [
+                'contas.consultar',
+                'contas.criar',
+                'contas.editar',
+                'grupos.consultar',
+                'grupos.atribuir',
+                'permissoes.consultar',
+                'permissoes.atribuir',
+                'gerenciar.refeicoes',
+                'gerenciar.horarios',
+                'gerenciar.developer',
+                'gerenciar.user',
+                'gerenciar.beta',
+            ],
             'campos_protegidos'     => [],
             'categorias_permissoes' => $this->service->listarPermissoesPorCategoria(auth()->user()),
         ], $grupo);
@@ -591,6 +604,61 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertTrue($permissoesContas['contas.consultar']['habilitada']);
         $this->assertFalse($permissoesContas['contas.criar']['habilitada']);
         $this->assertFalse($permissoesAcessos['acessos.administrar']['habilitada']);
+
+        $operador->addPermission('grupos.permissoes_contas');
+        $catalogo = array_column($this->service->listarPermissoesPorCategoria($operador), null, 'chave');
+        $contas = array_column($catalogo['contas']['permissoes'], 'habilitada', 'identificador');
+        $grupos = array_column($catalogo['grupos']['permissoes'], 'habilitada', 'identificador');
+        $acessos = array_column($catalogo['acessos']['permissoes'], 'habilitada', 'identificador');
+
+        $this->assertTrue($contas['contas.criar']);
+        $this->assertFalse($grupos['grupos.permissoes_contas']);
+        $this->assertFalse($acessos['acessos.administrar']);
+
+        $operador->removePermission('grupos.criar');
+        $catalogo = array_column($this->service->listarPermissoesPorCategoria($operador), null, 'chave');
+        $contas = array_column($catalogo['contas']['permissoes'], 'habilitada', 'identificador');
+        $this->assertFalse($contas['contas.consultar']);
+        $this->assertFalse($contas['contas.criar']);
+    }
+
+    public function testEditarGruposLegadosPreservaMetadadosDoBancoEAudita(): void
+    {
+        $grupos = setting('AuthGroups.groups');
+        $identificadores = ['legado_sem_linha', 'legado_sem_nome'];
+        foreach ($identificadores as $identificador) {
+            $this->assertFalse(config(AuthGroups::class)->identificadorNativo($identificador));
+            $grupos[$identificador] = ['title' => 'Grupo ' . $identificador, 'description' => 'Anterior'];
+        }
+        service('settings')->set('AuthGroups.groups', $grupos);
+        model(GrupoModel::class)->insert(['identificador' => 'legado_sem_nome', 'ativo' => true]);
+
+        $modelo = $this->getMockBuilder(GrupoModel::class)
+            ->setConstructorArgs([$this->db])
+            ->onlyMethods(['atualizarMetadadosCadastrados'])
+            ->getMock();
+        $modelo->expects($this->never())->method('atualizarMetadadosCadastrados');
+        $servico = new PermissaoService(grupoModel: $modelo);
+
+        foreach ($identificadores as $identificador) {
+            $resultado = $servico->atualizarGrupo([
+                'identificador' => $identificador,
+                'nome'          => 'Novo ' . $identificador,
+                'descricao'     => 'Atualizada',
+            ], $this->usuarioId);
+
+            $this->assertTrue($resultado['sucesso']);
+            $grupo = setting('AuthGroups.groups')[$identificador];
+            $this->assertSame('Novo ' . $identificador, $grupo['title']);
+            $this->assertSame('Atualizada', $grupo['description']);
+            $this->seeInDatabase('eventos_auditoria', [
+                'acao'        => 'editar_grupo',
+                'entidade_id' => $identificador,
+                'resultado'   => 'concluida',
+            ]);
+        }
+        $this->dontSeeInDatabase('grupos', ['identificador' => 'legado_sem_linha']);
+        $this->seeInDatabase('grupos', ['identificador' => 'legado_sem_nome', 'nome' => null]);
     }
 
     public function testAtualizarGrupoEditaDadosPermissoesPreservandoIdentificadorEVinculos(): void
@@ -647,7 +715,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
 
         // Tentar conceder contas.desativar (que o operador não tem e o grupo não tinha) deve falhar.
         $recusa = $this->service->atualizarGrupo([
-            'identificador' => 'admin',
+            'identificador'          => 'admin',
             'permissoes'    => ['contas.consultar', 'contas.desativar'],
         ], (int) $operadorLimitado->id);
 
@@ -660,7 +728,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
     {
         $duplicado = $this->service->atualizarGrupo([
             'identificador' => 'developer',
-            'nome'          => 'administrador de contas',
+            'nome'          => 'administrador',
         ], $this->usuarioId);
         $this->assertFalse($duplicado['sucesso']);
         $this->assertArrayHasKey('nome', $duplicado['erros']);

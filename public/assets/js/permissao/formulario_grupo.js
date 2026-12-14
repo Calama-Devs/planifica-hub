@@ -2,7 +2,6 @@ $(document).ready(function () {
     var $form = $('#form-grupo');
     if (!$form.length) return;
 
-    var emEdicao = $form.data('modo') === 'edicao';
     var urlConsulta = String($form.data('url-consulta') || '');
     var urlSalvar = String($form.attr('action') || '');
     var urlVoltar = String($form.data('url-voltar') || '');
@@ -20,7 +19,7 @@ $(document).ready(function () {
     var alteracoesPendentes = false;
     var enviando = false;
     var salvandoEdicao = false;
-    var grupoCarregado = !emEdicao;
+    var grupoCarregado = false;
     var permissoesEditaveis = true;
     var estadoInicial = '';
 
@@ -54,7 +53,7 @@ $(document).ready(function () {
 
     function marcarAlterado() {
         if (!grupoCarregado) return;
-        alteracoesPendentes = emEdicao ? capturarEstado() !== estadoInicial : true;
+        alteracoesPendentes = capturarEstado() !== estadoInicial;
         if (alteracoesPendentes) registrarSentinelaVoltar();
     }
 
@@ -243,26 +242,8 @@ $(document).ready(function () {
     }
 
     $form.on('submit', function (e) {
-        if (emEdicao) {
-            e.preventDefault();
-            enviarEdicao();
-            return;
-        }
-
-        if (enviando) {
-            e.preventDefault();
-            return;
-        }
-
-        if ($campoNome.val().trim().length < 3) {
-            e.preventDefault();
-            $campoNome.addClass('is-invalid').trigger('focus');
-            return;
-        }
-
-        enviando = true;
-        alteracoesPendentes = false;
-        mostrarSalvando(true);
+        e.preventDefault();
+        enviarEdicao();
     });
 
     function atualizarContadorCaracteres() {
@@ -286,16 +267,6 @@ $(document).ready(function () {
 
     atualizarContadores();
     atualizarBotaoAlternar();
-
-    if (!emEdicao) {
-        // Quando o servidor devolve a tela com erro, os dados digitados voltam
-        // preenchidos e ainda nao foram salvos: a saida tambem deve avisar.
-        if ($campoNome.val().trim() !== '' || $campoDescricao.val().trim() !== ''
-            || $form.find('.checkbox-permissao:checked').length) {
-            marcarAlterado();
-        }
-        return;
-    }
 
     /* ---------- Edição de grupo ---------- */
 
@@ -499,7 +470,7 @@ $(document).ready(function () {
                 return;
             }
 
-            // Como na criação, depois de salvar volta para a lista, que exibe a mensagem de sucesso.
+            // Depois de salvar, volta para a lista de grupos, que exibe a mensagem de sucesso.
             alteracoesPendentes = false;
             enviando = true;
             window.location.assign(urlVoltar);

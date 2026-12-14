@@ -45,5 +45,14 @@ class Menu extends BaseConfig
             'icone'         => 'mdi mdi-account-key text-warning',
             'permissao'     => ['contas.consultar', 'contas.criar'],
         ],
+
+        [
+            'categoria'     => 'Administração',
+            'titulo'        => 'Auditoria',
+            'rota'          => 'auditoria.index',
+            'padraoAtivo'   => 'admin/auditoria*',
+            'icone'         => 'mdi mdi-history text-white',
+            'permissao'     => 'acessos.administrar',
+        ],
     ];
 }

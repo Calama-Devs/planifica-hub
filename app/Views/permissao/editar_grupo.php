@@ -3,7 +3,7 @@
 <?= $this->section('titulo') ?>Editar grupo<?= $this->endSection() ?>
 
 <?= $this->section('estilos') ?>
-<link rel="stylesheet" href="<?= esc(base_url('assets/css/permissao/formulario_grupo.css'), 'attr') ?>?v=<?= esc($versaoCss, 'attr') ?>">
+<link rel="stylesheet" href="<?= esc(url_asset_versionado('assets/css/permissao/formulario_grupo.css'), 'attr') ?>">
 <?= $this->endSection() ?>
 
 <?= $this->section('conteudo') ?>
@@ -67,5 +67,5 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script src="<?= esc(base_url('assets/js/permissao/formulario_grupo.js'), 'attr') ?>?v=<?= esc($versaoJs, 'attr') ?>"></script>
+<script src="<?= esc(url_asset_versionado('assets/js/permissao/formulario_grupo.js'), 'attr') ?>"></script>
 <?= $this->endSection() ?>

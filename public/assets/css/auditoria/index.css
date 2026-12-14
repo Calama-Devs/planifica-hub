@@ -1,0 +1,224 @@
+/* Página de Auditoria (padrão visual RIF / Corona) */
+
+.auditoria-filter-wrap {
+    margin-bottom: 12px;
+}
+
+.auditoria-filter-card {
+    padding: 18px 18px 14px;
+}
+
+.auditoria-toggle-filtros {
+    font-size: 18px;
+    line-height: 1;
+    text-decoration: none;
+}
+
+.auditoria-filter-grid {
+    align-items: end;
+    column-gap: 20px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(170px, 1fr));
+    row-gap: 12px;
+}
+
+.auditoria-filter-field {
+    min-width: 0;
+}
+
+.auditoria-filter-descricao {
+    grid-column: span 2;
+}
+
+.auditoria-filter-card label,
+.auditoria-label {
+    color: #fff;
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+    margin-bottom: 6px;
+    white-space: nowrap;
+}
+
+.auditoria-filter-card .form-control {
+    background-color: #2a3038;
+    border-color: #2c2e33;
+    color: #fff;
+    font-size: 13px;
+    height: 38px;
+    min-height: 38px;
+}
+
+.auditoria-filter-card .form-control:focus {
+    background-color: #2a3038;
+    border-color: #0090e7;
+    color: #fff;
+}
+
+.auditoria-filter-actions {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+}
+
+.auditoria-filter-actions .btn {
+    min-height: 38px;
+    padding: 8px 14px;
+}
+
+.auditoria-periodo {
+    align-items: center;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+.auditoria-periodo-separador {
+    color: #a7afb7;
+    margin: 0 8px;
+    font-size: 13px;
+}
+
+.auditoria-chips-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid #2c2e33;
+}
+
+.auditoria-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 400;
+}
+
+.auditoria-chip-remover {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    padding: 0;
+}
+
+/* Tabela */
+.auditoria-table-card {
+    padding: 16px;
+}
+
+.auditoria-table-wrap {
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+#tabela-auditoria {
+    width: 100%;
+}
+
+#tabela-auditoria th,
+#tabela-auditoria td {
+    overflow-wrap: break-word;
+    vertical-align: middle;
+    white-space: normal;
+}
+
+#tabela-auditoria th {
+    white-space: nowrap;
+}
+
+#tabela-auditoria .badge {
+    font-size: 0.75rem;
+    line-height: 1;
+    padding: 0.35em 0.55em;
+    white-space: nowrap;
+}
+
+.auditoria-date-col {
+    text-align: center;
+}
+
+.auditoria-date,
+.auditoria-time {
+    display: block;
+    line-height: 1.15;
+    white-space: nowrap;
+}
+
+.auditoria-time {
+    color: #a7afb7;
+    font-size: 11px;
+    margin-top: 2px;
+}
+
+.auditoria-estado {
+    color: #a7afb7;
+    padding: 2.5rem 1rem !important;
+    text-align: center;
+}
+
+.auditoria-datatable .dataTables_length label {
+    align-items: center;
+    display: inline-flex;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.auditoria-datatable .dataTables_length select {
+    background-color: #2a3038;
+    border-color: #2c2e33;
+    color: #fff;
+    height: 30px;
+    min-width: 56px;
+    padding: 2px 8px;
+    width: auto;
+}
+
+.auditoria-table-controls {
+    align-items: center;
+    display: flex;
+    justify-content: space-between;
+    margin-top: 10px;
+    gap: 10px;
+}
+
+.auditoria-table-controls .dataTables_info,
+.auditoria-table-controls .dataTables_paginate {
+    padding-top: 0;
+}
+
+.auditoria-paginacao {
+    margin-bottom: 0;
+    white-space: nowrap;
+}
+
+@media (max-width: 767.98px) {
+    .auditoria-filter-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .auditoria-filter-descricao {
+        grid-column: auto;
+    }
+
+    .auditoria-filter-actions,
+    .auditoria-table-controls {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .auditoria-periodo {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .auditoria-periodo-separador {
+        margin: 0;
+    }
+}

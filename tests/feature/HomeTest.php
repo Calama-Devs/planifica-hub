@@ -81,11 +81,12 @@ final class HomeTest extends CIUnitTestCase
 
             $resposta->assertOK();
             $this->assertStringContainsString(
-                '<link rel="stylesheet" href="' . base_url('assets/vendor/mdi/css/materialdesignicons.min.css') . '">',
+                '<link rel="stylesheet" href="'
+                . url_asset_versionado('assets/vendor/mdi/css/materialdesignicons.min.css') . '">',
                 $resposta->getBody()
             );
             $this->assertStringContainsString(
-                '<script src="' . base_url('assets/vendor/js/vendor.bundle.base.js') . '"></script>',
+                '<script src="' . url_asset_versionado('assets/vendor/js/vendor.bundle.base.js') . '"></script>',
                 $resposta->getBody()
             );
 
