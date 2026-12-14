@@ -170,12 +170,12 @@ class AuthGroups extends ShieldAuthGroups
     {
         try {
             $banco = db_connect();
-            if (! $banco->tableExists('grupos_permissoes')) {
+            $grupoModel = new GrupoModel($banco);
+            $grupos = $grupoModel->obterMapaGrupos();
+            if ($grupos === []) {
                 return;
             }
 
-            $grupoModel = new GrupoModel($banco);
-            $grupos = $grupoModel->obterMapaGrupos();
             $matriz = (new GrupoPermissaoModel($banco))
                 ->mapearPermissoesAtivasPorGrupo($grupoModel->temChavePrimariaNumerica());
 

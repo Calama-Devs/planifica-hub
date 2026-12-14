@@ -8,7 +8,7 @@ Este documento descreve a **regra de negócio atual de grupos e permissões** do
 
 O modelo novo (`permissoes-v2`) separa claramente **o que é definição fixa de código** do **que é vínculo por usuário no banco**:
 
-- **Grupos e catálogo de permissões são fixos no código** em [`app/Config/AuthGroups.php`](../../app/Config/AuthGroups.php). Não existe criação, edição ou exclusão de grupos pela interface.
+- **Grupos nativos e catálogo base de permissões são definidos em código** em [`app/Config/AuthGroups.php`](../../app/Config/AuthGroups.php). Os grupos legados ativos e suas permissões vigentes são acrescentados ao catálogo em memória. A API v2 não cria, edita nem exclui definições de grupos.
 - **Vínculos de usuários ficam no banco (tabelas nativas do Shield)**:
   - `auth_groups_users`: grupos vinculados a cada usuário.
   - `auth_permissions_users`: permissões **avulsas** (diretas) concedidas a cada usuário.
@@ -22,6 +22,8 @@ flowchart LR
     A["AuthGroups.php (código)"] --> G["Catálogo de Grupos ($groups)"]
     A --> P["Catálogo de Permissões ($permissions)"]
     A --> M["Matriz Grupo → Permissões ($matrix)"]
+    S["Settings (grupos legados)"] --> G
+    S --> M
 
     U["Usuário (Shield)"] --> UG["Grupos do Usuário (auth_groups_users)"]
     U --> UP["Permissões Avulsas (auth_permissions_users)"]
@@ -60,7 +62,7 @@ flowchart LR
 > [!IMPORTANT]
 > **Invariante garantida por teste automatizado ([`tests/unit/AuthGroupsTest.php`](../../tests/unit/AuthGroupsTest.php)):**
 > 1. Toda permissão usada na `$matrix` (ou correspondida por curinga `*`) precisa existir em `$permissions`.
-> 2. Todo grupo em `$groups` — exceto `superadmin` — **precisa** ter uma permissão correspondente `gerenciar.<grupo>` declarada em `$permissions`.
+> 2. Todo grupo nativo em `$groups` — exceto `superadmin` — **precisa** ter uma permissão correspondente `gerenciar.<grupo>` declarada em `$permissions`. A migração de grupos legados preserva os acessos existentes, sem criar permissões de gerenciamento.
 
 ---
 
@@ -170,7 +172,7 @@ Em [`app/Config/Security.php`](../../app/Config/Security.php), a proteção CSRF
 | `GET` | `/admin/permissoes-v2/grupos` | `grupos.consultar` | Lista todos os grupos do catálogo |
 | `GET` | `/admin/permissoes-v2/permissoes` | `permissoes.consultar` | Lista todas as permissões do catálogo |
 | `GET` | `/admin/permissoes-v2/grupos-permissoes` | `grupos.consultar`, `permissoes.consultar` | Lista a matriz completa (grupo → permissões expandidas com descrição) |
-| `GET` | `/admin/permissoes-v2/grupo-permissoes/{grupo}` | `grupos.consultar`, `permissoes.consultar` | Lista as permissões expandidas de um único grupo (`[a-z_-]+`) |
+| `GET` | `/admin/permissoes-v2/grupo-permissoes/{grupo}` | `grupos.consultar`, `permissoes.consultar` | Lista as permissões expandidas de um único grupo (`[a-zA-Z0-9._-]+`) |
 | `GET` | `/admin/permissoes-v2/usuarios/{id}` | `grupos.consultar`, `permissoes.consultar`, `contas.consultar` | Lista os grupos e as permissões **avulsas** de um usuário |
 | `POST` | `/admin/permissoes-v2/usuarios/{id}/grupos` | `grupos.consultar`, `grupos.atribuir`, `contas.consultar` | Sincroniza os grupos do usuário |
 | `POST` | `/admin/permissoes-v2/usuarios/{id}/permissoes` | `permissoes.consultar`, `permissoes.atribuir`, `contas.consultar` | Sincroniza as permissões avulsas do usuário |
@@ -258,7 +260,7 @@ Retorna todas as permissões de todos os grupos já **expandidas** (curingas com
 ---
 
 #### 4) `GET /admin/permissoes-v2/grupo-permissoes/{grupo}`
-Retorna as permissões expandidas de um grupo específico. O parâmetro `{grupo}` na URL aceita apenas o regex `[a-z_-]+`.
+Retorna as permissões expandidas de um grupo específico. O parâmetro `{grupo}` na URL aceita o regex `[a-zA-Z0-9._-]+`.
 
 - **Resposta `200 OK`** (grupo com permissões):
 ```json

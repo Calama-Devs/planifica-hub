@@ -39,7 +39,7 @@ class GrupoModel extends Model
     public function obterMapaGrupos(): array
     {
         if (! $this->db->tableExists($this->table)) {
-            return [];
+            return (new ConfiguracaoGrupoModel($this->db))->obterGruposMigrados();
         }
 
         return array_column($this->findAll(), null, 'identificador');
@@ -47,6 +47,11 @@ class GrupoModel extends Model
 
     public function reativarPorIdentificador(string $identificador): bool
     {
+        if (! $this->db->tableExists($this->table)) {
+            return (new ConfiguracaoGrupoModel($this->db))
+                ->atualizarGrupoMigrado($identificador, ['ativo' => true], somenteInativo: true);
+        }
+
         $gravado = $this->where('identificador', $identificador)
             ->where('ativo', false)
             ->update(null, ['ativo' => true]);
@@ -56,15 +61,26 @@ class GrupoModel extends Model
 
     public function possuiMetadadosCadastrados(string $identificador): bool
     {
-        return $this->db->tableExists($this->table)
-            && $this->where('identificador', $identificador)
-                ->where('nome !=', null)
-                ->countAllResults() > 0;
+        if (! $this->db->tableExists($this->table)) {
+            $grupos = (new ConfiguracaoGrupoModel($this->db))->obterGruposMigrados($identificador);
+
+            return isset($grupos[$identificador]['nome']);
+        }
+
+        return $this->where('identificador', $identificador)
+            ->where('nome !=', null)
+            ->countAllResults() > 0;
     }
 
     /** @param array<string, string> $dados */
     public function atualizarMetadadosCadastrados(string $identificador, array $dados): bool
     {
+        if (! $this->db->tableExists($this->table)) {
+            $alteracoes = array_intersect_key($dados, ['nome' => true, 'descricao' => true]);
+
+            return (new ConfiguracaoGrupoModel($this->db))->atualizarGrupoMigrado($identificador, $alteracoes);
+        }
+
         return $this->where('identificador', $identificador)
             ->where('nome !=', null)
             ->update(null, $dados);

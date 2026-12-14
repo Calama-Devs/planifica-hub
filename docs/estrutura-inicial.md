@@ -101,17 +101,33 @@ seguem a convenção de sufixos descrita acima.
 | GET | `/auth/a/show` | Exibição de ação de autenticação do Shield |
 | POST | `/auth/a/handle`, `/auth/a/verify` | Processamento e verificação de ações pelo Shield |
 
-Os identificadores, nomes e descrições dos grupos continuam vindo de
-`setting('AuthGroups.groups')`, que usa `Config\AuthGroups` como padrão e
-respeita sobrescritas persistidas em Settings. A tabela `grupos` complementa
-essa fonte apenas com a situação (`ativo`) e timestamps; não substitui nem
-reescreve os grupos, vínculos do Shield ou a matriz de permissões. A situação
-considera também `AuthGroups.gruposInativos` para manter a compatibilidade com
-os grupos inativados pelo Shield. O grupo está ativo quando nenhuma das duas
-fontes indica inativação. A reativação atualiza as fontes aplicáveis e grava
+`Config\AuthGroups` agrega aos grupos nativos os grupos legados ativos e suas
+permissões vigentes. Após a migração das tabelas legadas, as definições dos
+grupos migrados ficam em `settings` (`AuthGroups.gruposMigrados`, com o
+identificador do grupo no contexto). As sobrescritas existentes do Shield
+continuam sendo respeitadas. A listagem de grupos inativos considera também
+`AuthGroups.gruposInativos`; a reativação atualiza as fontes aplicáveis e grava
 a auditoria na mesma transação. Consultas não sincronizam nem gravam grupos.
 `GrupoUsuarioModel` conta usuários distintos em
 `auth_groups_users`, desconsiderando contas com soft delete.
+
+### Operação da migração dos grupos legados
+
+1. Antes de aplicar a migration, faça um backup consistente do banco e
+   suspenda as escritas do Hub, inclusive processos em segundo plano. Isso
+   mantém os dados estáveis entre a cópia para Settings e a troca das tabelas.
+2. Aplique a migration e confira a associação de um integrante, suas
+   permissões efetivas e a listagem da API v2. Preserve `grupos_arquivo` e
+   `grupos_permissoes_arquivo` durante a janela de reversão.
+3. Para reverter, suspenda as escritas novamente e confira com
+   `php spark migrate:status` o lote da migration e quais outras migrations
+   seriam revertidas junto. Se esse for o intervalo previsto no plano de
+   reversão, use `php spark migrate:rollback -b <lote-anterior>`. O `down()`
+   restaura os nomes, dados e chaves estrangeiras originais a partir das
+   tabelas de arquivo e limpa as configurações criadas pela migration.
+   Concilie alterações posteriores antes de retomar o acesso. Se a versão
+   anterior da migration já tiver apagado as tabelas, recupere o backup
+   anterior à remoção antes de prosseguir.
 
 Na edição administrativa, `nome_completo` é o nome de exibição alterado; o campo `username` permanece como identificador do Shield e não é modificado.
 

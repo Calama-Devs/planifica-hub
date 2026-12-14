@@ -316,6 +316,8 @@ final class PermissoesAdminTest extends CIUnitTestCase
         try {
             $verificar();
         } finally {
+            $this->db->table('grupos_permissoes')->emptyTable();
+            $this->db->table('grupos')->emptyTable();
             $remocao->up();
         }
     }
