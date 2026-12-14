@@ -184,7 +184,7 @@ class PermissaoService
             return [
                 'sucesso'  => false,
                 'tipo'     => 'validacao',
-                'codigo'   => 'GRUPO_IDENTIFICADOR_INVALIDO',
+                'codigo'   => 'GRUPO_DADOS_INVALIDOS',
                 'mensagem' => 'Identificador de grupo inválido.',
             ];
         }

@@ -36,6 +36,15 @@ final class EstadoContaRotasTest extends CIUnitTestCase
         $this->senha = 'Inicial@9' . bin2hex(random_bytes(16));
     }
 
+    protected function tearDown(): void
+    {
+        if ($this->db->tableExists('eventos_auditoria')) {
+            $this->db->table('eventos_auditoria')->emptyTable();
+        }
+
+        parent::tearDown();
+    }
+
     /** @return array<string, array{string, string, bool}> */
     public static function permissoesDaOutraAcao(): array
     {

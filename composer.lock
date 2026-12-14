@@ -136,7 +136,8 @@
                 "issues": "https://github.com/codeigniter4/settings/issues",
                 "source": "https://github.com/codeigniter4/settings/tree/v2.4.0"
             },
-            "time": "2026-07-30T16:03:46+00:00"
+            "time": "2026-07-30T16:03:46+00:00",
+            "published-time": "2026-07-30T16:17:08+00:00"
         },
         {
             "name": "codeigniter4/shield",
@@ -210,7 +211,8 @@
                 "slack": "https://codeigniterchat.slack.com",
                 "source": "https://github.com/codeigniter4/shield"
             },
-            "time": "2026-11-25T15:10:30+00:00"
+            "time": "2026-11-25T15:10:30+00:00",
+            "published-time": "2026-11-25T15:26:48+00:00"
         },
         {
             "name": "laminas/laminas-escaper",
