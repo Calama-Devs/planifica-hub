@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use Closure;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
 use Throwable;
@@ -124,26 +125,14 @@ class ConviteController extends BaseController
     public function concluir(): RedirectResponse
     {
         $usuarios = model(\App\Models\UsuarioAutenticacaoModel::class);
-        $senhas = new \CodeIgniter\Shield\Validation\ValidationRules();
         $dados = $this->request->getPost(['token', 'nome_completo', 'password', 'password_confirm']);
-        if (is_string($dados['nome_completo'])) {
-            $dados['nome_completo'] = trim($dados['nome_completo']);
-        }
+        // Um campo enviado como lista (ex.: password[]) chegaria às regras de texto e derrubaria a requisição.
+        $dados = array_map(static fn ($valor): string => is_string($valor) ? $valor : '', $dados);
+        $dados['nome_completo'] = trim($dados['nome_completo']);
         $regras = $usuarios->getValidationRules(['only' => ['nome_completo']]);
-        $regras += [
-            'token' => 'required|regex_match[/^[a-zA-Z0-9_-]{8,128}$/]',
-            'password' => $senhas->getPasswordRules(),
-            'password_confirm' => $senhas->getPasswordConfirmRules(),
-        ];
-        if (
-            ! $this->validateData($dados, $regras, $usuarios->getValidationMessages() + [
-            'password_confirm' => ['matches' => 'As senhas informadas não correspondem.'],
-            ])
-        ) {
-            $nomeCompleto = $dados['nome_completo'] ?? '';
-            $this->request->setGlobal('post', [
-                'nome_completo' => is_string($nomeCompleto) ? $nomeCompleto : '',
-            ]);
+        $regras += ['token' => 'required|regex_match[/^[a-zA-Z0-9_-]{8,128}$/]'] + $this->regrasDaSenha();
+        if (! $this->validateData($dados, $regras, $usuarios->getValidationMessages())) {
+            $this->request->setGlobal('post', ['nome_completo' => $dados['nome_completo']]);
 
             return redirect()->back()
                 ->withInput()
@@ -156,10 +145,15 @@ class ConviteController extends BaseController
         }
 
         $this->request->setGlobal('post', ['nome_completo' => $dados['nome_completo']]);
+        $retorno = redirect()->to(url_to('finalizar_cadastro') . '?token=' . urlencode($dados['token']))
+            ->withInput();
 
-        return redirect()->to(url_to('finalizar_cadastro') . '?token=' . urlencode($dados['token']))
-            ->withInput()
-            ->with('error', $resultado['mensagem']);
+        // A recusa da política de senha aparece junto ao campo, como nas demais validações.
+        if ($resultado['codigo'] === 'SENHA_INVALIDA') {
+            return $retorno->with('errors', ['password' => $resultado['mensagem']]);
+        }
+
+        return $retorno->with('error', $resultado['mensagem']);
     }
 
     public function emitir(): ResponseInterface
@@ -196,6 +190,49 @@ class ConviteController extends BaseController
         };
 
         return $this->responder($resultado, $statusHttp);
+    }
+
+    /**
+     * Formato da senha e da confirmação. A força (senha comum ou com dados pessoais) é conferida no Service.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function regrasDaSenha(): array
+    {
+        $regrasShield = new \CodeIgniter\Shield\Validation\ValidationRules();
+        $minimo = config('Auth')->minimumPasswordLength;
+
+        $senha = $regrasShield->getPasswordRules();
+        $senha['rules'][] = $this->regraTamanhoMinimo("A senha deve ter pelo menos {$minimo} caracteres.");
+        $senha['errors'] += ['required' => 'Informe a senha.'];
+
+        $confirmacao = $regrasShield->getPasswordConfirmRules();
+        $confirmacao['rules'] = [
+            ...explode('|', $confirmacao['rules']),
+            $this->regraTamanhoMinimo("A confirmação deve ter pelo menos {$minimo} caracteres."),
+        ];
+        $confirmacao['errors'] = [
+            'required' => 'Confirme a senha.',
+            'matches' => 'As senhas informadas não correspondem.',
+        ];
+
+        return ['password' => $senha, 'password_confirm' => $confirmacao];
+    }
+
+    // Conta como o Shield, sem os espaços das pontas; a regra min_length do framework os contaria.
+    private function regraTamanhoMinimo(string $mensagem): Closure
+    {
+        $minimo = config('Auth')->minimumPasswordLength;
+
+        return static function (?string $valor, array $dados, ?string &$erro) use ($minimo, $mensagem): bool {
+            if (mb_strlen(trim((string) $valor)) >= $minimo) {
+                return true;
+            }
+
+            $erro = $mensagem;
+
+            return false;
+        };
     }
 
     private function erroValidacaoListagem(): ResponseInterface

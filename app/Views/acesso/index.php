@@ -96,6 +96,7 @@
     <div class="col-12 grid-margin stretch-card">
         <div class="card">
             <div class="card-body">
+                <div id="alerta-sucesso-usuarios" class="alert alert-success d-none" role="status" aria-live="polite"></div>
                 <div id="alerta-erro-usuarios" class="alert alert-danger d-none" role="alert">
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                         <span id="mensagem-erro-usuarios"></span>

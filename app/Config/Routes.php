@@ -34,7 +34,7 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
         $routes->get('grupos-permissoes', 'PermissionController::listarPermissoesDosGrupos', [
             'filter' => ['permissao-json:grupos.consultar','permissao-json:permissoes.consultar'],
         ]);
-        $routes->get('grupo-permissoes/([a-z_-]+)', 'PermissionController::listarPermissoesDoGrupo/$1', [
+        $routes->get('grupo-permissoes/([a-zA-Z0-9._-]+)', 'PermissionController::listarPermissoesDoGrupo/$1', [
             'filter' => ['permissao-json:grupos.consultar','permissao-json:permissoes.consultar']
         ]);
         $routes->get('usuarios/(:num)', 'PermissionController::listarGruposEPermissoesDoUsuario/$1', [
