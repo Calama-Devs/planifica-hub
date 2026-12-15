@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Database;
 
-use App\Database\Migrations\RemoveArquivosLegadosDeGrupos;
 use App\Database\Migrations\RemoveTabelasLegadasDeGrupos;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserModel;
@@ -17,12 +16,9 @@ final class RemoveTabelasLegadasDeGruposMigrationTest extends CIUnitTestCase
 {
     use DatabaseTestTrait;
 
-    private const ACAO_LIMPEZA = 'remover_configuracoes_grupos_migrados';
-
     protected $namespace = null;
 
     private RemoveTabelasLegadasDeGrupos $migracao;
-    private RemoveArquivosLegadosDeGrupos $limpeza;
 
     protected function setUp(): void
     {
@@ -31,7 +27,6 @@ final class RemoveTabelasLegadasDeGruposMigrationTest extends CIUnitTestCase
 
         $forge = Database::forge($this->db);
         $this->migracao = new RemoveTabelasLegadasDeGrupos($forge);
-        $this->limpeza = new RemoveArquivosLegadosDeGrupos($forge);
         $this->migracao->down();
     }
 
@@ -39,10 +34,7 @@ final class RemoveTabelasLegadasDeGruposMigrationTest extends CIUnitTestCase
     {
         try {
             $this->migracao->up();
-            $this->limpeza->up();
         } finally {
-            // A migration de auditoria bloqueia o rollback enquanto houver eventos.
-            $this->db->table('eventos_auditoria')->where('acao', self::ACAO_LIMPEZA)->delete();
             parent::tearDown();
         }
     }
@@ -89,47 +81,6 @@ final class RemoveTabelasLegadasDeGruposMigrationTest extends CIUnitTestCase
             $this->db->prefixTable('grupos'),
             $this->db->prefixTable('permissoes'),
         ], $referencias);
-    }
-
-    public function testLimpezaApagaArquivosAnterioresESoRemoveAsConfiguracoesCopiadas(): void
-    {
-        $this->criarGrupoLegado();
-        $forge = Database::forge($this->db);
-        $this->assertTrue($forge->renameTable('grupos', 'grupos_arquivo'));
-        $this->assertTrue($forge->renameTable('grupos_permissoes', 'grupos_permissoes_arquivo'));
-
-        $this->db->table('settings')->insert([
-            'class'      => AuthGroups::class,
-            'key'        => 'gruposMigrados',
-            'context'    => 'grupo_teste',
-            'type'       => 'array',
-            'value'      => serialize(['nome' => 'Grupo de teste']),
-            'created_at' => '2026-11-30 12:00:00',
-            'updated_at' => '2026-11-30 12:00:00',
-        ]);
-        setting('AuthGroups.gruposInativos', ['beta']);
-
-        $this->limpeza->up();
-        $this->limpeza->up();
-
-        $this->assertFalse($this->db->tableExists('grupos_arquivo'));
-        $this->assertFalse($this->db->tableExists('grupos_permissoes_arquivo'));
-        $this->dontSeeInDatabase('settings', ['class' => AuthGroups::class, 'key' => 'gruposMigrados']);
-        $this->seeInDatabase('settings', [
-            'class' => AuthGroups::class,
-            'key'   => 'gruposInativos',
-            'value' => serialize(['beta']),
-        ]);
-        $this->seeInDatabase('permissoes', ['identificador' => 'contas.consultar']);
-        $evento = [
-            'modulo'        => 'permissoes',
-            'acao'          => self::ACAO_LIMPEZA,
-            'entidade_tipo' => 'configuracao',
-            'entidade_id'   => 'AuthGroups.gruposMigrados',
-            'usuario_id'    => null,
-            'resultado'     => 'concluida',
-        ];
-        $this->seeNumRecords(1, 'eventos_auditoria', $evento);
     }
 
     private function criarGrupoLegado(): void

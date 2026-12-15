@@ -111,12 +111,10 @@ nem gravam grupos.
 
 ### Operação da migração dos grupos legados
 
-1. Faça um backup consistente do banco antes de aplicar as migrations. As
-   tabelas `grupos` e `grupos_permissoes` são apagadas. Uma migration posterior
-   elimina os arquivos e a cópia em Settings, caso uma versão anterior tenha
-   criado esses registros.
-2. Depois de aplicar, confira a ausência das tabelas legadas e de arquivo, o
-   catálogo da API v2 e a associação de um usuário a um grupo nativo.
+1. Faça um backup consistente do banco antes de aplicar a migration. As
+   tabelas `grupos` e `grupos_permissoes` são apagadas.
+2. Depois de aplicar, confira a ausência das tabelas legadas, o catálogo da API v2
+   e a associação de um usuário a um grupo nativo.
 3. Para reverter, confira com `php spark migrate:status` quais lotes serão
    afetados. O `down()` de `RemoveTabelasLegadasDeGrupos` recria as tabelas
    vazias com as chaves estrangeiras. Recuperar registros descartados exige
