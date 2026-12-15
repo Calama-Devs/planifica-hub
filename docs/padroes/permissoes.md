@@ -11,10 +11,9 @@ Base: Manual Calama Devs, capítulo 6 (camadas e Filters) e item 11.3 (permissõ
 | Carga inicial de permissões | `app/Database/Seeds/PermissoesSeeder.php` | Seeder idempotente que popula a tabela `permissoes` a partir do código versionado. |
 | Catálogo ativo em runtime (Shield) | `Config\AuthGroups` (merge em memória) | Mantém as permissões nativas do código e acrescenta as permissões ativas do banco cujos identificadores não estão no catálogo nativo. **Nunca grave `AuthGroups.permissions` via `setting()`**: isso pode sobrepor o catálogo versionado. |
 | Grupos nativos e suas permissões | `app/Config/AuthGroups.php`, propriedades `$groups` e `$matrix` | `superadmin` e `admin` são definidos em código. Toda nova permissão deve ser concedida explicitamente ao `superadmin`; os demais grupos recebem apenas o necessário. |
-| Grupos cadastrados e suas permissões | tabelas `grupos` e `grupos_permissoes` | O Hub acrescenta os grupos ativos e suas permissões ativas à matriz em memória, sem sobrescrever grupos nativos. |
 | Vínculos de usuário | tabelas do Shield `auth_groups_users` e `auth_permissions_users` | Associação individual ou por grupo. |
 
-O Shield lê os vínculos da conta em `auth_groups_users` e consulta a matriz em memória para determinar as permissões herdadas. Um vínculo com `superadmin` ou `admin` continua no banco, mas esses grupos não precisam de registros em `grupos` ou `grupos_permissoes`. As concessões diretas em `auth_permissions_users` também são consideradas por `can()`.
+O Shield lê os vínculos da conta em `auth_groups_users` e consulta a matriz para determinar as permissões herdadas. Os grupos nativos, como `superadmin` e `admin`, continuam definidos em código. As concessões diretas em `auth_permissions_users` também são consideradas por `can()`.
 
 ### Processo de Reconciliação e Prevenção de Inconsistências (Anti-drift)
 
@@ -28,7 +27,7 @@ O Shield recusa (`AuthorizationException`) qualquer permissão atribuída a um u
 As rotas desta área exigem sessão autenticada e conta ativa.
 
 - **Consulta de grupos:** O item **Permissões** na barra lateral e a tela `/admin/permissoes` exigem `grupos.consultar`, assim como a listagem JSON e a consulta individual. Os links **Grupos ativos/inativos** abrem a mesma tela com outro filtro de situação e ficam sob a mesma permissão da rota.
-- **Catálogo de grupos:** O Hub disponibiliza grupos definidos pela aplicação e grupos já persistidos. No catálogo usado pela consulta e pela edição, a seleção continua sujeita a `grupos.criar` e às permissões que o operador possui ou pode delegar. A atualização valida no servidor quais permissões o operador pode conceder.
+- **Catálogo de grupos:** O Hub disponibiliza os grupos configurados no Shield. No catálogo usado pela consulta e pela edição, a seleção continua sujeita a `grupos.criar` e às permissões que o operador possui ou pode delegar. A atualização valida no servidor quais permissões o operador pode conceder.
 - **Delegação no catálogo:** Cada permissão abaixo habilita a seleção dos identificadores da sua lista, mesmo que o operador não os possua. As listas são explícitas no `PermissaoService`. As permissões de delegação ficam desabilitadas no seletor.
     - `grupos.permissoes_contas`: `contas.consultar`, `contas.criar`, `contas.editar`, `contas.desativar` e `contas.reativar`.
     - `grupos.permissoes_acessos`: `acessos.administrar`.
