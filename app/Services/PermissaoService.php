@@ -6,12 +6,10 @@ namespace App\Services;
 
 use App\Exceptions\IdentificadorGrupoInvalidoException;
 use App\Models\ConfiguracaoGrupoModel;
+use App\Models\ConfiguracaoModel;
 use App\Models\EventoAuditoriaModel;
-use App\Models\GrupoModel;
-use App\Models\GrupoPermissaoModel;
 use App\Models\GrupoUsuarioModel;
 use App\Models\PermissaoModel;
-use App\Models\ConfiguracaoModel;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Shield\Authorization\AuthorizationException;
 use CodeIgniter\Shield\Entities\User;
@@ -55,8 +53,6 @@ class PermissaoService
 
     private PermissaoModel $permissaoModel;
     private GrupoUsuarioModel $grupoUsuarioModel;
-    private GrupoModel $grupoModel;
-    private GrupoPermissaoModel $grupoPermissaoModel;
     private ConfiguracaoModel $configuracaoModel;
     private AuditoriaService $auditoria;
     private BaseConnection $banco;
@@ -64,17 +60,14 @@ class PermissaoService
     public function __construct(
         ?PermissaoModel $permissaoModel = null,
         ?GrupoUsuarioModel $grupoUsuarioModel = null,
-        ?GrupoModel $grupoModel = null,
         ?AuditoriaService $auditoria = null,
         ?ConfiguracaoModel $configuracaoModel = null
     ) {
-        $this->banco               = $grupoModel === null ? db_connect() : $grupoModel->db;
-        $this->permissaoModel      = $permissaoModel ?? new PermissaoModel($this->banco);
-        $this->grupoUsuarioModel   = $grupoUsuarioModel ?? new GrupoUsuarioModel($this->banco);
-        $this->grupoModel          = $grupoModel ?? new GrupoModel($this->banco);
-        $this->grupoPermissaoModel = new GrupoPermissaoModel($this->banco);
-        $this->auditoria           = $auditoria ?? new AuditoriaService(new EventoAuditoriaModel($this->banco));
-        $this->configuracaoModel   = $configuracaoModel ?? new ConfiguracaoModel($this->banco);
+        $this->banco             = db_connect();
+        $this->permissaoModel    = $permissaoModel ?? new PermissaoModel($this->banco);
+        $this->grupoUsuarioModel = $grupoUsuarioModel ?? new GrupoUsuarioModel($this->banco);
+        $this->auditoria         = $auditoria ?? new AuditoriaService(new EventoAuditoriaModel($this->banco));
+        $this->configuracaoModel = $configuracaoModel ?? new ConfiguracaoModel($this->banco);
     }
 
     /**
@@ -297,7 +290,7 @@ class PermissaoService
             ];
         }
 
-        $banco = $this->grupoModel->db;
+        $banco = $this->banco;
         if (! $banco->transBegin()) {
             $erroBanco = $banco->error();
             log_message('error', 'Falha ao iniciar transação na edição de grupo: [{code}] {message}', [
@@ -314,7 +307,6 @@ class PermissaoService
 
         try {
             if ($alteracoes !== []) {
-                $this->atualizarMetadadosGrupoCadastrado($identificador, $alteracoes);
                 $this->configuracaoModel->atualizarArray(
                     AuthGroups::class,
                     'groups',
@@ -859,20 +851,8 @@ class PermissaoService
                 ];
             }
 
-            if ($grupo['cadastrado'] && ! $this->podeRestaurarPermissoes($ator, $slug)) {
-                return [
-                    'sucesso'  => false,
-                    'tipo'     => 'permissao',
-                    'codigo'   => 'GRUPO_REATIVACAO_NAO_AUTORIZADA',
-                    'mensagem' => 'Você não pode restaurar uma ou mais permissões deste grupo.',
-                ];
-            }
-
-            $this->persistirReativacao($slug, $grupo['bloqueado_no_banco'], $inativosLegados);
+            $this->persistirReativacao($slug, $inativosLegados);
             Services::resetSingle('settings');
-            if ($grupo['cadastrado']) {
-                config(AuthGroups::class)->carregarGruposCadastrados();
-            }
 
             return [
                 'sucesso'  => true,
@@ -897,7 +877,7 @@ class PermissaoService
     /**
      * @param array<mixed> $inativosLegados
      */
-    private function persistirReativacao(string $slug, bool $bloqueadoNoBanco, array $inativosLegados): void
+    private function persistirReativacao(string $slug, array $inativosLegados): void
     {
         if ($this->banco->transDepth !== 0 || ! $this->banco->transBegin()) {
             throw new RuntimeException('Não foi possível iniciar a transação de reativação do grupo.');
@@ -908,14 +888,9 @@ class PermissaoService
                 $inativosLegados,
                 static fn (mixed $item): bool => ! is_scalar($item) || trim((string) $item) !== $slug,
             );
-            if ($restantes !== $inativosLegados) {
-                $configuracao = new ConfiguracaoGrupoModel($this->banco);
-                if (! $configuracao->atualizarInativos($inativosLegados, array_values($restantes))) {
-                    throw new RuntimeException('Os grupos inativos legados não puderam ser atualizados.');
-                }
-            }
-            if ($bloqueadoNoBanco && ! $this->grupoModel->reativarPorIdentificador($slug)) {
-                throw new RuntimeException('O estado do grupo não pôde ser atualizado.');
+            $configuracao = new ConfiguracaoGrupoModel($this->banco);
+            if (! $configuracao->atualizarInativos($inativosLegados, array_values($restantes))) {
+                throw new RuntimeException('Os grupos inativos legados não puderam ser atualizados.');
             }
 
             $this->auditoria->registrar([
@@ -937,32 +912,13 @@ class PermissaoService
         }
     }
 
-    private function podeRestaurarPermissoes(User $ator, string $identificador): bool
-    {
-        $matriz = $this->grupoPermissaoModel->mapearPermissoesAtivasPorGrupo(
-            $this->grupoModel->temChavePrimariaNumerica(),
-            $identificador,
-        );
-        foreach ($matriz[$identificador] ?? [] as $permissao) {
-            if (! $ator->can($permissao)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     /**
      * @param array<mixed> $inativosLegados
-     * @return array<string, array{
-     *     nome: string, descricao: string, ativo: bool, cadastrado: bool, bloqueado_no_banco: bool
-     * }>
+     * @return array<string, array{nome: string, descricao: string, ativo: bool}>
      */
     private function obterGruposAdministraveis(array $inativosLegados): array
     {
-        $config = config(AuthGroups::class);
         $definidos = setting('AuthGroups.groups');
-        $metadados = $this->grupoModel->obterMapaGrupos();
         $inativos = [];
         foreach ($inativosLegados as $item) {
             if (is_scalar($item)) {
@@ -976,55 +932,14 @@ class PermissaoService
                 throw new UnexpectedValueException('Configuração de grupo inválida.');
             }
 
-            $bloqueadoNoBanco = ! (bool) ($metadados[$identificador]['ativo'] ?? true);
             $grupos[$identificador] = [
-                'nome'               => (string) ($grupo['title'] ?? $identificador),
-                'descricao'          => (string) ($grupo['description'] ?? ''),
-                'ativo'              => ! $bloqueadoNoBanco && ! isset($inativos[$identificador]),
-                'cadastrado'         => false,
-                'bloqueado_no_banco' => $bloqueadoNoBanco,
-            ];
-        }
-        foreach ($metadados as $identificador => $grupo) {
-            if (($grupo['nome'] ?? null) === null || $config->identificadorNativo((string) $identificador)) {
-                continue;
-            }
-
-            $bloqueadoNoBanco = ! (bool) $grupo['ativo'];
-            $grupos[$identificador] = [
-                'nome'               => (string) $grupo['nome'],
-                'descricao'          => (string) ($grupo['descricao'] ?? ''),
-                'ativo'              => ! $bloqueadoNoBanco && ! isset($inativos[$identificador]),
-                'cadastrado'         => true,
-                'bloqueado_no_banco' => $bloqueadoNoBanco,
+                'nome'      => (string) ($grupo['title'] ?? $identificador),
+                'descricao' => (string) ($grupo['description'] ?? ''),
+                'ativo'     => ! isset($inativos[$identificador]),
             ];
         }
 
         return $grupos;
-    }
-
-    /** @param array<string, string> $alteracoes */
-    private function atualizarMetadadosGrupoCadastrado(string $identificador, array $alteracoes): void
-    {
-        if (
-            config(AuthGroups::class)->identificadorNativo($identificador)
-            || ! $this->grupoModel->possuiMetadadosCadastrados($identificador)
-        ) {
-            return;
-        }
-
-        $dados = [];
-        if (isset($alteracoes['title'])) {
-            $dados['nome'] = $alteracoes['title'];
-            $dados['nome_normalizado'] = mb_convert_case($alteracoes['title'], MB_CASE_FOLD, 'UTF-8');
-        }
-        if (isset($alteracoes['description'])) {
-            $dados['descricao'] = $alteracoes['description'];
-        }
-
-        if (! $this->grupoModel->atualizarMetadadosCadastrados($identificador, $dados)) {
-            throw new RuntimeException('Não foi possível atualizar os metadados do grupo cadastrado.');
-        }
     }
 
     /** @return array<mixed> */

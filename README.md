@@ -25,7 +25,7 @@ use `Copy-Item .env.example .env` somente se o `.env` ainda não existir.
 
 ## Autenticação com CodeIgniter Shield
 
-O projeto utiliza o Shield `^1.4`, instalado via Composer. A configuração segue a
+O projeto utiliza o Shield `^1.5`, instalado via Composer. A configuração segue a
 [documentação oficial](https://shield.codeigniter.com/latest/getting_started/install/).
 
 ### Instalação local sem Docker
