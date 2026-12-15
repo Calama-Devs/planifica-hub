@@ -113,7 +113,7 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
         ]);
         $routes->post('(:num)/solicitar-redefinicao-senha', 'RedefinirSenhaController::solicitarPeloAdmin/$1', [
             'as'        => 'acessos.solicitar_redefinicao_senha',
-            'filter'    => 'permission:contas.redefinir_senha',
+            'filter'    => 'permissao-json:contas.redefinir_senha',
         ]);
     });
 
