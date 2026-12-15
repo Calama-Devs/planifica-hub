@@ -165,13 +165,13 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
 
         $resposta = $this->actingAs($semPermissao)
             ->withSession()
+            ->withHeaders(['X-Request-With' => 'XMLHttpRequest'])
             ->post($this->endpointParaUsuario((int) $alvo->id), [
                 csrf_token()  => csrf_hash(),
                 'senha_admin' => 'SenhaCorreta@123',
             ]);
 
-        $resposta->assertRedirect();
-        $this->assertNotSame(200, $resposta->response()->getStatusCode());
+        $resposta->assertStatus(403);
 
         $this->dontSeeInDatabase('auth_identities', [
             'user_id' => $alvo->id,
