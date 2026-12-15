@@ -23,7 +23,9 @@ class RedefinirSenhaController extends BaseController
         /** @var RedefinirSenhaService $redefinirSenhaService */
         $redefinirSenhaService       = service('redefinirSenhaService');
         $this->redefinirSenhaService = $redefinirSenhaService;
-        $this->confirmacaoAdminService = new ConfirmacaoAdministrativaService();
+
+        $confirmacaoAdminService    = service('confirmacaoAdministrativaService');
+        $this->confirmacaoAdminService = $confirmacaoAdminService;
     }
 
     public function solicitarPeloAdmin(int $usuarioId): ResponseInterface
