@@ -17,6 +17,8 @@ final class RemoveTabelasLegadasDeGruposMigrationTest extends CIUnitTestCase
 {
     use DatabaseTestTrait;
 
+    private const ACAO_LIMPEZA = 'remover_configuracoes_grupos_migrados';
+
     protected $namespace = null;
 
     private RemoveTabelasLegadasDeGrupos $migracao;
@@ -39,6 +41,8 @@ final class RemoveTabelasLegadasDeGruposMigrationTest extends CIUnitTestCase
             $this->migracao->up();
             $this->limpeza->up();
         } finally {
+            // A migration de auditoria bloqueia o rollback enquanto houver eventos.
+            $this->db->table('eventos_auditoria')->where('acao', self::ACAO_LIMPEZA)->delete();
             parent::tearDown();
         }
     }
@@ -117,6 +121,15 @@ final class RemoveTabelasLegadasDeGruposMigrationTest extends CIUnitTestCase
             'value' => serialize(['beta']),
         ]);
         $this->seeInDatabase('permissoes', ['identificador' => 'contas.consultar']);
+        $evento = [
+            'modulo'        => 'permissoes',
+            'acao'          => self::ACAO_LIMPEZA,
+            'entidade_tipo' => 'configuracao',
+            'entidade_id'   => 'AuthGroups.gruposMigrados',
+            'usuario_id'    => null,
+            'resultado'     => 'concluida',
+        ];
+        $this->seeNumRecords(1, 'eventos_auditoria', $evento);
     }
 
     private function criarGrupoLegado(): void
