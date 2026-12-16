@@ -58,20 +58,24 @@
                     <?= csrf_field() ?>
                     <input type="hidden" name="token" value="<?= esc($dadosConvite['token'] ?? '') ?>">
 
-                    <!-- Campo: Nome Completo -->
+                    <!-- Campo: Nome -->
                     <div class="form-group mb-3 text-start">
                         <label for="nome-completo" class="form-label text-light fw-medium">
-                            Nome completo <span class="text-danger">*</span>
+                            Nome <span class="text-danger">*</span>
                         </label>
                         <input type="text"
                                class="form-control p_input text-light <?= session('errors.nome_completo') ? 'is-invalid' : '' ?>"
                                id="nome-completo"
                                name="nome_completo"
                                autocomplete="name"
-                               placeholder="Informe seu nome completo"
+                               placeholder="Informe seu nome"
                                value="<?= old('nome_completo', '', 'attr') ?>"
+                               minlength="3"
                                required
                                autofocus>
+                               <div class="invalid-feedback d-none" id="erro-nome-curto">
+    O nome deve ter pelo menos 3 caracteres.
+</div>
                         <?php if (session('errors.nome_completo')) : ?>
                             <div class="invalid-feedback d-block">
                                 <?= esc(session('errors.nome_completo')) ?>
@@ -108,7 +112,7 @@
                                 </span>
                             <?php endforeach ?>
                         </div>
-                        <small class="text-muted d-block mt-1">Perfis de acesso concedidos pela administração para sua conta.</small>
+                        <small class="text-muted d-block mt-1">Perfis concedidos pela administração.</small>
                     </div>
 
                     <!-- Campo: Senha -->
@@ -133,6 +137,7 @@
                                 <i class="mdi mdi-eye" aria-hidden="true"></i>
                             </button>
                         </div>
+                        <div id="erro-senha-curta" class="text-danger small mt-1 d-none" role="alert"></div>
                         <div id="orientacoes-senha" class="form-text text-muted small mt-1">
                             Use pelo menos <?= esc((string) config('Auth')->minimumPasswordLength) ?> caracteres. A senha não pode ser comum nem conter dados pessoais.
                         </div>
@@ -164,7 +169,7 @@
                                 <i class="mdi mdi-eye" aria-hidden="true"></i>
                             </button>
                         </div>
-                        <div id="erro-divergencia-senha" class="invalid-feedback d-none">
+                        <div id="erro-divergencia-senha" class="invalid-feedback d-none" role="alert">
                             As senhas informadas não correspondem.
                         </div>
                         <?php if (session('errors.password_confirm')) : ?>
@@ -175,7 +180,7 @@
                     </div>
 
                     <!-- Ações: Botão de Finalização e Retorno -->
-                    <div class="d-grid gap-2 mb-3">
+                    <div class="d-flex flex-column gap-2 mb-3">
                         <button type="submit"
                                 id="btn-finalizar-cadastro"
                                 class="btn btn-primary btn-block enter-btn py-2 fw-semibold"
@@ -223,7 +228,7 @@
                     <h4 class="finalizar-cadastro-status-titulo">Convite Já Utilizado</h4>
                     <p class="finalizar-cadastro-status-texto">
                         Este convite já foi utilizado anteriormente para a criação de uma conta de acesso.<br><br>
-                        Você já pode acessar o PlanIFica Hub com suas credenciais cadastradas.
+                        Você já pode acessar o PlanIFica com suas credenciais cadastradas.
                     </p>
                     <a href="<?= esc(url_to('login'), 'attr') ?>" class="btn btn-primary w-100 py-2">
                         <i class="mdi mdi-login me-1" aria-hidden="true"></i> Ir para o login
@@ -260,7 +265,7 @@
         </div>
 
         <!-- Rodapé Institucional -->
-        <div class="mt-4 pt-3 border-top border-secondary text-center">
+        <div class="mt-2 pt-2 border-top border-secondary text-center">
             <p class="text-muted small mb-0">
                 © <?= date('Y') ?> IFRO Campus Porto Velho Calama
             </p>
@@ -288,3 +293,4 @@
 <script src="<?= esc(url_asset_versionado('assets/vendor/js/vendor.bundle.base.js'), 'attr') ?>"></script>
 <script src="<?= esc(url_asset_versionado('assets/js/finalizar-cadastro.js'), 'attr') ?>"></script>
 <?= $this->endSection() ?>
+

@@ -32,20 +32,89 @@ $(function () {
     var $botaoSubmit = $formulario.find('button[type="submit"]');
     var $inputSenha = $('#senha');
     var $inputConfirmar = $('#confirmar-senha');
+    var $feedbackSenha = $('#erro-senha-curta');
     var $feedbackDivergencia = $('#erro-divergencia-senha');
     var textoOriginal = $botaoSubmit.html() || '';
+    var minimoSenha = parseInt($inputSenha.attr('minlength'), 10) || 8;
+    var $erroSenhaCurta = $('#erro-senha-curta');
+    var $inputNome = $('#nome-completo');
+    var $feedbackNome = $('#erro-nome-curto');
+
+    // Marca o campo e escreve a mensagem abaixo dele; mensagem vazia limpa o estado
+    function mostrarErro($campo, $feedback, mensagem) {
+        $campo.toggleClass('is-invalid', mensagem !== '');
+        $feedback.text(mensagem)
+            .toggleClass('d-block', mensagem !== '')
+            .toggleClass('d-none', mensagem === '');
+    }
+
+    // Igual ao trim() do PHP, usado no servidor; o do JavaScript também tira o espaço não separável
+    function aparar(texto) {
+        return texto.replace(/^[ \t\n\r\x00\x0B]+|[ \t\n\r\x00\x0B]+$/g, '');
+    }
+
+    // Aviso em tempo real: aparece enquanto a senha tem menos que o mínimo
+    $inputSenha.on('input', function () {
+        var tamanho = $inputSenha.val().length;
+        var curta = tamanho > 0 && tamanho < minimoSenha;
+
+        $inputSenha.toggleClass('border-danger', curta);
+        $erroSenhaCurta
+            .text('A senha deve ter pelo menos ' + minimoSenha + ' caracteres.')
+            .toggleClass('d-none', !curta);
+    });
+
+    // Aviso em tempo real: aparece enquanto o nome tem de 1 a 2 caracteres
+    $inputNome.on('input', function () {
+        var tamanho = $.trim($inputNome.val()).length;
+        var curto = tamanho > 0 && tamanho < 3;
+
+        $inputNome.toggleClass('is-invalid', curto);
+        $feedbackNome.toggleClass('d-none', !curto);
+    });
 
     $formulario.on('submit', function (evento) {
-        // Limpar estados visuais prévios de divergência
-        $inputConfirmar.removeClass('is-invalid');
-        $feedbackDivergencia.addClass('d-none');
-
-        // Validação de correspondência de senhas no front-end
-        if ($inputSenha.length > 0 && $inputConfirmar.length > 0 && $inputSenha.val() !== $inputConfirmar.val()) {
+        // Validação do nome (mínimo de 3 caracteres, igual ao backend)
+        $inputNome.removeClass('is-invalid');
+        $feedbackNome.addClass('d-none');
+        if ($inputNome.length > 0 && $.trim($inputNome.val()).length < 3) {
             evento.preventDefault();
-            $inputConfirmar.addClass('is-invalid');
-            $feedbackDivergencia.removeClass('d-none');
-            $inputConfirmar.trigger('focus');
+            $inputNome.addClass('is-invalid');
+            $feedbackNome.removeClass('d-none');
+            $inputNome.trigger('focus');
+            return;
+        }
+
+        // No envio, a mensagem da senha passa a ser a de baixo do campo (evita texto repetido)
+        $erroSenhaCurta.addClass('d-none');
+
+        var senha = String($inputSenha.val() || '');
+        var confirmacao = String($inputConfirmar.val() || '');
+        // Como no servidor (Shield), os espaços das pontas não contam para o tamanho mínimo
+        var senhaCurta = Array.from(aparar(senha)).length < minimoSenha;
+        var erroSenha = '';
+        var erroConfirmacao = '';
+
+        if (aparar(senha) === '') {
+            erroSenha = 'Informe a senha.';
+        } else if (senhaCurta) {
+            erroSenha = 'A senha deve ter pelo menos ' + minimoSenha + ' caracteres.';
+        }
+
+        if (aparar(confirmacao) === '') {
+            erroConfirmacao = 'Confirme a senha.';
+        } else if (confirmacao !== senha) {
+            erroConfirmacao = 'As senhas informadas não correspondem.';
+        } else if (senhaCurta) {
+            erroConfirmacao = 'A confirmação deve ter pelo menos ' + minimoSenha + ' caracteres.';
+        }
+
+        mostrarErro($inputSenha, $feedbackSenha, erroSenha);
+        mostrarErro($inputConfirmar, $feedbackDivergencia, erroConfirmacao);
+
+        if (erroSenha !== '' || erroConfirmacao !== '') {
+            evento.preventDefault();
+            (erroSenha !== '' ? $inputSenha : $inputConfirmar).trigger('focus');
             return;
         }
 

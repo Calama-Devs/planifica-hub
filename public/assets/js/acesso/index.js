@@ -225,7 +225,7 @@ $(document).ready(function () {
                                 ${podeEditarConta ? `<span data-bs-toggle="tooltip" title="Atualizar dados">
                                     <button type="button" class="btn btn-inverse-success button-trans-success btn-icon btn-editar-usuario"
                                         data-bs-toggle="modal" data-bs-target="#modal-atualizar-usuario"
-                                        data-user-id="${userId}" data-username="${nome}" data-email="${email}" aria-label="Atualizar dados de ${nome}">
+                                        data-user-id="${userId}" data-username="${nome}" data-nome="${escapeHtml(row.nome || '')}" data-email="${email}" aria-label="Atualizar dados de ${nome}">
                                         <i class="mdi mdi-pencil"></i>
                                     </button>
                                 </span>` : ''}
@@ -337,11 +337,12 @@ $(document).ready(function () {
     tableElement.on('click', '.btn-editar-usuario', function () {
         var btn = $(this);
         var userId = btn.data('user-id');
-        var username = btn.data('username');
+        // attr() devolve o texto exato, sem a conversão de tipos que o data() aplica.
+        var nome = btn.attr('data-nome') || '';
         var email = btn.data('email');
 
         $('#editar-usuario-id').val(userId);
-        $('#editar-usuario-nome').val(username).removeClass('is-invalid');
+        $('#editar-usuario-nome').val(nome).removeClass('is-invalid');
         $('#editar-usuario-email').val(email).removeClass('is-invalid');
         $('#alerta-atualizar-usuario').addClass('d-none').text('');
     });
@@ -352,7 +353,7 @@ $(document).ready(function () {
         var emailInput = $('#editar-usuario-email');
         var valido = true;
 
-        if (!nomeInput.val().trim()) {
+        if (!nomeInput.val().trim() || !nomeInput[0].checkValidity()) {
             nomeInput.addClass('is-invalid');
             valido = false;
         } else {
@@ -379,7 +380,7 @@ $(document).ready(function () {
             userId,
             nome,
             email,
-            'Salvar alterações cadastrais do usuário (nome completo e e-mail).',
+            'Salvar alterações cadastrais do usuário (nome e e-mail).',
             'modal-atualizar-usuario',
             { nome: nome, email: email }
         );
@@ -601,9 +602,21 @@ $(document).ready(function () {
         }).val(hash);
     }
 
+    var temporizadorSucesso = null;
+
+    function exibirSucessoUsuarios(mensagem) {
+        var alerta = $('#alerta-sucesso-usuarios');
+
+        // Cancela o temporizador anterior para ele não esconder a mensagem nova antes da hora.
+        clearTimeout(temporizadorSucesso);
+        alerta.removeClass('d-none').text(mensagem);
+        temporizadorSucesso = setTimeout(function () {
+            alerta.addClass('d-none').text('');
+        }, 5000);
+    }
+
     function aoConcluirConfirmacao(resposta) {
-        exibirAlertaConfirmacao('alert-success', resposta.mensagem || 'Operação concluída.');
-        $('#btn-cancelar-confirmacao').text('Fechar');
+        exibirSucessoUsuarios(resposta.mensagem || 'Operação concluída.');
 
         if ($.fn.DataTable && $.fn.DataTable.isDataTable(tableElement)) {
             tableElement.DataTable().ajax.reload(null, false);
@@ -683,7 +696,10 @@ $(document).ready(function () {
             definirEnvioConfirmacao(false);
 
             if (concluida) {
+                // O botão segue desabilitado durante a animação, para impedir uma segunda confirmação. A modal só
+                // pode fechar aqui: enquanto o envio está em andamento, o evento hide.bs.modal é cancelado.
                 $('#btn-executar-confirmacao').prop('disabled', true);
+                fecharModalPorId('modal-confirmar-senha-admin');
             } else {
                 campoSenhaAdmin.trigger('focus');
             }
@@ -698,9 +714,9 @@ $(document).ready(function () {
         }
     }).on('hidden.bs.modal', function () {
         // Cancelar ou fechar não envia nada ao servidor: só limpa o campo e o contexto da ação pendente.
-        campoSenhaAdmin.val('').removeClass('is-invalid');
+        campoSenhaAdmin.val('').removeClass('is-invalid').attr('type', 'password');
+        $('#icone-toggle-admin-password').removeClass('mdi-eye-off-outline').addClass('mdi-eye-outline');
         $('#alerta-confirmar-senha').addClass('d-none').text('');
-        $('#btn-cancelar-confirmacao').text('Cancelar');
         acaoPendente.tipo = null;
         acaoPendente.userId = null;
         acaoPendente.dadosExtras = null;

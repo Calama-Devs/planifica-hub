@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Exceptions\IdentificadorGrupoInvalidoException;
-use App\Models\PermissaoModel;
 use App\Models\EventoAuditoriaModel;
-use App\Models\GrupoModel;
 use App\Models\GrupoUsuarioModel;
+use App\Models\PermissaoModel;
 use App\Services\AuditoriaService;
 use App\Services\PermissaoService;
 use CodeIgniter\Shield\Authorization\AuthorizationException;
@@ -59,10 +58,6 @@ final class PermissaoServiceTest extends CIUnitTestCase
                 ->where('modulo', 'permissoes')
                 ->whereIn('acao', ['listar_grupos', 'consultar_grupo', 'reativar_grupo', 'editar_grupo'])
                 ->delete();
-        }
-
-        if ($this->db->tableExists('grupos')) {
-            $this->db->table('grupos')->emptyTable();
         }
 
         parent::tearDown();
@@ -198,8 +193,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
 
     public function testConsultaIndividualRetornaDadosPersistidosEAuditaOperador(): void
     {
-        $grupoModel = model(GrupoModel::class);
-        $grupoModel->insert(['identificador' => 'admin', 'ativo' => false]);
+        setting('AuthGroups.gruposInativos', ['admin']);
 
         $grupo = $this->service->buscarGrupoPorIdentificador('admin');
         $listagem = $this->service->listarGrupos(0, 10, '', 'inativos');
@@ -335,12 +329,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
                 throw new RuntimeException('Falha simulada de auditoria.');
             }
         };
-        $service = new PermissaoService(
-            $this->model,
-            model(GrupoUsuarioModel::class),
-            model(GrupoModel::class),
-            $auditoria
-        );
+        $service = new PermissaoService($this->model, auditoria: $auditoria);
 
         try {
             $service->listarGrupos();
@@ -360,11 +349,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
                 throw new RuntimeException('Falha simulada na consulta.');
             }
         };
-        $service = new PermissaoService(
-            $this->model,
-            $grupoUsuarioModel,
-            model(GrupoModel::class)
-        );
+        $service = new PermissaoService($this->model, $grupoUsuarioModel);
 
         try {
             $service->listarGrupos();
@@ -428,12 +413,12 @@ final class PermissaoServiceTest extends CIUnitTestCase
 
     public function testListarGruposFiltraAtivosEInativosEReativaGrupoComSucesso(): void
     {
+        $this->assertFalse($this->db->tableExists('grupos'));
         service('settings')->set('AuthGroups.groups', [
             'alfa' => ['title' => 'Grupo Alfa', 'description' => 'Primeiro'],
             'beta' => ['title' => 'Grupo Beta', 'description' => 'Segundo'],
         ]);
         service('settings')->set('AuthGroups.gruposInativos', ['beta']);
-        model(GrupoModel::class)->insert(['identificador' => 'beta', 'ativo' => false]);
 
         $ativos = $this->service->listarGrupos(0, 10, '', 'ativos');
         $this->assertCount(1, $ativos['grupos']);
@@ -458,7 +443,6 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $inativosApos = $this->service->listarGrupos(0, 10, '', 'inativos');
         $this->assertCount(0, $inativosApos['grupos']);
         $this->assertSame([], setting('AuthGroups.gruposInativos'));
-        $this->seeInDatabase('grupos', ['identificador' => 'beta', 'ativo' => true]);
 
         $ativosApos = $this->service->listarGrupos(0, 10, '', 'ativos');
         $this->assertCount(2, $ativosApos['grupos']);
@@ -479,7 +463,6 @@ final class PermissaoServiceTest extends CIUnitTestCase
             'beta' => ['title' => 'Grupo Beta', 'description' => 'Segundo'],
         ]);
         service('settings')->set('AuthGroups.gruposInativos', ['beta']);
-        model(GrupoModel::class)->insert(['identificador' => 'beta', 'ativo' => false]);
 
         $ator = auth()->getProvider()->findById($this->usuarioId);
         $this->assertNotNull($ator);
@@ -504,7 +487,6 @@ final class PermissaoServiceTest extends CIUnitTestCase
             'key'   => 'gruposInativos',
             'value' => serialize(['beta']),
         ]);
-        $this->seeInDatabase('grupos', ['identificador' => 'beta', 'ativo' => false]);
         $this->dontSeeInDatabase('eventos_auditoria', [
             'modulo'      => 'permissoes',
             'acao'        => 'reativar_grupo',
@@ -516,19 +498,17 @@ final class PermissaoServiceTest extends CIUnitTestCase
     public function testReativarGrupoReverteAlteracaoQuandoGravacaoFalha(): void
     {
         service('settings')->set('AuthGroups.gruposInativos', ['beta']);
-        model(GrupoModel::class)->insert(['identificador' => 'beta', 'ativo' => false]);
+        $tabela = $this->db->escapeIdentifiers($this->db->prefixTable('settings'));
+        $this->db->query(
+            "CREATE TRIGGER falha_grupos_inativos BEFORE UPDATE ON $tabela "
+            . "WHEN NEW.key = 'gruposInativos' BEGIN SELECT RAISE(ABORT, 'falha'); END"
+        );
 
-        $grupos = $this->getMockBuilder(GrupoModel::class)
-            ->setConstructorArgs([$this->db])
-            ->onlyMethods(['reativarPorIdentificador'])
-            ->getMock();
-        $grupos->expects($this->once())
-            ->method('reativarPorIdentificador')
-            ->with('beta')
-            ->willReturn(false);
-
-        $servico = new PermissaoService(grupoModel: $grupos);
-        $resultado = $servico->reativarGrupo('beta', $this->usuarioId);
+        try {
+            $resultado = $this->service->reativarGrupo('beta', $this->usuarioId);
+        } finally {
+            $this->db->query('DROP TRIGGER falha_grupos_inativos');
+        }
 
         $this->assertFalse($resultado['sucesso']);
         $this->assertSame('inesperado', $resultado['tipo']);
@@ -539,7 +519,6 @@ final class PermissaoServiceTest extends CIUnitTestCase
             'key'   => 'gruposInativos',
             'value' => serialize(['beta']),
         ]);
-        $this->seeInDatabase('grupos', ['identificador' => 'beta', 'ativo' => false]);
         $this->dontSeeInDatabase('eventos_auditoria', [
             'modulo'      => 'permissoes',
             'acao'        => 'reativar_grupo',
@@ -622,43 +601,29 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertFalse($contas['contas.criar']);
     }
 
-    public function testEditarGruposLegadosPreservaMetadadosDoBancoEAudita(): void
+    public function testEditarGrupoConfiguradoSemTabelaLegadaGravaEmSettingsEAudita(): void
     {
+        $this->assertFalse($this->db->tableExists('grupos'));
+        $identificador = 'coordenacao';
         $grupos = setting('AuthGroups.groups');
-        $identificadores = ['legado_sem_linha', 'legado_sem_nome'];
-        foreach ($identificadores as $identificador) {
-            $this->assertFalse(config(AuthGroups::class)->identificadorNativo($identificador));
-            $grupos[$identificador] = ['title' => 'Grupo ' . $identificador, 'description' => 'Anterior'];
-        }
+        $grupos[$identificador] = ['title' => 'Coordenação', 'description' => 'Anterior'];
         service('settings')->set('AuthGroups.groups', $grupos);
-        model(GrupoModel::class)->insert(['identificador' => 'legado_sem_nome', 'ativo' => true]);
 
-        $modelo = $this->getMockBuilder(GrupoModel::class)
-            ->setConstructorArgs([$this->db])
-            ->onlyMethods(['atualizarMetadadosCadastrados'])
-            ->getMock();
-        $modelo->expects($this->never())->method('atualizarMetadadosCadastrados');
-        $servico = new PermissaoService(grupoModel: $modelo);
+        $resultado = $this->service->atualizarGrupo([
+            'identificador' => $identificador,
+            'nome'          => 'Coordenação de curso',
+            'descricao'     => 'Atualizada',
+        ], $this->usuarioId);
 
-        foreach ($identificadores as $identificador) {
-            $resultado = $servico->atualizarGrupo([
-                'identificador' => $identificador,
-                'nome'          => 'Novo ' . $identificador,
-                'descricao'     => 'Atualizada',
-            ], $this->usuarioId);
-
-            $this->assertTrue($resultado['sucesso']);
-            $grupo = setting('AuthGroups.groups')[$identificador];
-            $this->assertSame('Novo ' . $identificador, $grupo['title']);
-            $this->assertSame('Atualizada', $grupo['description']);
-            $this->seeInDatabase('eventos_auditoria', [
-                'acao'        => 'editar_grupo',
-                'entidade_id' => $identificador,
-                'resultado'   => 'concluida',
-            ]);
-        }
-        $this->dontSeeInDatabase('grupos', ['identificador' => 'legado_sem_linha']);
-        $this->seeInDatabase('grupos', ['identificador' => 'legado_sem_nome', 'nome' => null]);
+        $this->assertTrue($resultado['sucesso']);
+        $grupo = setting('AuthGroups.groups')[$identificador];
+        $this->assertSame('Coordenação de curso', $grupo['title']);
+        $this->assertSame('Atualizada', $grupo['description']);
+        $this->seeInDatabase('eventos_auditoria', [
+            'acao'        => 'editar_grupo',
+            'entidade_id' => $identificador,
+            'resultado'   => 'concluida',
+        ]);
     }
 
     public function testAtualizarGrupoEditaDadosPermissoesPreservandoIdentificadorEVinculos(): void

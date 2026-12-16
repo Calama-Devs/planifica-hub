@@ -101,17 +101,24 @@ seguem a convenção de sufixos descrita acima.
 | GET | `/auth/a/show` | Exibição de ação de autenticação do Shield |
 | POST | `/auth/a/handle`, `/auth/a/verify` | Processamento e verificação de ações pelo Shield |
 
-Os identificadores, nomes e descrições dos grupos continuam vindo de
-`setting('AuthGroups.groups')`, que usa `Config\AuthGroups` como padrão e
-respeita sobrescritas persistidas em Settings. A tabela `grupos` complementa
-essa fonte apenas com a situação (`ativo`) e timestamps; não substitui nem
-reescreve os grupos, vínculos do Shield ou a matriz de permissões. A situação
-considera também `AuthGroups.gruposInativos` para manter a compatibilidade com
-os grupos inativados pelo Shield. O grupo está ativo quando nenhuma das duas
-fontes indica inativação. A reativação atualiza as fontes aplicáveis e grava
-a auditoria na mesma transação. Consultas não sincronizam nem gravam grupos.
+Depois da remoção das tabelas legadas, os grupos vêm de `Config\AuthGroups` e
+das sobrescritas existentes do Shield em Settings. A listagem de grupos
+inativos considera `AuthGroups.gruposInativos`; a reativação atualiza essa
+configuração e grava a auditoria na mesma transação. Consultas não sincronizam
+nem gravam grupos.
 `GrupoUsuarioModel` conta usuários distintos em
 `auth_groups_users`, desconsiderando contas com soft delete.
+
+### Operação da migração dos grupos legados
+
+1. Faça um backup consistente do banco antes de aplicar a migration. As
+   tabelas `grupos` e `grupos_permissoes` são apagadas.
+2. Depois de aplicar, confira a ausência das tabelas legadas, o catálogo da API v2
+   e a associação de um usuário a um grupo nativo.
+3. Para reverter, confira com `php spark migrate:status` quais lotes serão
+   afetados. O `down()` de `RemoveTabelasLegadasDeGrupos` recria as tabelas
+   vazias com as chaves estrangeiras. Recuperar registros descartados exige
+   restaurar o backup feito antes da remoção.
 
 Na edição administrativa, `nome_completo` é o nome de exibição alterado; o campo `username` permanece como identificador do Shield e não é modificado.
 

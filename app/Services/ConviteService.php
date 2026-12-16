@@ -373,12 +373,18 @@ class ConviteService
             $validacaoSenha = service('passwords')->check($dados['password'], $user);
             if (! $validacaoSenha->isOK()) {
                 $db->transRollback();
+
+                $minimo = (int) config('Auth')->minimumPasswordLength;
+                $mensagemSenha = mb_strlen((string) $dados['password']) < $minimo
+                    ? "A senha deve ter pelo menos {$minimo} caracteres."
+                    : 'A senha não atende aos requisitos de segurança. '
+                        . 'Não use senhas comuns nem dados pessoais, como seu nome ou e-mail.';
+
                 return [
-                    'sucesso' => false,
-                    'tipo' => 'validacao',
-                    'codigo' => 'SENHA_INVALIDA',
-                    'mensagem' => 'A senha não atende aos requisitos de segurança. '
-                        . 'Escolha uma senha menos comum e que não contenha dados pessoais.',
+                    'sucesso'  => false,
+                    'tipo'     => 'validacao',
+                    'codigo'   => 'SENHA_INVALIDA',
+                    'mensagem' => $mensagemSenha,
                 ];
             }
             if (! $provider->save($user)) {
@@ -596,13 +602,13 @@ class ConviteService
             $emailService->setMailType('html');
             $emailService->setFrom($remetenteEmail, $remetenteNome);
             $emailService->setTo($email);
-            $emailService->setSubject('Convite para cadastro no PlanIFica Hub');
+            $emailService->setSubject('Convite para cadastro no PlanIFica');
             $emailService->setMessage(view('emails/convite_cadastro', [
                 'linkFinalizacao' => $linkFinalizacao,
                 'validadeMinutos' => $validadeMinutos,
             ]));
             $emailService->setAltMessage(
-                "Você recebeu um convite para cadastro no PlanIFica Hub.\n\n"
+                "Você recebeu um convite para cadastro no PlanIFica.\n\n"
                 . "Finalize seu cadastro: {$linkFinalizacao}\n\n"
                 . "Este convite é válido por {$validadeMinutos} minutos."
             );
