@@ -203,14 +203,10 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertSame([
             ...$grupoListagem,
             'permissoes'            => [
-                'contas.consultar',
-                'contas.criar',
-                'contas.editar',
-                'contas.redefinir_senha',
-                'grupos.consultar',
-                'grupos.atribuir',
-                'permissoes.consultar',
-                'permissoes.atribuir',
+                'contas.*',
+                'acessos.*',
+                'grupos.*',
+                'permissoes.*',
                 'gerenciar.refeicoes',
                 'gerenciar.horarios',
                 'gerenciar.developer',
@@ -675,15 +671,15 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertTrue($sucesso['sucesso']);
 
         $matriz = setting('AuthGroups.matrix');
-        $this->assertContains('contas.criar', $matriz['admin']);
-        $this->assertContains('contas.editar', $matriz['admin']);
+        $this->assertContains('contas.*', $matriz['admin']);
+        $this->assertContains('acessos.*', $matriz['admin']);
         $this->assertContains('contas.consultar', $matriz['admin']);
 
-        // Tentar conceder contas.desativar (que o operador não tem e o grupo não tinha) deve falhar.
+        // Tentar conceder gerenciar.admin (que o operador não tem e o grupo não tinha) deve falhar.
         $recusa = $this->service->atualizarGrupo([
-            'identificador'          => 'admin',
-            'permissoes'    => ['contas.consultar', 'contas.desativar'],
-        ], (int) $operadorLimitado->id);
+            'identificador' => 'admin',
+            'permissoes'    => ['contas.consultar', 'gerenciar.admin'],
+        ], $operadorLimitado->id);
 
         $this->assertFalse($recusa['sucesso']);
         $this->assertSame('GRUPO_DADOS_INVALIDOS', $recusa['codigo']);

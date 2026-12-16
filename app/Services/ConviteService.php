@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\ConviteModel;
 use Config\AuthGroups;
 use Config\Email as EmailConfig;
+use CodeIgniter\Shield\Entities\User;
 use Throwable;
 
 class ConviteService
@@ -188,8 +189,7 @@ class ConviteService
             }
         }
 
-        $podeAdministrarAcessos = $usuario->can('acessos.administrar');
-        $gruposResolvidos       = $this->resolverGrupos($grupos, $podeAdministrarAcessos);
+        $gruposResolvidos       = $this->resolverGrupos($grupos, $usuario);
         if (isset($gruposResolvidos['sucesso'])) {
             return $gruposResolvidos;
         }
@@ -217,7 +217,7 @@ class ConviteService
             ];
         }
 
-        $grupos = $this->resolverGrupos($gruposInformados, $usuario->can('acessos.administrar'));
+        $grupos = $this->resolverGrupos($gruposInformados, $usuario);
         if (isset($grupos['sucesso'])) {
             return $grupos;
         }
@@ -373,12 +373,18 @@ class ConviteService
             $validacaoSenha = service('passwords')->check($dados['password'], $user);
             if (! $validacaoSenha->isOK()) {
                 $db->transRollback();
+
+                $minimo = (int) config('Auth')->minimumPasswordLength;
+                $mensagemSenha = mb_strlen((string) $dados['password']) < $minimo
+                    ? "A senha deve ter pelo menos {$minimo} caracteres."
+                    : 'A senha não atende aos requisitos de segurança. '
+                        . 'Não use senhas comuns nem dados pessoais, como seu nome ou e-mail.';
+
                 return [
-                    'sucesso' => false,
-                    'tipo' => 'validacao',
-                    'codigo' => 'SENHA_INVALIDA',
-                    'mensagem' => 'A senha não atende aos requisitos de segurança. '
-                        . 'Escolha uma senha menos comum e que não contenha dados pessoais.',
+                    'sucesso'  => false,
+                    'tipo'     => 'validacao',
+                    'codigo'   => 'SENHA_INVALIDA',
+                    'mensagem' => $mensagemSenha,
                 ];
             }
             if (! $provider->save($user)) {
@@ -596,13 +602,13 @@ class ConviteService
             $emailService->setMailType('html');
             $emailService->setFrom($remetenteEmail, $remetenteNome);
             $emailService->setTo($email);
-            $emailService->setSubject('Convite para cadastro no PlanIFica Hub');
+            $emailService->setSubject('Convite para cadastro no PlanIFica');
             $emailService->setMessage(view('emails/convite_cadastro', [
                 'linkFinalizacao' => $linkFinalizacao,
                 'validadeMinutos' => $validadeMinutos,
             ]));
             $emailService->setAltMessage(
-                "Você recebeu um convite para cadastro no PlanIFica Hub.\n\n"
+                "Você recebeu um convite para cadastro no PlanIFica.\n\n"
                 . "Finalize seu cadastro: {$linkFinalizacao}\n\n"
                 . "Este convite é válido por {$validadeMinutos} minutos."
             );
@@ -699,7 +705,7 @@ class ConviteService
     }
 
     /** @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string}|list<string> */
-    private function resolverGrupos(array $gruposInformados, bool $podeAdministrarAcessos): array
+    private function resolverGrupos(array $gruposInformados, User $operador): array
     {
         $grupos = [];
 
@@ -734,13 +740,16 @@ class ConviteService
             }
         }
 
-        if (! $podeAdministrarAcessos && $grupos !== ['user']) {
-            return [
-                'sucesso'  => false,
-                'tipo'     => 'permissao',
-                'codigo'   => 'CONVITE_GRUPOS_SEM_PERMISSAO',
-                'mensagem' => 'Sem permissão para definir grupos no convite.',
-            ];
+        $permissionService = new PermissionService();
+        foreach ($grupos as $grupo) {
+            if ($grupo !== 'user' && ! $permissionService->podeGerenciarGrupo($operador, $grupo)) {
+                return [
+                    'sucesso'  => false,
+                    'tipo'     => 'permissao',
+                    'codigo'   => 'CONVITE_GRUPOS_SEM_PERMISSAO',
+                    'mensagem' => 'Sem permissão para definir grupos no convite.',
+                ];
+            }
         }
 
         return $grupos;
