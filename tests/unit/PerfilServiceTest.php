@@ -67,6 +67,16 @@ final class PerfilServiceTest extends CIUnitTestCase
         $this->assertSame(['grupo-desconhecido'], $grupos);
     }
 
+    public function testNomeIgualAoAtualComEspacosIrregularesNaoContaComoAlteracao(): void
+    {
+        $this->usuario->nome_completo = 'Maria  da   Silva';
+
+        $resultado = $this->service->atualizarNome($this->usuario, ' Maria da Silva ');
+
+        $this->assertFalse($resultado['sucesso']);
+        $this->assertSame('PERFIL_NOME_SEM_ALTERACAO', $resultado['codigo']);
+    }
+
     public function testPodeEditarEmailRetornaFalso(): void
     {
         $this->assertFalse($this->service->podeEditarEmail());

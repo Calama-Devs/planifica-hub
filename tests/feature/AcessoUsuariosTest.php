@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\UsuarioAutenticacaoModel;
+use App\Validation\ValidadorNomeCompleto;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserModel;
@@ -41,6 +43,8 @@ final class AcessoUsuariosTest extends CIUnitTestCase
     protected function tearDown(): void
     {
         $_SESSION = [];
+        // A migration da auditoria bloqueia o rollback com eventos gravados pelas alterações do perfil.
+        $this->db->table('eventos_auditoria')->where('modulo', 'perfil')->delete();
         parent::tearDown();
     }
 
@@ -99,6 +103,25 @@ final class AcessoUsuariosTest extends CIUnitTestCase
         $this->assertStringContainsString('id="modal-confirmar-senha-admin"', $html);
         $this->assertStringContainsString('data-url="' . url_to('acessos.listar') . '"', $html);
         $this->assertStringNotContainsString('id="contas-data"', $html);
+    }
+
+    public function testModalAtualizarDadosIdentificaOCampoComoNomeComAsRegrasDoPerfil(): void
+    {
+        $superadmin = $this->criarConta('super.modal.nome', 'superadmin');
+
+        $resposta = $this->actingAs($superadmin)->get('admin/acessos');
+
+        $resposta->assertOK();
+        $resposta->assertSeeElement('#modal-atualizar-usuario label[for=editar-usuario-nome]');
+        $html = (string) $resposta->getBody();
+        $this->assertMatchesRegularExpression('/<label for="editar-usuario-nome"[^>]*>Nome </', $html);
+        $this->assertStringNotContainsString('Nome completo', $html);
+        $this->assertMatchesRegularExpression(
+            '/id="editar-usuario-nome"[^>]*minlength="'
+            . ValidadorNomeCompleto::COMPRIMENTO_MINIMO . '"[^>]*maxlength="'
+            . ValidadorNomeCompleto::COMPRIMENTO_MAXIMO . '"/',
+            $html,
+        );
     }
 
     public function testModalDeConviteNaoSugereEmailInstitucional(): void
@@ -272,6 +295,54 @@ final class AcessoUsuariosTest extends CIUnitTestCase
         $this->assertSame('joao.souza', $jsonEmail['data'][0]['username']);
     }
 
+    public function testListagemExibeONomeInformadoNoCadastroEmVezDoEmail(): void
+    {
+        $superadmin = $this->criarConta('super.nome', 'superadmin');
+        $convidado  = $this->criarContaPorConvite('Iarlem Teste', 'convidado@example.com');
+
+        $conta = $this->buscarNaListagem($superadmin, (int) $convidado->id);
+
+        $this->assertSame('Iarlem Teste', $conta['nome']);
+        $this->assertSame('Iarlem Teste', $conta['rotulo']);
+        $this->assertSame('convidado@example.com', $conta['email']);
+    }
+
+    public function testListagemNaoUsaOEmailComoNomeDeContaSemNome(): void
+    {
+        $superadmin = $this->criarConta('super.sem.nome', 'superadmin');
+        $semNome    = $this->criarContaPorConvite(null, 'sem.nome@example.com');
+
+        $conta = $this->buscarNaListagem($superadmin, (int) $semNome->id);
+
+        $this->assertSame('', $conta['nome']);
+        $this->assertSame('Conta ' . $semNome->id, $conta['rotulo']);
+    }
+
+    public function testListagemPesquisaPeloNomeInformadoNoCadastro(): void
+    {
+        $superadmin = $this->criarConta('super.busca.nome', 'superadmin');
+        $alvo       = $this->criarContaPorConvite('Iarlem Teste', 'alvo@example.com');
+        $this->criarContaPorConvite('Outra Pessoa', 'outra@example.com');
+
+        $resposta = $this->actingAs($superadmin)->get('admin/acessos/listar?search[value]=iarlem&situacao=ativos');
+        $resposta->assertOK();
+        $json = json_decode($resposta->getJSON(), true);
+
+        $this->assertSame(1, $json['recordsFiltered']);
+        $this->assertSame((int) $alvo->id, $json['data'][0]['id']);
+    }
+
+    public function testNomeAlteradoNoMeuPerfilApareceNoGerenciamentoDeUsuarios(): void
+    {
+        $superadmin = $this->criarConta('super.sincronia', 'superadmin');
+        $convidado  = $this->criarContaPorConvite('Nome Antigo', 'sincronia@example.com');
+
+        $resultado = service('perfilService')->atualizarNome($convidado, 'Nome Atualizado');
+
+        $this->assertTrue($resultado['sucesso']);
+        $this->assertSame('Nome Atualizado', $this->buscarNaListagem($superadmin, (int) $convidado->id)['nome']);
+    }
+
     /**
      * @param array<string, mixed> $parametros
      */
@@ -316,6 +387,43 @@ final class AcessoUsuariosTest extends CIUnitTestCase
         $this->actingAs($superadmin)->get('/')->assertSee(url_to('acessos.index'));
         $this->actingAs($admin)->get('/')->assertSee(url_to('acessos.index'));
         $this->actingAs($comum)->get('/')->assertDontSee(url_to('acessos.index'));
+    }
+
+    /**
+     * Reproduz a conta criada pelo convite: o nome fica em `nome_completo` e o `username` fica vazio.
+     */
+    private function criarContaPorConvite(?string $nome, string $email): User
+    {
+        $contas = model(UsuarioAutenticacaoModel::class);
+        $contas->skipValidation()->save(new User([
+            'nome_completo' => $nome,
+            'email'         => $email,
+            'password'      => 'SenhaForte123!',
+            'active'        => 1,
+        ]));
+
+        /** @var User $conta */
+        $conta = $contas->findById($contas->getInsertID());
+        $conta->addGroup('user');
+
+        return $conta;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buscarNaListagem(User $operador, int $contaId): array
+    {
+        $resposta = $this->actingAs($operador)->get('admin/acessos/listar?situacao=ativos&length=100');
+        $resposta->assertOK();
+
+        foreach (json_decode($resposta->getJSON(), true)['data'] as $conta) {
+            if ($conta['id'] === $contaId) {
+                return $conta;
+            }
+        }
+
+        $this->fail('Conta ' . $contaId . ' ausente da listagem.');
     }
 
     private function criarContaComEmail(string $username, string $email, string $grupo, bool $ativo = true): User

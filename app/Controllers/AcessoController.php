@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Services\AcessoService;
+use App\Validation\ValidadorNomeCompleto;
 use CodeIgniter\HTTP\ResponseInterface;
 use Throwable;
 
@@ -54,6 +55,8 @@ class AcessoController extends BaseController
             'podeVerConvites'        => $podeVerConvites,
             'convitesPendentes'      => $podeVerConvites ? service('conviteService')->contarPendentes() : 0,
             'formularioEmModal'      => true,
+            'comprimentoMinimoNome'  => ValidadorNomeCompleto::COMPRIMENTO_MINIMO,
+            'comprimentoMaximoNome'  => ValidadorNomeCompleto::COMPRIMENTO_MAXIMO,
         ]);
     }
 
