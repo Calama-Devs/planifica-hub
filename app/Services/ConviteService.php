@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\ConviteModel;
 use Config\AuthGroups;
 use Config\Email as EmailConfig;
+use CodeIgniter\Shield\Entities\User;
 use Throwable;
 
 class ConviteService
@@ -188,8 +189,7 @@ class ConviteService
             }
         }
 
-        $podeAdministrarAcessos = $usuario->can('acessos.administrar');
-        $gruposResolvidos       = $this->resolverGrupos($grupos, $podeAdministrarAcessos);
+        $gruposResolvidos       = $this->resolverGrupos($grupos, $usuario);
         if (isset($gruposResolvidos['sucesso'])) {
             return $gruposResolvidos;
         }
@@ -217,7 +217,7 @@ class ConviteService
             ];
         }
 
-        $grupos = $this->resolverGrupos($gruposInformados, $usuario->can('acessos.administrar'));
+        $grupos = $this->resolverGrupos($gruposInformados, $usuario);
         if (isset($grupos['sucesso'])) {
             return $grupos;
         }
@@ -699,7 +699,7 @@ class ConviteService
     }
 
     /** @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string}|list<string> */
-    private function resolverGrupos(array $gruposInformados, bool $podeAdministrarAcessos): array
+    private function resolverGrupos(array $gruposInformados, User $operador): array
     {
         $grupos = [];
 
@@ -734,13 +734,16 @@ class ConviteService
             }
         }
 
-        if (! $podeAdministrarAcessos && $grupos !== ['user']) {
-            return [
-                'sucesso'  => false,
-                'tipo'     => 'permissao',
-                'codigo'   => 'CONVITE_GRUPOS_SEM_PERMISSAO',
-                'mensagem' => 'Sem permissão para definir grupos no convite.',
-            ];
+        $permissionService = new PermissionService();
+        foreach ($grupos as $grupo) {
+            if ($grupo !== 'user' && ! $permissionService->podeGerenciarGrupo($operador, $grupo)) {
+                return [
+                    'sucesso'  => false,
+                    'tipo'     => 'permissao',
+                    'codigo'   => 'CONVITE_GRUPOS_SEM_PERMISSAO',
+                    'mensagem' => 'Sem permissão para definir grupos no convite.',
+                ];
+            }
         }
 
         return $grupos;
