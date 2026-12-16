@@ -21,43 +21,40 @@ class PermissionController extends BaseController
 
     //-----------------------------------------------------------------------------------------------
     // GET's
-    public function listarGrupos(): ResponseInterface
-    {
-        $lista = $this->service->listarGrupos();
-        return $this->gruposJSON($lista);
-    }
-
     public function listarPermissoes(): ResponseInterface
     {
         $lista = $this->service->listarPermissoes();
         return $this->permissoesJSON($lista);
     }
 
-    public function listarPermissoesDosGrupos(): ResponseInterface
+    public function listarGrupos(): ResponseInterface
     {
-        $lista = $this->service->listarPermissoesDosGrupos();
-        return $this->permissoesJSON($lista);
+        $lista = $this->service->listarGruposComPermissoesEUsuarios();
+        return $this->gruposJSON($lista);
     }
 
-    public function listarPermissoesDoGrupo(string $grupo): ResponseInterface
+    public function listarUsuarios(): ResponseInterface
     {
-        if (! $this->service->todosGruposExistem([$grupo])) {
-            return $this->grupoInvalidoJSON();
-        }
-        $lista = $this->service->listarPermissoesDoGrupo($grupo);
-        return $this->permissoesJSON($lista);
+        $lista = $this->service->listarUsuarios();
+        return $this->usuariosJSON($lista);
     }
 
-    public function listarGruposEPermissoesDoUsuario(int $userId): ResponseInterface
+    public function listarPoderesDoOperador(): ResponseInterface
     {
-        $user = $this->buscarUsuarioPorId($userId);
-        if ($user === null) {
-            return $this->usuarioNaoEncontradoJSON();
+        $operador = auth()->user();
+        if (! $operador instanceof User) {
+            return $this->acessoNegadoJSON();
         }
 
-        $permissoes = $this->service->listarPermissoesDoUsuario($user);
-        $grupos = $this->service->listarGruposDoUsuario($user);
-        return $this->permissoesEGruposJSON($permissoes, $grupos);
+        $poderes = $this->service->listarPoderesDoOperador($operador);
+
+        return $this->responderJSON([
+            'sucesso'            => true,
+            'tipo'               => 'sucesso',
+            'codigo'             => 'OPERACAO_REALIZADA',
+            'grupos_alterar'     => $poderes['grupos_alterar'],
+            'permissoes_alterar' => $poderes['permissoes_alterar'],
+        ]);
     }
 
     //-----------------------------------------------------------------------------------------------
@@ -263,6 +260,16 @@ class PermissionController extends BaseController
         return $resposta;
     }
 
+    private function usuariosJSON(array $usuarios, array $descartadas = []): ResponseInterface
+    {
+        return $this->responderJSON($this->comDescartadas([
+            'sucesso' => true,
+            'tipo'    => 'sucesso',
+            'codigo'  => 'OPERACAO_REALIZADA',
+            'usuarios'  => $usuarios,
+        ], $descartadas));
+    }
+
     private function gruposJSON(array $grupos, array $descartadas = []): ResponseInterface
     {
         return $this->responderJSON($this->comDescartadas([
@@ -325,16 +332,6 @@ class PermissionController extends BaseController
             'PERMISSAO_NEGADA',
             'Você não tem permissão para realizar esta ação.',
             403
-        );
-    }
-
-    private function grupoInvalidoJSON(): ResponseInterface
-    {
-        return $this->erroJSON(
-            'validacao',
-            'GRUPO_NAO_ENCONTRADO',
-            'Grupo não encontrado.',
-            400
         );
     }
 

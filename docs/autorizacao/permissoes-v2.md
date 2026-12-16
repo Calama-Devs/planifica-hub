@@ -73,6 +73,7 @@ Toda a regra de autorização de negócio fica em [`app/Services/PermissionServi
 1. **Alvo `superadmin` é intocável**: ninguém (nem outro `superadmin`) pode editar grupos ou permissões avulsas de um usuário que pertence ao grupo `superadmin`.
 2. **`superadmin` não é atribuível pela API**: nenhuma requisição pode incluir `'superadmin'` na lista de grupos de um usuário. `superadmin` é gerenciado exclusivamente via seeder.
 3. **Autoedição proibida**: nenhum usuário pode alterar os próprios grupos ou as próprias permissões (`$operador->id === $alvo->id`).
+4. **Não é possível criar um `superadmin` através de permissões avulsas**: `gerenciar.admin` não é atribuível como avulsa; nenhuma requisição (nem de `superadmin`) pode incluir `'gerenciar.admin'` nas permissões avulsas de um usuário.
 
 ### 3.2 Hierarquia por `gerenciar.<grupo>`
 
@@ -80,16 +81,20 @@ A verificação é feita **apenas sobre o diff (o que entrou e o que saiu)** em 
 
 - **Ao alterar grupos (`podeAlterarGrupoDoUsuario`)**:
   - Calcula as alterações (`grupos adicionados ∪ grupos removidos`).
-  - Para **cada** grupo alterado, o operador precisa ter `$operador->can("gerenciar.<grupo>")`.
+  - Para **cada** grupo alterado, o operador precisa ter `$operador->can("gerenciar.<grupo>")` (com `superadmin` sempre bloqueado).
   - Exemplo: um `admin` tem `gerenciar.horarios`, mas **não** tem `gerenciar.admin`. Logo, consegue adicionar/remover `horarios`, mas recebe `403` se tentar adicionar ou remover `admin`. Apenas o `superadmin` (via `gerenciar.*`) consegue adicionar/remover o grupo `admin`.
+  - Se o alvo possuir `gerenciar.<grupo>` e esse `<grupo>` estiver sendo removido:
+    - Operadores comuns (que não são `admin` nem `superadmin`) recebem `403`.
+    - `admin` e `superadmin` conseguem remover (quando gerenciarem o grupo), e a permissão `gerenciar.<grupo>` é removida das avulsas em cascata.
 
 - **Ao alterar permissões avulsas (`podeAlterarPermissaoDoUsuario`)**:
-  - Se o operador for `superadmin` (e o alvo não for `superadmin`), pode conceder ou remover qualquer permissão do catálogo.
+  - Se o operador for `superadmin` ou `admin` (e o alvo não for `superadmin`), pode conceder ou remover qualquer permissão do catálogo **exceto** `gerenciar.admin`.
   - Para os demais operadores:
     - Calcula as alterações (`permissões adicionadas ∪ permissões removidas`).
     - Para **cada** permissão alterada, o sistema verifica quais grupos **não-`superadmin`** possuem essa permissão na `$matrix`.
     - O operador precisa ter `gerenciar.<grupo>` de **pelo menos um** desses grupos.
-    - Consequência prática: um `admin` não consegue "fabricar" outro `admin` nem escalar privilégios atribuindo permissões exclusivas de `admin` ou `superadmin` como avulsas (pois não tem `gerenciar.admin`, e `superadmin` nunca entra como grupo delegável).
+    - Consequência prática: um operador que gerencia apenas `horarios` não consegue conceder permissões exclusivas de outros grupos que não gerencia.
+  - Ao salvar uma permissão `gerenciar.<grupo>`, o usuário é incluído automaticamente no `<grupo>` correspondente caso ainda não faça parte.
 
 - **Ao alterar grupos e permissões juntos (`POST .../grupos-permissoes`)**:
   - Ambas as permissões de negócio (`podeAlterarPermissaoDoUsuario` **e** `podeAlterarGrupoDoUsuario`) são validadas **antes** de gravar qualquer coisa. Se qualquer uma falhar, nada é salvo (`403`).
@@ -167,11 +172,10 @@ Em [`app/Config/Security.php`](../../app/Config/Security.php), a proteção CSRF
 
 | Método | Rota | Permissões Exigidas no Filtro (AND) | Descrição |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/admin/permissoes-v2/grupos` | `grupos.consultar` | Lista todos os grupos do catálogo |
+| `GET` | `/admin/permissoes-v2/grupos` | `grupos.consultar`, `contas.consultar`, `permissoes.consultar` | Lista os grupos com descrição, permissões expandidas e usuários vinculados |
 | `GET` | `/admin/permissoes-v2/permissoes` | `permissoes.consultar` | Lista todas as permissões do catálogo |
-| `GET` | `/admin/permissoes-v2/grupos-permissoes` | `grupos.consultar`, `permissoes.consultar` | Lista a matriz completa (grupo → permissões expandidas com descrição) |
-| `GET` | `/admin/permissoes-v2/grupo-permissoes/{grupo}` | `grupos.consultar`, `permissoes.consultar` | Lista as permissões expandidas de um único grupo (`[a-zA-Z0-9._-]+`) |
-| `GET` | `/admin/permissoes-v2/usuarios/{id}` | `grupos.consultar`, `permissoes.consultar`, `contas.consultar` | Lista os grupos e as permissões **avulsas** de um usuário |
+| `GET` | `/admin/permissoes-v2/usuarios` | `grupos.consultar`, `permissoes.consultar`, `contas.consultar` | Lista todos os usuários com seus grupos e permissões **avulsas** |
+| `GET` | `/admin/permissoes-v2/poderes` | `grupos.consultar`, `permissoes.consultar` | Lista os grupos e permissões que o operador logado pode alterar |
 | `POST` | `/admin/permissoes-v2/usuarios/{id}/grupos` | `grupos.consultar`, `grupos.atribuir`, `contas.consultar` | Sincroniza os grupos do usuário |
 | `POST` | `/admin/permissoes-v2/usuarios/{id}/permissoes` | `permissoes.consultar`, `permissoes.atribuir`, `contas.consultar` | Sincroniza as permissões avulsas do usuário |
 | `POST` | `/admin/permissoes-v2/usuarios/{id}/grupos-permissoes` | `grupos.consultar`, `grupos.atribuir`, `permissoes.consultar`, `permissoes.atribuir`, `contas.consultar` | Sincroniza grupos e permissões avulsas do usuário em conjunto |
@@ -181,24 +185,50 @@ Em [`app/Config/Security.php`](../../app/Config/Security.php), a proteção CSRF
 ### 5.2 Endpoints de Consulta (`GET`)
 
 #### 1) `GET /admin/permissoes-v2/grupos`
-Retorna todos os grupos configurados em `AuthGroups::$groups`.
+Retorna todos os grupos configurados em `AuthGroups`, já trazendo suas permissões expandidas (curingas resolvidos) e os usuários relacionados ao grupo (membros diretos com `no_grupo: true` e usuários fora do grupo que possuem alguma permissão avulsa daquele grupo com `no_grupo: false`).
+
+> [!WARNING]
+> **Atenção a grupos sem permissões na matriz:**
+> Grupos cuja matriz atual é vazia (como `user`, `beta`, `developer`, `refeicoes`, `horarios`) retornam `"permissoes": []` (array vazio) em vez de `{}`. O front deve tratar ambos (`Array.isArray(x) ? [] : Object.keys(x)`).
 
 - **Resposta `200 OK`**:
 ```json
 {
   "sucesso": true,
+  "tipo": "sucesso",
+  "codigo": "OPERACAO_REALIZADA",
   "grupos": {
-    "superadmin": {
-      "title": "Superadministrador",
-      "description": "Acesso total ao sistema. Único que gerencia o grupo Administrador. Criado apenas via seeder."
-    },
     "admin": {
       "title": "Administrador",
-      "description": "Gerencia contas de usuário e vincula grupos e permissões avulsas, exceto o grupo Administrador."
+      "description": "Gerencia contas de usuário e vincula grupos e permissões avulsas, exceto o grupo Administrador.",
+      "permissoes": {
+        "contas.consultar": "Consultar a lista de contas de usuário e seus dados",
+        "grupos.consultar": "Consultar os grupos do sistema e as permissões de cada um"
+      },
+      "usuarios": [
+        {
+          "id": 2,
+          "username": "maria.admin",
+          "nome_completo": "Maria Silva",
+          "active": 1,
+          "no_grupo": true,
+          "permissoes_avulsas": []
+        },
+        {
+          "id": 5,
+          "username": "joao.user",
+          "nome_completo": "João Souza",
+          "active": 1,
+          "no_grupo": false,
+          "permissoes_avulsas": ["contas.consultar"]
+        }
+      ]
     },
     "horarios": {
       "title": "Gestão de horários",
-      "description": "Equipe responsável pela montagem e manutenção dos horários de aula."
+      "description": "Equipe responsável pela montagem e manutenção dos horários de aula.",
+      "permissoes": [],
+      "usuarios": []
     }
   },
   "csrf": { "nome": "csrf_test_name", "hash": "..." },
@@ -215,6 +245,8 @@ Retorna o catálogo completo de permissões (`identificador => descricao`).
 ```json
 {
   "sucesso": true,
+  "tipo": "sucesso",
+  "codigo": "OPERACAO_REALIZADA",
   "permissoes": {
     "contas.consultar": "Consultar a lista de contas de usuário e seus dados",
     "contas.criar": "Criar contas de usuário",
@@ -227,86 +259,46 @@ Retorna o catálogo completo de permissões (`identificador => descricao`).
 
 ---
 
-#### 3) `GET /admin/permissoes-v2/grupos-permissoes`
-Retorna todas as permissões de todos os grupos já **expandidas** (curingas como `contas.*` ou `gerenciar.*` já vêm resolvidos para cada permissão real com sua descrição).
-
-> [!WARNING]
-> **Atenção ao nome da chave e a grupos vazios:**
-> - A chave raiz do payload é **`permissoes`** (mapeando `grupo => { permissao: descricao }`).
-> - Grupos cuja matriz atual é vazia (como `user`, `beta`, `developer`, `refeicoes`, `horarios`) são serializados pelo PHP como **`[]` (array vazio)** em vez de `{}` (objeto vazio). O front deve tratar ambos (`Array.isArray(x) ? [] : Object.keys(x)`).
-
-- **Resposta `200 OK`**:
-```json
-{
-  "sucesso": true,
-  "permissoes": {
-    "superadmin": {
-      "contas.consultar": "Consultar a lista de contas de usuário e seus dados",
-      "gerenciar.admin": "Incluir e remover integrantes do grupo Administrador e conceder ou retirar suas permissões como avulsas"
-    },
-    "admin": {
-      "contas.consultar": "Consultar a lista de contas de usuário e seus dados",
-      "grupos.consultar": "Consultar os grupos do sistema e as permissões de cada um"
-    },
-    "horarios": []
-  },
-  "csrf": { "nome": "csrf_test_name", "hash": "..." },
-  "csrf_hash": "..."
-}
-```
-
----
-
-#### 4) `GET /admin/permissoes-v2/grupo-permissoes/{grupo}`
-Retorna as permissões expandidas de um grupo específico. O parâmetro `{grupo}` na URL aceita o regex `[a-zA-Z0-9._-]+`.
-
-- **Resposta `200 OK`** (grupo com permissões):
-```json
-{
-  "sucesso": true,
-  "permissoes": {
-    "contas.consultar": "Consultar a lista de contas de usuário e seus dados",
-    "grupos.consultar": "Consultar os grupos do sistema e as permissões de cada um"
-  },
-  "csrf": { "nome": "csrf_test_name", "hash": "..." },
-  "csrf_hash": "..."
-}
-```
-*(Se o grupo existir mas tiver matriz vazia, `"permissoes": []`.)*
-
-- **Erro `400 Bad Request`** (grupo não existe em `AuthGroups::$groups`):
-```json
-{
-  "sucesso": false,
-  "mensagem": "Grupo não encontrado.",
-  "csrf": { "nome": "csrf_test_name", "hash": "..." },
-  "csrf_hash": "..."
-}
-```
-
----
-
-#### 5) `GET /admin/permissoes-v2/usuarios/{id}`
-Retorna os grupos e as **permissões avulsas** (`auth_permissions_users`) vinculadas ao usuário `{id}`.
+#### 3) `GET /admin/permissoes-v2/usuarios`
+Retorna todos os usuários ativos/cadastrados (não excluídos), com seus grupos e suas **permissões avulsas** (`auth_permissions_users`).
 
 > [!TIP]
-> O campo `permissoes` contém **somente as avulsas**. Para exibir na tela quais permissões o usuário herda de cada grupo (por exemplo, marcando checkboxes como "herdada do grupo X / somente leitura"), o front cruza `grupos` desse endpoint com o resultado de `GET /admin/permissoes-v2/grupos-permissoes`.
+> O campo `permissoes_avulsas` contém **somente as avulsas**. Para exibir na tela quais permissões o usuário herda de cada grupo, o front cruza `grupos` desse endpoint com `grupos[grupo].permissoes` de `GET /admin/permissoes-v2/grupos`.
 
 - **Resposta `200 OK`**:
 ```json
 {
   "sucesso": true,
-  "permissoes": ["contas.desativar"],
-  "grupos": ["horarios", "user"],
+  "tipo": "sucesso",
+  "codigo": "OPERACAO_REALIZADA",
+  "usuarios": [
+    {
+      "id": 5,
+      "username": "joao.user",
+      "nome_completo": "João Souza",
+      "active": 1,
+      "grupos": ["horarios", "user"],
+      "permissoes_avulsas": ["contas.consultar"]
+    }
+  ],
   "csrf": { "nome": "csrf_test_name", "hash": "..." },
   "csrf_hash": "..."
 }
 ```
-- **Erro `404 Not Found`** (usuário `{id}` não existe):
+
+---
+
+#### 4) `GET /admin/permissoes-v2/poderes`
+Retorna quais grupos e permissões avulsas o **operador autenticado** pode alterar, para que o front desabilite controles fora da alçada dele.
+
+- **Resposta `200 OK`**:
 ```json
 {
-  "sucesso": false,
-  "mensagem": "Usuário não encontrado.",
+  "sucesso": true,
+  "tipo": "sucesso",
+  "codigo": "OPERACAO_REALIZADA",
+  "grupos_alterar": ["horarios"],
+  "permissoes_alterar": ["contas.consultar"],
   "csrf": { "nome": "csrf_test_name", "hash": "..." },
   "csrf_hash": "..."
 }
@@ -412,7 +404,7 @@ Sincroniza grupos **e** permissões avulsas do usuário `{id}` na mesma requisi�
 | `302` | Filtro `session` | Usuário deslogado ou sessão expirada | Redirect para `login` |
 | `400` | Controller | JSON malformado, `grupos`/`permissoes` não é array/null, ou contém identificador inexistente no catálogo | `{"sucesso": false, "mensagem": "Não foi possível processar a requisição. Verifique os dados enviados.", "csrf": {...}, "csrf_hash": "..."}` |
 | `403` | Filtro `permissao-json` | Operador não tem as permissões de rota exigidas (ex.: `grupos.atribuir`) | `{"sucesso": false, "tipo": "permissao", "codigo": "CONTA_SEM_PERMISSAO", "mensagem": "Sem permissão para editar contas.", "csrf_hash": "..."}` |
-| `403` | Controller (`PermissionService`) | Autoedição, alvo `superadmin`, tentativa de atribuir `superadmin`, ou falta de `gerenciar.<grupo>` para algum item alterado | `{"sucesso": false, "mensagem": "Você não tem permissão para realizar esta ação.", "csrf": {...}, "csrf_hash": "..."}` |
+| `403` | Controller (`PermissionService`) | Autoedição, alvo `superadmin`, tentativa de atribuir `superadmin` ou `gerenciar.admin`, falta de `gerenciar.<grupo>`, ou tentativa de não-admin remover grupo de quem possui `gerenciar.<grupo>` | `{"sucesso": false, "mensagem": "Você não tem permissão para realizar esta ação.", "csrf": {...}, "csrf_hash": "..."}` |
 | `403` | Filtro global `csrf` | Header `X-CSRF-TOKEN` (ou campo CSRF) ausente ou desatualizado | Erro padrão de validação CSRF do CodeIgniter |
 | `404` | Controller | `userId` não encontrado no banco | `{"sucesso": false, "mensagem": "Usuário não encontrado.", "csrf": {...}, "csrf_hash": "..."}` |
 
@@ -420,17 +412,19 @@ Sincroniza grupos **e** permissões avulsas do usuário `{id}` na mesma requisi�
 
 ## 6. Guia Rápido de Integração no Front-end
 
-### 6.1 Carregamento Inicial da Tela de Edição de Usuário
-1. Carregue o catálogo em paralelo (pode guardar em memória na tela):
+### 6.1 Carregamento Inicial das Telas (Visão por Usuário e Visão por Grupo)
+1. Carregue os dados em paralelo ao abrir a tela (e controle tudo em memória por índice no front):
    - `GET /admin/permissoes-v2/grupos`
    - `GET /admin/permissoes-v2/permissoes`
-   - `GET /admin/permissoes-v2/grupos-permissoes`
-2. Ao selecionar um usuário `{id}`:
-   - Chame `GET /admin/permissoes-v2/usuarios/{id}`.
+   - `GET /admin/permissoes-v2/usuarios`
+   - `GET /admin/permissoes-v2/poderes`
+2. Use `grupos_alterar` e `permissoes_alterar` (de `/poderes`) para habilitar/desabilitar controles de acordo com o operador logado (e bloqueie edição de `superadmin` e do próprio usuário logado).
+3. Ao selecionar um usuário:
    - Marque os grupos recebidos em `grupos`.
-   - Derive as **permissões herdadas** somando as chaves de `matriz[grupo]` para cada `grupo` marcado (lembrando que grupos vazios vêm como `[]`).
-   - Exiba as herdadas como ativas via grupo (não editáveis como avulsas) e marque as `permissoes` retornadas como avulsas editáveis.
-3. Ao salvar:
+   - Derive as **permissões herdadas** somando as chaves de `grupos[grupo].permissoes` para cada `grupo` marcado (lembrando que grupos vazios vêm como `[]`).
+   - Exiba as herdadas como ativas via grupo (não editáveis como avulsas) e marque as `permissoes_avulsas` retornadas como avulsas editáveis.
+   - Se o usuário alvo possuir `gerenciar.<grupo>` nas avulsas, desabilite a remoção daquele grupo para operadores comuns e exiba aviso de remoção em cascata para `admin`/`superadmin`.
+4. Ao salvar:
    - Envie `POST /admin/permissoes-v2/usuarios/{id}/grupos-permissoes` (ou os endpoints separados `/grupos` e `/permissoes`) com o estado final completo.
    - Atualize o CSRF a partir da resposta.
    - Se vier `avulsas_descartadas`, exiba um aviso informativo ao operador listando quais avulsas foram removidas por já estarem cobertas pelo grupo.
@@ -491,5 +485,6 @@ async function salvarGruposEPermissoes(userId, grupos, permissoes) {
 - **Filtro de Permissão JSON**: [`app/Filters/PermissaoJsonFilter.php`](../../app/Filters/PermissaoJsonFilter.php)
 - **Controller**: [`app/Controllers/PermissionController.php`](../../app/Controllers/PermissionController.php)
 - **Service (Regras de Negócio)**: [`app/Services/PermissionService.php`](../../app/Services/PermissionService.php)
+- **Model (Consultas de Grupos e Permissões)**: [`app/Models/GrupoUsuarioModel.php`](../../app/Models/GrupoUsuarioModel.php)
 - **Helpers**: [`app/Helpers/autenticacao_helper.php`](../../app/Helpers/autenticacao_helper.php) e [`app/Helpers/validacao_de_request_helper.php`](../../app/Helpers/validacao_de_request_helper.php)
 - **Testes**: [`tests/unit/AuthGroupsTest.php`](../../tests/unit/AuthGroupsTest.php) e [`tests/feature/PermissionRotasTest.php`](../../tests/feature/PermissionRotasTest.php)
