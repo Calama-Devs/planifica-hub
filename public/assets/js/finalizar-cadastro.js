@@ -36,6 +36,9 @@ $(function () {
     var $feedbackDivergencia = $('#erro-divergencia-senha');
     var textoOriginal = $botaoSubmit.html() || '';
     var minimoSenha = parseInt($inputSenha.attr('minlength'), 10) || 8;
+    var $erroSenhaCurta = $('#erro-senha-curta');
+    var $inputNome = $('#nome-completo');
+    var $feedbackNome = $('#erro-nome-curto');
 
     // Marca o campo e escreve a mensagem abaixo dele; mensagem vazia limpa o estado
     function mostrarErro($campo, $feedback, mensagem) {
@@ -50,7 +53,41 @@ $(function () {
         return texto.replace(/^[ \t\n\r\x00\x0B]+|[ \t\n\r\x00\x0B]+$/g, '');
     }
 
+    // Aviso em tempo real: aparece enquanto a senha tem menos que o mínimo
+    $inputSenha.on('input', function () {
+        var tamanho = $inputSenha.val().length;
+        var curta = tamanho > 0 && tamanho < minimoSenha;
+
+        $inputSenha.toggleClass('border-danger', curta);
+        $erroSenhaCurta
+            .text('A senha deve ter pelo menos ' + minimoSenha + ' caracteres.')
+            .toggleClass('d-none', !curta);
+    });
+
+    // Aviso em tempo real: aparece enquanto o nome tem de 1 a 2 caracteres
+    $inputNome.on('input', function () {
+        var tamanho = $.trim($inputNome.val()).length;
+        var curto = tamanho > 0 && tamanho < 3;
+
+        $inputNome.toggleClass('is-invalid', curto);
+        $feedbackNome.toggleClass('d-none', !curto);
+    });
+
     $formulario.on('submit', function (evento) {
+        // Validação do nome (mínimo de 3 caracteres, igual ao backend)
+        $inputNome.removeClass('is-invalid');
+        $feedbackNome.addClass('d-none');
+        if ($inputNome.length > 0 && $.trim($inputNome.val()).length < 3) {
+            evento.preventDefault();
+            $inputNome.addClass('is-invalid');
+            $feedbackNome.removeClass('d-none');
+            $inputNome.trigger('focus');
+            return;
+        }
+
+        // No envio, a mensagem da senha passa a ser a de baixo do campo (evita texto repetido)
+        $erroSenhaCurta.addClass('d-none');
+
         var senha = String($inputSenha.val() || '');
         var confirmacao = String($inputConfirmar.val() || '');
         // Como no servidor (Shield), os espaços das pontas não contam para o tamanho mínimo

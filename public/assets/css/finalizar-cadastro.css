@@ -14,8 +14,8 @@
     background-color: #11151d;
     border: 1px solid #2c303a;
     border-radius: 4px;
-    min-height: 44px;
-    padding: 0.5rem 0.75rem;
+    min-height: 38px;
+    padding: 0.3rem 0.6rem;
 }
 
 .finalizar-cadastro-badge-grupo {
@@ -25,7 +25,7 @@
     font-size: 0.8125rem;
     font-weight: 500;
     letter-spacing: 0.02em;
-    padding: 0.35rem 0.65rem;
+    padding: 0.2rem 0.55rem;
 }
 
 .finalizar-cadastro-senha-wrapper {
@@ -59,28 +59,28 @@
     background-color: #191c24;
     border: 1px solid #2c303a;
     border-radius: 12px;
-    padding: 2.25rem 2rem;
+    padding: 1.5rem 1.25rem;
     text-align: center;
 }
 
 .finalizar-cadastro-status-icon {
-    font-size: 3.5rem;
+    font-size: 2.5rem;
     line-height: 1;
-    margin-bottom: 1.25rem;
+    margin-bottom: 0.75rem;
 }
 
 .finalizar-cadastro-status-titulo {
     color: #ffffff;
-    font-size: 1.35rem;
+    font-size: 1.2rem;
     font-weight: 600;
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.5rem;
 }
 
 .finalizar-cadastro-status-texto {
     color: #c2c6d2;
     font-size: 0.9375rem;
     line-height: 1.6;
-    margin-bottom: 1.75rem;
+    margin-bottom: 1.25rem;
 }
 
 /* Coluna lateral esquerda do formulário/status */
@@ -118,4 +118,24 @@
 .finalizar-cadastro-descricao-texto {
     line-height: 1.6;
 }
+/* Cadastro compacto: reduz espaçamentos só da coluna do formulário */
+.auth.login-2 .finalizar-cadastro-col-card .form-group {
+    margin-bottom: 0.75rem !important;
+}
 
+.auth.login-2 .finalizar-cadastro-col-card .form-label {
+    margin-bottom: 0.25rem;
+}
+
+.auth.login-2 .finalizar-cadastro-col-card .form-text {
+    margin-top: 0.25rem;
+    font-size: 0.78rem;
+    line-height: 1.3;
+}
+
+.auth.login-2 .finalizar-cadastro-col-card .form-control {
+    padding-top: 0.45rem;
+    padding-bottom: 0.45rem;
+    min-height: 0;
+    height: auto;
+}
