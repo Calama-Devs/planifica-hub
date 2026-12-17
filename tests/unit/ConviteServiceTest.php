@@ -858,8 +858,10 @@ final class ConviteServiceTest extends CIUnitTestCase
 
         $resultado = (new ConviteService())->listarConvites(0, 10, '', 'pendente');
 
-        $this->assertSame(1, $resultado['total']);
+        // O total ignora o filtro (recordsTotal); só os filtrados respeitam a situação (recordsFiltered).
+        $this->assertSame(2, $resultado['total']);
         $this->assertSame(1, $resultado['filtrados']);
+        $this->assertCount(1, $resultado['convites']);
         $this->assertSame('filtro-pendente@ifro.edu.br', $resultado['convites'][0]['email']);
     }
 
@@ -870,6 +872,7 @@ final class ConviteServiceTest extends CIUnitTestCase
 
         $resultado = (new ConviteService())->listarConvites(0, 10, 'busca-match', '');
 
+        $this->assertSame(2, $resultado['total']);
         $this->assertSame(1, $resultado['filtrados']);
         $this->assertSame('busca-match@ifro.edu.br', $resultado['convites'][0]['email']);
     }

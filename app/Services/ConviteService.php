@@ -58,14 +58,15 @@ class ConviteService
         $pesquisa = trim($pesquisa);
 
         $agora = date('Y-m-d H:i:s');
-        $total = model(ConviteModel::class, false)->filtrarPorSituacao($situacao, $agora)->countAllResults();
+        // recordsTotal do DataTables: todos os convites, sem situação nem pesquisa.
+        $total = model(ConviteModel::class, false)->countAllResults();
 
         $modeloFiltrado = model(ConviteModel::class, false)->filtrarPorSituacao($situacao, $agora);
         if ($pesquisa !== '') {
             $modeloFiltrado->like('email', $pesquisa);
         }
 
-        $filtrados = $pesquisa === '' ? $total : $modeloFiltrado->countAllResults(false);
+        $filtrados = $modeloFiltrado->countAllResults(false);
 
         $registros = $modeloFiltrado
             ->select('id, email, grupos, status, expira_em, created_at, total_reenvios, ultimo_reenvio_em')

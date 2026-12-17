@@ -436,7 +436,10 @@ final class ConviteControllerTest extends CIUnitTestCase
 
         $resposta->assertStatus(200);
         $json = json_decode($resposta->getJSON(), true);
-        $this->assertSame(1, $json['recordsTotal']);
+        // recordsTotal conta todos os convites; recordsFiltered, só os da situação escolhida.
+        $this->assertSame(2, $json['recordsTotal']);
+        $this->assertSame(1, $json['recordsFiltered']);
+        $this->assertCount(1, $json['data']);
         $this->assertSame('pendente', $json['data'][0]['status']);
     }
 

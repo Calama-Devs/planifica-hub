@@ -4,7 +4,8 @@ $(document).ready(function () {
     var modalConvitesEl = document.getElementById('modal-convites');
     var modalReenviarEl = document.getElementById('modal-reenviar-convite');
 
-    if (!modalConvitesEl || !modalReenviarEl) return;
+    // Sem as janelas ou sem o DataTables carregado, a tela não tem lista de convites para controlar.
+    if (!modalConvitesEl || !modalReenviarEl || !$.fn.dataTable) return;
 
     var $tabela         = $('#tabela-convites');
     var urlReenviar     = $(modalReenviarEl).data('url-reenviar');
