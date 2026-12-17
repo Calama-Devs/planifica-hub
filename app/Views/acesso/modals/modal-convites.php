@@ -1,7 +1,6 @@
 <!-- Modal Convites -->
 <div class="modal fade" id="modal-convites" tabindex="-1"
-     aria-labelledby="modal-convites-label" aria-hidden="true"
-     data-url="<?= esc(url_to('convites.listar'), 'attr') ?>">
+     aria-labelledby="modal-convites-label" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
@@ -12,45 +11,45 @@
             </div>
             <div class="modal-body">
 
-                <div class="mb-3">
-                    <input type="search" class="form-control form-control-sm"
-                           id="busca-convites-modal" placeholder="Buscar por e-mail..."
-                           aria-label="Buscar convite por e-mail" autocomplete="off">
+
+                <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Filtrar convites por situação">
+                    <input type="radio" class="btn-check" name="filtro-situacao-convite" id="filtro-convite-todos" value="" autocomplete="off" checked>
+                    <label class="btn btn-outline-secondary btn-sm" for="filtro-convite-todos">Todos</label>
+                    <input type="radio" class="btn-check" name="filtro-situacao-convite" id="filtro-convite-pendente" value="pendente" autocomplete="off">
+                    <label class="btn btn-outline-warning btn-sm" for="filtro-convite-pendente">Pendentes</label>
+                    <input type="radio" class="btn-check" name="filtro-situacao-convite" id="filtro-convite-expirado" value="expirado" autocomplete="off">
+                    <label class="btn btn-outline-secondary btn-sm" for="filtro-convite-expirado">Expirados</label>
+                    <input type="radio" class="btn-check" name="filtro-situacao-convite" id="filtro-convite-consumido" value="consumido" autocomplete="off">
+                    <label class="btn btn-outline-success btn-sm" for="filtro-convite-consumido">Concluídos</label>
                 </div>
 
-                <div class="d-flex flex-wrap gap-2 mb-3">
-                    <button type="button" class="btn btn-outline-secondary btn-sm btn-filtro-modal active" data-situacao="">Todos</button>
-                    <button type="button" class="btn btn-outline-warning btn-sm btn-filtro-modal" data-situacao="pendente">Pendentes</button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm btn-filtro-modal" data-situacao="expirado">Expirados</button>
-                    <button type="button" class="btn btn-outline-success btn-sm btn-filtro-modal" data-situacao="consumido">Concluídos</button>
+                <div id="erro-convites-modal" class="alert alert-danger d-none" role="alert">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <span id="mensagem-erro-convites"></span>
+                        <button type="button" id="btn-tentar-novamente-convites" class="btn btn-sm btn-outline-light">
+                            Tentar novamente
+                        </button>
+                    </div>
                 </div>
 
-                <div id="carregando-convites-modal" class="text-center py-4">
-                    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Carregando...
-                </div>
-
-                <div class="alert alert-danger d-none" id="erro-convites-modal" role="alert"></div>
-                <div class="alert alert-warning d-none" id="aviso-intervalo-convites" role="alert"></div>
-
-                <div class="table-responsive d-none" id="container-tabela-convites-modal">
-                    <table class="table table-hover table-sm align-middle mb-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 tabela-acessos" id="tabela-convites"
+                           aria-label="Convites de cadastro"
+                           data-url="<?= esc(url_to('convites.listar'), 'attr') ?>"
+                           data-traducao="<?= esc(url_asset_versionado('assets/js/traducao-dataTable/pt_br.json'), 'attr') ?>">
                         <thead>
                             <tr>
                                 <th scope="col">E-mail</th>
-                                <th scope="col">Grupos</th>
+                                <th scope="col" class="coluna-grupos">Grupos</th>
                                 <th scope="col" class="text-center">Situação</th>
                                 <th scope="col">Emitido em</th>
                                 <th scope="col">Expira em</th>
                                 <th scope="col" class="text-center">Ações</th>
                             </tr>
                         </thead>
-                        <tbody id="corpo-convites-modal"></tbody>
+                        <tbody></tbody>
                     </table>
                 </div>
-
-                <p class="text-muted text-center py-3 d-none" id="sem-convites-modal">
-                    Nenhum convite encontrado.
-                </p>
 
             </div>
             <div class="modal-footer">

@@ -141,7 +141,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<?php if ($podeConsultarContas) : ?>
+<?php if ($podeConsultarContas || $podeVerConvites) : ?>
 <script src="<?= esc(url_asset_versionado('assets/vendor/datatables.net/jquery.dataTables.js'), 'attr') ?>"></script>
 <script src="<?= esc(url_asset_versionado('assets/vendor/datatables.net-bs4/dataTables.bootstrap4.js'), 'attr') ?>"></script>
 <?php endif ?>

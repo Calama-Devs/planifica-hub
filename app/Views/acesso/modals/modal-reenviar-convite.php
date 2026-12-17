@@ -20,12 +20,15 @@
 
                 <div class="alert alert-warning small mb-3" role="alert">
                     <i class="mdi mdi-alert-outline me-1" aria-hidden="true"></i>
-                    A emissão de um novo convite poderá invalidar o link anterior enviado ao destinatário.
+                    O reenvio gera um novo link e invalida o link anterior.
                 </div>
 
-                <div id="alerta-reenviar-convite" class="alert d-none" role="alert" tabindex="-1"></div>
+                <div id="alerta-reenviar-convite" class="alert alert-danger small py-2 mb-0 d-none" role="alert"></div>
             </div>
             <div class="modal-footer">
+                <span id="confirmacao-reenvio-convite" class="text-success small me-auto d-none" role="status">
+                    <i class="mdi mdi-check-circle me-1" aria-hidden="true"></i>Convite enviado com sucesso
+                </span>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
                 <button type="button" class="btn btn-primary" id="btn-confirmar-reenvio">
                     <span class="spinner-border spinner-border-sm d-none me-1" role="status" aria-hidden="true"></span>
