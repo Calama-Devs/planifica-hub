@@ -131,9 +131,10 @@ class AuthGroups extends ShieldAuthGroups
             'gerenciar.*'
         ],
         'admin' => [
-            'contas.consultar', 'contas.criar', 'contas.editar',
-            'grupos.consultar', 'grupos.atribuir',
-            'permissoes.consultar', 'permissoes.atribuir',
+            'contas.*',
+            'acessos.*',
+            'grupos.*',
+            'permissoes.*',
             'gerenciar.refeicoes', 'gerenciar.horarios',
             'gerenciar.developer', 'gerenciar.user', 'gerenciar.beta',
         ],
