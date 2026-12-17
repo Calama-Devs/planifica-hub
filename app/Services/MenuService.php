@@ -67,7 +67,7 @@ class MenuService
                 'titulo'    => $item['titulo'],
                 'url'       => $url,
                 'icone'     => $item['icone'],
-                'ativo'     => url_is($item['padraoAtivo']),
+                'ativo'     => $this->paginaAtiva($item['padraoAtivo']),
             ];
         }
 
@@ -79,7 +79,11 @@ class MenuService
         $camposObrigatorios = ['titulo', 'rota', 'padraoAtivo', 'icone'];
 
         foreach ($camposObrigatorios as $campo) {
-            if (! isset($item[$campo]) || ! is_string($item[$campo]) || trim($item[$campo]) === '') {
+            $valido = $campo === 'padraoAtivo'
+                ? $this->padraoAtivoValido($item[$campo] ?? null)
+                : isset($item[$campo]) && is_string($item[$campo]) && trim($item[$campo]) !== '';
+
+            if (! $valido) {
                 log_message(
                     'warning',
                     'MenuService: item de menu no indice {indice} ignorado por ausência ou invalidez'
@@ -113,6 +117,36 @@ class MenuService
 
             return null;
         }
+    }
+
+    /** Aceita um padrão de url_is() ou uma lista deles, sem itens vazios. */
+    private function padraoAtivoValido(mixed $padrao): bool
+    {
+        $padroes = is_array($padrao) ? $padrao : [$padrao];
+
+        if ($padroes === []) {
+            return false;
+        }
+
+        foreach ($padroes as $item) {
+            if (! is_string($item) || trim($item) === '') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** @param string|list<string> $padrao */
+    private function paginaAtiva(string|array $padrao): bool
+    {
+        foreach ((array) $padrao as $item) {
+            if (url_is($item)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function usuarioPossuiAcesso(User $usuario, string|array|null $permissaoExigida): bool

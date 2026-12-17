@@ -36,10 +36,16 @@
     }
 
     var current = location.pathname.split("/").slice(-1)[0].replace(/^\/|\/$/g, '');
-    $('.nav li a', sidebar).each(function() {
-      var $this = $(this);
-      addActiveClass($this);
-    })
+
+    // O item ativo do menu lateral vem marcado pelo servidor (MenuService, padraoAtivo).
+    // A busca por trecho da URL só serve de reserva: ela confunde rotas com prefixo comum
+    // (admin/permissoes e admin/permissoes-v2) e não pode se somar à marcação do servidor.
+    if (!$('.nav-item.active', sidebar).length) {
+      $('.nav li a', sidebar).each(function() {
+        var $this = $(this);
+        addActiveClass($this);
+      })
+    }
 
     $('.horizontal-menu .nav li a').each(function() {
       var $this = $(this);

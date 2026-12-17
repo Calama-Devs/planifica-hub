@@ -20,9 +20,11 @@ A exibição dos itens do menu lateral é desacoplada do HTML e controlada por p
 | `categoria` | `string\|null` | Não | Cabeçalho de seção exibido imediatamente antes do item (ex.: `'Administração'`). |
 | `titulo` | `string` | Sim | Rótulo visível do atalho no menu lateral. |
 | `rota` | `string` | Sim | Nome da rota (`as`) declarada em `app/Config/Routes.php` resolvida via `url_to()`. |
-| `padraoAtivo` | `string` | Sim | Padrão de URI avaliado por `url_is()` para aplicar a classe `active` na página atual (ex.: `'admin/contas*'`). |
+| `padraoAtivo` | `string` ou `list<string>` | Sim | Padrão de URI avaliado por `url_is()` para aplicar a classe `active` na página atual (ex.: `'admin/contas*'`). Use uma lista quando o curinga casaria com outra rota de mesmo prefixo (ex.: `['admin/permissoes', 'admin/permissoes/*']` não destaca `admin/permissoes-v2`). |
 | `icone` | `string` | Sim | Classes CSS do ícone Material Design Icons (ex.: `'mdi mdi-account-multiple text-info'`). |
 | `permissao` | `string\|list<string>\|null` | Não | Permissão do Shield exigida para exibir o item (ex.: `'acessos.administrar'`). Se for um array, exibe o item caso o usuário possua **ao menos uma** das permissões listadas. Use `null` (ou omita a chave) para itens visíveis a qualquer usuário autenticado. |
+
+*Nota: O destaque do item vem só do servidor. O `public/assets/js/misc.js` do tema também procura o link pelo trecho final da URL, mas só quando nenhum item veio marcado como `active`; sem essa condição, rotas com prefixo comum ficariam destacadas juntas.*
 
 *Nota: Itens cadastrados sem os campos obrigatórios (`titulo`, `rota`, `padraoAtivo` ou `icone`) são ignorados pelo `MenuService` e geram um aviso em `writable/logs/`.*
 

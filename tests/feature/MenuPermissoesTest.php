@@ -43,6 +43,7 @@ final class MenuPermissoesTest extends CIUnitTestCase
         $resposta->assertSee('Dashboard');
         $resposta->assertDontSee('Contas');
         $resposta->assertDontSee('Permissões');
+        $resposta->assertDontSee('Permissões dos usuários');
         $resposta->assertDontSee('Acessos');
     }
 
@@ -70,6 +71,17 @@ final class MenuPermissoesTest extends CIUnitTestCase
         $resposta->assertSee(url_to('permissoes.index'));
     }
 
+    public function testExibeItemPermissoesDosUsuariosParaQuemConsultaGrupos(): void
+    {
+        $usuario = $this->criarUsuarioNoGrupo('user');
+        $usuario->addPermission('grupos.consultar');
+
+        $comPermissao = $this->actingAs($usuario)->withSession()->get('/');
+        $comPermissao->assertOK();
+        $comPermissao->assertSee('Permissões dos usuários');
+        $comPermissao->assertSee(url_to('permissoes-v2.index'));
+    }
+
     public function testDestacaItemAtivoCorrespondenteARotaAtual(): void
     {
         $superadmin = $this->criarUsuarioNoGrupo('superadmin');
@@ -83,6 +95,19 @@ final class MenuPermissoesTest extends CIUnitTestCase
 
         $this->assertFalse($mapaAtivos['Dashboard'] ?? true);
         $this->assertTrue($mapaAtivos['Permissões'] ?? false);
+    }
+
+    public function testPaginaV2NaoDestacaItemLegadoDePermissoes(): void
+    {
+        $superadmin = $this->criarUsuarioNoGrupo('superadmin');
+
+        $resposta = $this->actingAs($superadmin)->withSession()->get('admin/permissoes-v2');
+
+        $resposta->assertOK();
+        $mapaAtivos = array_column(service('menu')->filtrarItensVisiveis($superadmin), 'ativo', 'titulo');
+
+        $this->assertTrue($mapaAtivos['Permissões dos usuários'] ?? false);
+        $this->assertFalse($mapaAtivos['Permissões'] ?? true);
     }
 
     public function testNaoDuplicaCabecalhoDeCategoriaEmItensConsecutivos(): void

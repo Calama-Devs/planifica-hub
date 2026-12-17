@@ -5,7 +5,10 @@ Este documento descreve a arquitetura do layout interno (`layouts/principal.php`
 O mapa central de diretórios e namespaces, a localização da autenticação e o
 registro do template oficial com sua política de uso seletivo estão em
 [estrutura inicial](../estrutura-inicial.md). Aqui ficam as instruções de
-composição das telas e o inventário dos assets usados pelo layout.
+composição das telas e o inventário dos assets usados pelo layout. Os
+componentes das telas administrativas (card de ações, listagens, botões de
+ação, modais e confirmação de senha) estão em
+[componentes de tela](componentes-de-tela.md).
 
 ---
 

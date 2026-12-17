@@ -2,12 +2,81 @@
 
 namespace App\Services;
 
+use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Authorization\PermissionMatcher;
+use App\Models\EventoAuditoriaModel;
 use App\Models\GrupoUsuarioModel;
+use RuntimeException;
+use Throwable;
 
+/**
+ * Regras de grupos e permissões avulsas dos usuários (permissoes-v2).
+ *
+ * @phpstan-type Resultado array{sucesso: bool, tipo: string, codigo: string, mensagem: string}
+ */
 class PermissionService
 {
+    private const ACAO_GRUPOS = 'alterar_grupos_conta';
+    private const ACAO_PERMISSOES = 'alterar_permissoes_conta';
+    private const ACAO_GRUPOS_PERMISSOES = 'alterar_grupos_permissoes_conta';
+    private const MENSAGEM_DESCARTE = 'Permissões avulsas já concedidas pelos grupos do usuário foram descartadas.';
+
+    private BaseConnection $banco;
+    private ?ConfirmacaoAdministrativaService $confirmacao;
+    private ?AuditoriaService $auditoria;
+
+    public function __construct(
+        ?ConfirmacaoAdministrativaService $confirmacao = null,
+        ?AuditoriaService $auditoria = null,
+        ?BaseConnection $banco = null,
+    ) {
+        $this->banco = $banco ?? db_connect();
+        $this->confirmacao = $confirmacao;
+        $this->auditoria = $auditoria;
+    }
+
+    /**
+     * Sincroniza a lista completa de grupos do usuário, após confirmar a senha do operador.
+     *
+     * @param list<string> $grupos
+     * @return array<string, mixed>
+     */
+    public function alterarGruposDoUsuario(int $userId, array $grupos, #[\SensitiveParameter] string $senhaAdmin): array
+    {
+        return $this->executarAlteracao(self::ACAO_GRUPOS, $userId, $senhaAdmin, $grupos, null);
+    }
+
+    /**
+     * Sincroniza a lista completa de permissões avulsas do usuário, após confirmar a senha do operador.
+     *
+     * @param list<string> $permissoes
+     * @return array<string, mixed>
+     */
+    public function alterarPermissoesDoUsuario(
+        int $userId,
+        array $permissoes,
+        #[\SensitiveParameter] string $senhaAdmin
+    ): array {
+        return $this->executarAlteracao(self::ACAO_PERMISSOES, $userId, $senhaAdmin, null, $permissoes);
+    }
+
+    /**
+     * Sincroniza grupos e permissões avulsas juntos: grava os grupos primeiro e as avulsas em seguida.
+     *
+     * @param list<string> $grupos
+     * @param list<string> $permissoes
+     * @return array<string, mixed>
+     */
+    public function alterarGruposEPermissoesDoUsuario(
+        int $userId,
+        array $grupos,
+        array $permissoes,
+        #[\SensitiveParameter] string $senhaAdmin
+    ): array {
+        return $this->executarAlteracao(self::ACAO_GRUPOS_PERMISSOES, $userId, $senhaAdmin, $grupos, $permissoes);
+    }
+
     public function podeGerenciarGrupo(User $operador, string $grupo): bool
     {
         return $grupo !== 'superadmin' && $operador->can("gerenciar.$grupo");
@@ -137,8 +206,10 @@ class PermissionService
         }
 
         return [
-            'grupos_alterar' => $gruposAlterar,
-            'permissoes_alterar' => $permissoesAlterar,
+            'grupos_alterar'                => $gruposAlterar,
+            'permissoes_alterar'            => $permissoesAlterar,
+            'operador_id'                   => (int) $operador->id,
+            'pode_remover_grupo_gerenciado' => $operador->inGroup('admin', 'superadmin'),
         ];
     }
 
@@ -157,7 +228,7 @@ class PermissionService
         return $user->getPermissions();
     }
 
-    public function syncPermissoesDoUsuario(User $user, array $permissoes): array
+    private function syncPermissoesDoUsuario(User $user, array $permissoes): array
     {
         $catalogo = $this->listarPermissoes();
         $permissoesQueExistem = [];
@@ -182,7 +253,7 @@ class PermissionService
         return $resultado['descartadas'];
     }
 
-    public function syncGruposDoUsuario(User $user, array $grupos): array
+    private function syncGruposDoUsuario(User $user, array $grupos): array
     {
         $catalogo = $this->listarGrupos();
         $gruposQueExistem = [];
@@ -213,6 +284,198 @@ class PermissionService
 
     // ---------------------------------------------------------------------------------------------------
     // A PARTIR DESTE PONTO SÃO OS MÉTODOS PRIVADOS.
+
+    /**
+     * Fluxo comum das alterações: confirmação de senha, alvo, hierarquia e gravação com auditoria.
+     *
+     * @param list<string>|null $grupos     null quando a operação não altera grupos
+     * @param list<string>|null $permissoes null quando a operação não altera avulsas
+     * @return array<string, mixed>
+     */
+    private function executarAlteracao(
+        string $acao,
+        int $userId,
+        #[\SensitiveParameter] string $senhaAdmin,
+        ?array $grupos,
+        ?array $permissoes
+    ): array {
+        $acaoConfirmacao = $acao === self::ACAO_PERMISSOES ? self::ACAO_PERMISSOES : self::ACAO_GRUPOS;
+        $operador = $this->confirmacao()->confirmar($acaoConfirmacao, $userId, $senhaAdmin);
+
+        if (! $operador instanceof User) {
+            return $operador;
+        }
+
+        $alvo = auth()->getProvider()->findById($userId);
+        if (! $alvo instanceof User) {
+            return $this->falha('nao_encontrado', 'USUARIO_NAO_ENCONTRADO', 'Usuário não encontrado.');
+        }
+
+        if (! $this->podeExecutar($operador, $alvo, $grupos, $permissoes)) {
+            return $this->falha('permissao', 'PERMISSAO_NEGADA', 'Você não tem permissão para realizar esta ação.');
+        }
+
+        try {
+            return $this->gravarAlteracao($acao, $alvo, $grupos, $permissoes);
+        } catch (Throwable $erro) {
+            log_message('error', 'Falha ao alterar acessos: conta {conta}, ação {acao}, exceção {classe}.', [
+                'conta'  => $userId,
+                'acao'   => $acao,
+                'classe' => $erro::class,
+            ]);
+
+            return $this->falha(
+                'inesperado',
+                'ERRO_INTERNO',
+                'Não foi possível atualizar os grupos e permissões do usuário.'
+            );
+        }
+    }
+
+    /**
+     * @param list<string>|null $grupos
+     * @param list<string>|null $permissoes
+     */
+    private function podeExecutar(User $operador, User $alvo, ?array $grupos, ?array $permissoes): bool
+    {
+        if ($grupos !== null && ! $this->podeAlterarGrupoDoUsuario($operador, $alvo, $grupos)) {
+            return false;
+        }
+
+        if ($permissoes === null) {
+            return true;
+        }
+
+        // A confirmação do endpoint combinado confere grupos.atribuir; aqui falta conferir permissoes.atribuir.
+        return $operador->can('permissoes.atribuir')
+            && $this->podeAlterarPermissaoDoUsuario($operador, $alvo, $permissoes);
+    }
+
+    /**
+     * Grava a alteração e o evento de auditoria na mesma transação.
+     *
+     * @param list<string>|null $grupos
+     * @param list<string>|null $permissoes
+     * @return array<string, mixed>
+     */
+    private function gravarAlteracao(string $acao, User $alvo, ?array $grupos, ?array $permissoes): array
+    {
+        $gruposAntes = $alvo->getGroups();
+        $avulsasAntes = $alvo->getPermissions();
+
+        if (! $this->banco->transBegin()) {
+            throw new RuntimeException('Não foi possível iniciar a transação.');
+        }
+
+        try {
+            $descartadas = [];
+            if ($grupos !== null) {
+                $descartadas = $this->syncGruposDoUsuario($alvo, $grupos);
+            }
+            if ($permissoes !== null) {
+                $descartadas = array_merge($descartadas, $this->syncPermissoesDoUsuario($alvo, $permissoes));
+            }
+
+            $this->auditoria()->registrar([
+                'modulo'        => 'permissoes',
+                'acao'          => $acao,
+                'entidade_tipo' => 'conta',
+                'entidade_id'   => (string) $alvo->id,
+                'descricao'     => $this->descreverAlteracao($gruposAntes, $avulsasAntes, $alvo, $descartadas),
+                'resultado'     => 'concluida',
+            ]);
+
+            if ($this->banco->transStatus() === false || ! $this->banco->transCommit()) {
+                throw new RuntimeException('Falha na transação.');
+            }
+        } catch (Throwable $erro) {
+            $this->banco->transRollback();
+            throw $erro;
+        }
+
+        return $this->sucessoDaAlteracao($alvo, $grupos !== null, $permissoes !== null, $descartadas);
+    }
+
+    /**
+     * @param array<string, string> $descartadas
+     * @return array<string, mixed>
+     */
+    private function sucessoDaAlteracao(User $alvo, bool $comGrupos, bool $comPermissoes, array $descartadas): array
+    {
+        $resultado = [
+            'sucesso'  => true,
+            'tipo'     => 'sucesso',
+            'codigo'   => 'OPERACAO_REALIZADA',
+            'mensagem' => 'Alteração salva com sucesso.',
+        ];
+
+        if ($comPermissoes) {
+            $resultado['permissoes'] = $alvo->getPermissions();
+        }
+        if ($comGrupos) {
+            $resultado['grupos'] = $alvo->getGroups();
+        }
+        if ($descartadas !== []) {
+            $resultado['avulsas_descartadas'] = $descartadas;
+            $resultado['mensagem'] = self::MENSAGEM_DESCARTE;
+        }
+
+        return $resultado;
+    }
+
+    /**
+     * Descrição legível do antes e depois, só com identificadores de grupos e permissões.
+     *
+     * @param list<string>          $gruposAntes
+     * @param list<string>          $avulsasAntes
+     * @param array<string, string> $descartadas
+     */
+    private function descreverAlteracao(array $gruposAntes, array $avulsasAntes, User $alvo, array $descartadas): string
+    {
+        $descricao = 'Grupos alterados de ' . $this->listarParaTexto($gruposAntes)
+            . ' para ' . $this->listarParaTexto($alvo->getGroups()) . '. '
+            . 'Permissões avulsas alteradas de ' . $this->listarParaTexto($avulsasAntes)
+            . ' para ' . $this->listarParaTexto($alvo->getPermissions()) . '.';
+
+        if ($descartadas !== []) {
+            $itens = [];
+            foreach ($descartadas as $permissao => $grupo) {
+                $itens[] = "$permissao (grupo $grupo)";
+            }
+            $descricao .= ' Avulsas descartadas por já pertencerem a um grupo: ' . implode(', ', $itens) . '.';
+        }
+
+        return $descricao;
+    }
+
+    /** @param list<string> $itens */
+    private function listarParaTexto(array $itens): string
+    {
+        if ($itens === []) {
+            return 'nenhum';
+        }
+
+        sort($itens);
+
+        return implode(', ', $itens);
+    }
+
+    /** @return Resultado */
+    private function falha(string $tipo, string $codigo, string $mensagem): array
+    {
+        return ['sucesso' => false, 'tipo' => $tipo, 'codigo' => $codigo, 'mensagem' => $mensagem];
+    }
+
+    private function confirmacao(): ConfirmacaoAdministrativaService
+    {
+        return $this->confirmacao ??= service('confirmacaoAdministrativaService');
+    }
+
+    private function auditoria(): AuditoriaService
+    {
+        return $this->auditoria ??= new AuditoriaService(new EventoAuditoriaModel($this->banco));
+    }
+
     private function listarPermissoesDosGrupos(): array
     {
         $catalogo = $this->listarPermissoes();

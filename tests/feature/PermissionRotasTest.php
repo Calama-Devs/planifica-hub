@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Test\AuthenticationTesting;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
+use CodeIgniter\Test\Mock\MockCache;
+use CodeIgniter\Test\TestResponse;
+use Config\Services;
 use Tests\Support\Traits\CriaContasTrait;
 
 final class PermissionRotasTest extends CIUnitTestCase
@@ -19,15 +23,25 @@ final class PermissionRotasTest extends CIUnitTestCase
 
     protected $namespace = null;
 
+    private string $senha;
+
     protected function setUp(): void
     {
         $this->resetServices();
         parent::setUp();
         $_SESSION = [];
+
+        // O limite de tentativas usa o cache: cada teste começa com o contador zerado e sem tocar o cache real.
+        Services::injectMock('cache', new MockCache());
+        $this->senha = 'Inicial@9' . bin2hex(random_bytes(16));
     }
 
     protected function tearDown(): void
     {
+        if ($this->db->tableExists('eventos_auditoria')) {
+            $this->db->table('eventos_auditoria')->emptyTable();
+        }
+
         $_SESSION = [];
         parent::tearDown();
     }
@@ -36,6 +50,32 @@ final class PermissionRotasTest extends CIUnitTestCase
     {
         auth()->logout();
         $_SESSION = [];
+    }
+
+    /**
+     * Conta de operador com senha fictícia, usada na confirmação administrativa.
+     *
+     * @param list<string> $permissoesDiretas
+     */
+    private function criarOperador(string $username, ?string $grupo, array $permissoesDiretas = []): User
+    {
+        $operador = $this->criarConta($username, $grupo, $permissoesDiretas);
+        $operador->createEmailIdentity(['email' => $username . '@example.com', 'password' => $this->senha]);
+
+        return $operador;
+    }
+
+    /** @param array<string, mixed> $dados */
+    private function enviar(User $operador, string $url, array $dados, ?string $senha = null): TestResponse
+    {
+        $this->limparSessao();
+
+        return $this->actingAs($operador)
+            ->withSession()
+            ->post($url, $dados + [
+                'senha_admin' => $senha ?? $this->senha,
+                csrf_token()  => csrf_hash(),
+            ]);
     }
 
     public function testDeslogadoRecebe302Json(): void
@@ -54,6 +94,38 @@ final class PermissionRotasTest extends CIUnitTestCase
 
         $resposta->assertStatus(403);
         $resposta->assertJSONFragment(['sucesso' => false]);
+    }
+
+    public function testTelaExigePermissoesDeConsulta(): void
+    {
+        $admin = $this->criarConta('admin.tela', 'admin');
+        $comum = $this->criarConta('comum.tela', 'user');
+        $this->limparSessao();
+
+        $permitido = $this->actingAs($admin)->get('admin/permissoes-v2');
+        $permitido->assertStatus(200);
+        $permitido->assertSee('Permissões dos usuários');
+        $permitido->assertSee(url_to('permissoes-v2.usuarios.grupos', 999999999));
+        $permitido->assertSee('id="tabela-usuarios"');
+        $permitido->assertSee('id="tabela-grupos"');
+        $permitido->assertSee('modal-confirmar-senha-admin');
+        $this->assertMatchesRegularExpression('/class="nav-link active" id="aba-usuarios"/', $permitido->getBody());
+        $this->limparSessao();
+
+        $porGrupo = $this->actingAs($admin)->get('admin/permissoes-v2?visao=grupos');
+        $porGrupo->assertStatus(200);
+        $this->assertMatchesRegularExpression('/class="nav-link active" id="aba-grupos"/', $porGrupo->getBody());
+        $this->assertDoesNotMatchRegularExpression('/class="nav-link active" id="aba-usuarios"/', $porGrupo->getBody());
+        $this->limparSessao();
+
+        $visaoInvalida = $this->actingAs($admin)->get('admin/permissoes-v2?visao=<script>');
+        $visaoInvalida->assertStatus(200);
+        $visaoInvalida->assertSee('data-visao="usuarios"');
+        $this->limparSessao();
+
+        $negado = $this->actingAs($comum)->get('admin/permissoes-v2');
+        $negado->assertRedirect();
+        $negado->assertDontSee('configuracao-permissoes');
     }
 
     public function testListarGruposEPermissoesComSucesso(): void
@@ -89,67 +161,96 @@ final class PermissionRotasTest extends CIUnitTestCase
         $this->assertNotEmpty($dados['usuarios']);
     }
 
-    public function testAtualizarGruposDoUsuarioViaPostEJson(): void
+    public function testAtualizarGruposDoUsuarioRegistraAuditoria(): void
     {
-        $admin = $this->criarConta('admin.grupos.ok', 'admin');
+        $admin = $this->criarOperador('admin.grupos.ok', 'admin');
         $alvo = $this->criarConta('alvo.grupos.ok', 'user');
-        $this->limparSessao();
-        $postNormal = $this->actingAs($admin)
-            ->withSession()
-            ->post("admin/permissoes-v2/usuarios/{$alvo->id}/grupos", [
-                'grupos'     => ['horarios', 'refeicoes'],
-                csrf_token() => csrf_hash(),
-            ]);
 
-        $postNormal->assertStatus(200);
-        $postNormal->assertJSONFragment([
+        $resposta = $this->enviar($admin, "admin/permissoes-v2/usuarios/{$alvo->id}/grupos", [
+            'grupos' => ['horarios', 'refeicoes'],
+        ]);
+
+        $resposta->assertStatus(200);
+        $this->assertStringContainsString('no-store', $resposta->response()->getHeaderLine('Cache-Control'));
+        $resposta->assertJSONFragment([
             'sucesso' => true,
             'tipo'    => 'sucesso',
             'codigo'  => 'OPERACAO_REALIZADA',
             'grupos'  => ['horarios', 'refeicoes'],
         ]);
+        $this->assertSame(['horarios', 'refeicoes'], $this->recarregar($alvo)->getGroups());
+
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo'        => 'permissoes',
+            'acao'          => 'alterar_grupos_conta',
+            'entidade_tipo' => 'conta',
+            'entidade_id'   => (string) $alvo->id,
+            'usuario_id'    => $admin->id,
+            'resultado'     => 'concluida',
+        ]);
+        $evento = $this->db->table('eventos_auditoria')->get()->getRowArray();
+        $this->assertStringContainsString('Grupos alterados de user para horarios, refeicoes.', $evento['descricao']);
+        $this->assertStringNotContainsString($this->senha, $evento['descricao']);
+        $this->assertNotNull($evento['created_at']);
+    }
+
+    public function testAlteracaoSemSenhaOuComSenhaIncorretaNaoGravaNada(): void
+    {
+        $admin = $this->criarOperador('admin.sem.senha', 'admin');
+        $alvo = $this->criarConta('alvo.sem.senha', 'user');
+        $url = "admin/permissoes-v2/usuarios/{$alvo->id}/grupos";
+
+        $semSenha = $this->enviar($admin, $url, ['grupos' => ['horarios']], '');
+        $semSenha->assertStatus(422);
+        $semSenha->assertJSONFragment(['sucesso' => false, 'codigo' => 'CONFIRMACAO_INVALIDA']);
+
+        $senhaErrada = $this->enviar($admin, $url, ['grupos' => ['horarios']], 'senha-incorreta');
+        $senhaErrada->assertStatus(422);
+        $senhaErrada->assertJSONFragment(['sucesso' => false, 'codigo' => 'CONFIRMACAO_INVALIDA']);
+        $this->assertStringNotContainsString('senha-incorreta', $senhaErrada->getJSON());
+
+        $this->assertSame(['user'], $this->recarregar($alvo)->getGroups());
+        $this->assertSame(0, $this->db->table('eventos_auditoria')->countAllResults());
+    }
+
+    public function testSenhaNaUrlNaoEhAceita(): void
+    {
+        $admin = $this->criarOperador('admin.senha.url', 'admin');
+        $alvo = $this->criarConta('alvo.senha.url', 'user');
         $this->limparSessao();
-        $postJson = $this->actingAs($admin)
+
+        $resposta = $this->actingAs($admin)
             ->withSession()
-            ->withHeaders(['X-CSRF-TOKEN' => csrf_hash()])
-            ->withBodyFormat('json')
-            ->post("admin/permissoes-v2/usuarios/{$alvo->id}/grupos", [
-                'grupos' => ['user'],
+            ->post("admin/permissoes-v2/usuarios/{$alvo->id}/grupos?senha_admin=" . urlencode($this->senha), [
+                'grupos'     => ['horarios'],
+                csrf_token() => csrf_hash(),
             ]);
 
-        $postJson->assertStatus(200);
-        $postJson->assertJSONFragment([
-            'sucesso' => true,
-            'grupos'  => ['user'],
-        ]);
+        $resposta->assertStatus(422);
+        $this->assertSame(['user'], $this->recarregar($alvo)->getGroups());
     }
 
     public function testAtualizarGruposDescartaAvulsasDuplicadasERecusaInvalidos(): void
     {
-        $superadmin = $this->criarConta('super.grupos.descarte', 'superadmin');
+        $superadmin = $this->criarOperador('super.grupos.descarte', 'superadmin');
         $alvo = $this->criarConta('alvo.grupos.descarte', 'user');
         $alvo->addPermission('contas.consultar', 'contas.desativar');
-        $this->limparSessao();
-        $descarte = $this->actingAs($superadmin)
-            ->withSession()
-            ->post("admin/permissoes-v2/usuarios/{$alvo->id}/grupos", [
-                'grupos'     => ['admin'],
-                csrf_token() => csrf_hash(),
-            ]);
+
+        $descarte = $this->enviar($superadmin, "admin/permissoes-v2/usuarios/{$alvo->id}/grupos", [
+            'grupos' => ['admin'],
+        ]);
 
         $descarte->assertStatus(200);
         $descarte->assertJSONFragment([
             'sucesso'             => true,
             'grupos'              => ['admin'],
             'avulsas_descartadas' => ['contas.consultar' => 'admin'],
+            'mensagem'            => 'Permissões avulsas já concedidas pelos grupos do usuário foram descartadas.',
         ]);
-        $this->limparSessao();
-        $invalido = $this->actingAs($superadmin)
-            ->withSession()
-            ->post("admin/permissoes-v2/usuarios/{$alvo->id}/grupos", [
-                'grupos'     => ['grupo_inexistente'],
-                csrf_token() => csrf_hash(),
-            ]);
+
+        $invalido = $this->enviar($superadmin, "admin/permissoes-v2/usuarios/{$alvo->id}/grupos", [
+            'grupos' => ['grupo_inexistente'],
+        ]);
 
         $invalido->assertStatus(400);
         $invalido->assertJSONFragment([
@@ -161,55 +262,55 @@ final class PermissionRotasTest extends CIUnitTestCase
 
     public function testAtualizarGruposRespeitaHierarquiaAutoedicaoESuperadmin(): void
     {
-        $admin = $this->criarConta('admin.hierarquia', 'admin');
+        $admin = $this->criarOperador('admin.hierarquia', 'admin');
         $alvo = $this->criarConta('alvo.hierarquia', 'user');
         $outroSuper = $this->criarConta('super.protegido', 'superadmin');
-        $this->limparSessao();
-        $autoEdicao = $this->actingAs($admin)
-            ->withSession()
-            ->post("admin/permissoes-v2/usuarios/{$admin->id}/grupos", [
-                'grupos'     => ['horarios'],
-                csrf_token() => csrf_hash(),
-            ]);
+
+        $autoEdicao = $this->enviar($admin, "admin/permissoes-v2/usuarios/{$admin->id}/grupos", [
+            'grupos' => ['horarios'],
+        ]);
         $autoEdicao->assertStatus(403);
         $autoEdicao->assertJSONFragment([
             'sucesso' => false,
             'tipo'    => 'permissao',
             'codigo'  => 'PERMISSAO_NEGADA',
         ]);
-        $this->limparSessao();
-        $promoverAdmin = $this->actingAs($admin)
-            ->withSession()
-            ->post("admin/permissoes-v2/usuarios/{$alvo->id}/grupos", [
-                'grupos'     => ['admin'],
-                csrf_token() => csrf_hash(),
-            ]);
+
+        $promoverAdmin = $this->enviar($admin, "admin/permissoes-v2/usuarios/{$alvo->id}/grupos", [
+            'grupos' => ['admin'],
+        ]);
         $promoverAdmin->assertStatus(403);
         $promoverAdmin->assertJSONFragment(['codigo' => 'PERMISSAO_NEGADA']);
-        $this->limparSessao();
-        $editarSuper = $this->actingAs($admin)
-            ->withSession()
-            ->post("admin/permissoes-v2/usuarios/{$outroSuper->id}/grupos", [
-                'grupos'     => ['user'],
-                csrf_token() => csrf_hash(),
-            ]);
+
+        $editarSuper = $this->enviar($admin, "admin/permissoes-v2/usuarios/{$outroSuper->id}/grupos", [
+            'grupos' => ['user'],
+        ]);
         $editarSuper->assertStatus(403);
         $editarSuper->assertJSONFragment(['codigo' => 'PERMISSAO_NEGADA']);
+
+        $this->assertSame(['user'], $this->recarregar($alvo)->getGroups());
+        $this->assertSame(0, $this->db->table('eventos_auditoria')->countAllResults());
+    }
+
+    public function testUsuarioInexistenteRecebe404(): void
+    {
+        $admin = $this->criarOperador('admin.inexistente', 'admin');
+
+        $resposta = $this->enviar($admin, 'admin/permissoes-v2/usuarios/999999/grupos', ['grupos' => ['user']]);
+
+        $resposta->assertStatus(404);
+        $resposta->assertJSONFragment(['codigo' => 'USUARIO_NAO_ENCONTRADO']);
     }
 
     public function testAtualizarPermissoesDoUsuarioDescartaDuplicadasEValidaHierarquia(): void
     {
-        $superadmin = $this->criarConta('super.perms', 'superadmin');
-        $admin = $this->criarConta('admin.perms', 'admin');
+        $superadmin = $this->criarOperador('super.perms', 'superadmin');
+        $admin = $this->criarOperador('admin.perms', 'admin');
         $alvo = $this->criarConta('alvo.perms', 'admin');
-        $this->limparSessao();
-        $okComDescarte = $this->actingAs($superadmin)
-            ->withSession()
-            ->withHeaders(['X-CSRF-TOKEN' => csrf_hash()])
-            ->withBodyFormat('json')
-            ->post("admin/permissoes-v2/usuarios/{$alvo->id}/permissoes", [
-                'permissoes' => ['contas.consultar','contas.desativar'],
-            ]);
+
+        $okComDescarte = $this->enviar($superadmin, "admin/permissoes-v2/usuarios/{$alvo->id}/permissoes", [
+            'permissoes' => ['contas.consultar', 'contas.desativar'],
+        ]);
 
         $okComDescarte->assertStatus(200);
         $okComDescarte->assertJSONFragment([
@@ -220,13 +321,16 @@ final class PermissionRotasTest extends CIUnitTestCase
                 'contas.desativar' => 'admin',
             ],
         ]);
-        $this->limparSessao();
-        $semHierarquia = $this->actingAs($admin)
-            ->withSession()
-            ->post("admin/permissoes-v2/usuarios/{$alvo->id}/permissoes", [
-                'permissoes' => ['gerenciar.admin'],
-                csrf_token() => csrf_hash(),
-            ]);
+        $this->assertSame([], $this->recarregar($alvo)->getPermissions());
+        $this->seeInDatabase('eventos_auditoria', [
+            'acao'        => 'alterar_permissoes_conta',
+            'entidade_id' => (string) $alvo->id,
+            'resultado'   => 'concluida',
+        ]);
+
+        $semHierarquia = $this->enviar($admin, "admin/permissoes-v2/usuarios/{$alvo->id}/permissoes", [
+            'permissoes' => ['gerenciar.admin'],
+        ]);
 
         $semHierarquia->assertStatus(403);
         $semHierarquia->assertJSONFragment([
@@ -238,18 +342,14 @@ final class PermissionRotasTest extends CIUnitTestCase
 
     public function testAtualizarPermissoesEGruposEmConjuntoEAtomico(): void
     {
-        $superadmin = $this->criarConta('super.combo', 'superadmin');
-        $admin = $this->criarConta('admin.combo', 'admin');
+        $superadmin = $this->criarOperador('super.combo', 'superadmin');
+        $admin = $this->criarOperador('admin.combo', 'admin');
         $alvo = $this->criarConta('alvo.combo', 'user');
-        $this->limparSessao();
-        $ok = $this->actingAs($superadmin)
-            ->withSession()
-            ->withHeaders(['X-CSRF-TOKEN' => csrf_hash()])
-            ->withBodyFormat('json')
-            ->post("admin/permissoes-v2/usuarios/{$alvo->id}/grupos-permissoes", [
-                'grupos'     => ['admin'],
-                'permissoes' => ['contas.consultar', 'contas.desativar'],
-            ]);
+
+        $ok = $this->enviar($superadmin, "admin/permissoes-v2/usuarios/{$alvo->id}/grupos-permissoes", [
+            'grupos'     => ['admin'],
+            'permissoes' => ['contas.consultar', 'contas.desativar'],
+        ]);
 
         $ok->assertStatus(200);
         $ok->assertJSONFragment([
@@ -261,19 +361,16 @@ final class PermissionRotasTest extends CIUnitTestCase
                 'contas.desativar' => 'admin',
             ],
         ]);
-        $this->limparSessao();
-        $bloqueado = $this->actingAs($admin)
-            ->withSession()
-            ->post("admin/permissoes-v2/usuarios/{$alvo->id}/grupos-permissoes", [
-                'grupos'     => ['horarios'],
-                'permissoes' => ['gerenciar.admin'],
-                csrf_token() => csrf_hash(),
-            ]);
+        $this->seeInDatabase('eventos_auditoria', ['acao' => 'alterar_grupos_permissoes_conta']);
+
+        $bloqueado = $this->enviar($admin, "admin/permissoes-v2/usuarios/{$alvo->id}/grupos-permissoes", [
+            'grupos'     => ['horarios'],
+            'permissoes' => ['gerenciar.admin'],
+        ]);
 
         $bloqueado->assertStatus(403);
         $bloqueado->assertJSONFragment(['codigo' => 'PERMISSAO_NEGADA']);
-        $alvoRecarregado = auth()->getProvider()->findById($alvo->id);
-        $this->assertSame(['admin'], $alvoRecarregado->getGroups());
+        $this->assertSame(['admin'], $this->recarregar($alvo)->getGroups());
     }
 
     public function testListarPoderesDoOperadorPorNivel(): void
@@ -294,6 +391,8 @@ final class PermissionRotasTest extends CIUnitTestCase
         $this->assertContains('horarios', $dadosSuper['grupos_alterar']);
         $this->assertNotContains('gerenciar.admin', $dadosSuper['permissoes_alterar']);
         $this->assertContains('gerenciar.horarios', $dadosSuper['permissoes_alterar']);
+        $this->assertSame((int) $superadmin->id, $dadosSuper['operador_id']);
+        $this->assertTrue($dadosSuper['pode_remover_grupo_gerenciado']);
         $this->limparSessao();
 
         $admin = $this->criarConta('admin.poderes', 'admin');
@@ -305,6 +404,7 @@ final class PermissionRotasTest extends CIUnitTestCase
         $this->assertContains('horarios', $dadosAdmin['grupos_alterar']);
         $this->assertNotContains('gerenciar.admin', $dadosAdmin['permissoes_alterar']);
         $this->assertContains('contas.consultar', $dadosAdmin['permissoes_alterar']);
+        $this->assertTrue($dadosAdmin['pode_remover_grupo_gerenciado']);
         $this->limparSessao();
 
         $gerenteHorarios = $this->criarConta('gerente.poderes', 'horarios', [
@@ -316,6 +416,7 @@ final class PermissionRotasTest extends CIUnitTestCase
         $respGerente->assertStatus(200);
         $dadosGerente = json_decode($respGerente->getJSON(), true);
         $this->assertSame(['horarios'], $dadosGerente['grupos_alterar']);
+        $this->assertFalse($dadosGerente['pode_remover_grupo_gerenciado']);
         $this->limparSessao();
 
         $somenteLeitura = $this->criarConta('leitura.poderes', 'user', [
@@ -331,58 +432,43 @@ final class PermissionRotasTest extends CIUnitTestCase
 
     public function testDarGerenciarGrupoIncluiNoGrupoAutomaticamente(): void
     {
-        $admin = $this->criarConta('admin.autoinclui', 'admin');
+        $admin = $this->criarOperador('admin.autoinclui', 'admin');
         $alvo = $this->criarConta('alvo.autoinclui', 'user');
-        $this->limparSessao();
 
-        $resposta = $this->actingAs($admin)
-            ->withSession()
-            ->withHeaders(['X-CSRF-TOKEN' => csrf_hash()])
-            ->withBodyFormat('json')
-            ->post("admin/permissoes-v2/usuarios/{$alvo->id}/permissoes", [
-                'permissoes' => ['gerenciar.horarios'],
-            ]);
+        $resposta = $this->enviar($admin, "admin/permissoes-v2/usuarios/{$alvo->id}/permissoes", [
+            'permissoes' => ['gerenciar.horarios'],
+        ]);
 
         $resposta->assertStatus(200);
-        $alvoRecarregado = auth()->getProvider()->findById($alvo->id);
+        $alvoRecarregado = $this->recarregar($alvo);
         $this->assertContains('horarios', $alvoRecarregado->getGroups());
         $this->assertContains('gerenciar.horarios', $alvoRecarregado->getPermissions());
     }
 
     public function testRemoverGrupoDeQuemTemGerenciarBloqueiaNaoAdminECascateiaParaAdmin(): void
     {
-        $admin = $this->criarConta('admin.cascata', 'admin');
-        $gerente = $this->criarConta('gerente.cascata', 'horarios', [
+        $admin = $this->criarOperador('admin.cascata', 'admin');
+        $gerente = $this->criarOperador('gerente.cascata', 'horarios', [
             'grupos.consultar',
             'grupos.atribuir',
             'contas.consultar',
             'gerenciar.horarios',
         ]);
         $alvo = $this->criarConta('alvo.cascata', 'horarios', ['gerenciar.horarios']);
-        $this->limparSessao();
 
-        $bloqueado = $this->actingAs($gerente)
-            ->withSession()
-            ->withHeaders(['X-CSRF-TOKEN' => csrf_hash()])
-            ->withBodyFormat('json')
-            ->post("admin/permissoes-v2/usuarios/{$alvo->id}/grupos", [
-                'grupos' => ['user'],
-            ]);
+        $bloqueado = $this->enviar($gerente, "admin/permissoes-v2/usuarios/{$alvo->id}/grupos", [
+            'grupos' => ['user'],
+        ]);
 
         $bloqueado->assertStatus(403);
         $bloqueado->assertJSONFragment(['codigo' => 'PERMISSAO_NEGADA']);
-        $this->limparSessao();
 
-        $ok = $this->actingAs($admin)
-            ->withSession()
-            ->withHeaders(['X-CSRF-TOKEN' => csrf_hash()])
-            ->withBodyFormat('json')
-            ->post("admin/permissoes-v2/usuarios/{$alvo->id}/grupos", [
-                'grupos' => ['user'],
-            ]);
+        $ok = $this->enviar($admin, "admin/permissoes-v2/usuarios/{$alvo->id}/grupos", [
+            'grupos' => ['user'],
+        ]);
 
         $ok->assertStatus(200);
-        $alvoRecarregado = auth()->getProvider()->findById($alvo->id);
+        $alvoRecarregado = $this->recarregar($alvo);
         $this->assertSame(['user'], $alvoRecarregado->getGroups());
         $this->assertNotContains('gerenciar.horarios', $alvoRecarregado->getPermissions());
     }
