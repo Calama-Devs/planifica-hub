@@ -329,7 +329,7 @@ final class ConviteControllerTest extends CIUnitTestCase
         $resposta->assertJSONFragment(['codigo' => 'CONVITE_NAO_REENVIVEL']);
     }
 
-    public function testRotaReenvioCriaNovoConviteComSucesso(): void
+    public function testRotaReenvioAtualizaConviteExistenteComSucesso(): void
     {
         $operador  = $this->criarUsuario('admin');
         $this->configurarEmail(true);
@@ -350,7 +350,10 @@ final class ConviteControllerTest extends CIUnitTestCase
         $resposta->assertJSONFragment(['sucesso' => true]);
         $json = json_decode($resposta->getJSON(), true);
         $this->assertArrayHasKey('csrf', $json);
-        $this->assertSame(2, model(ConviteModel::class)->where('email', 'reenvio-ctrl@ifro.edu.br')->countAllResults());
+        $convites = model(ConviteModel::class)->where('email', 'reenvio-ctrl@ifro.edu.br')->findAll();
+        $this->assertCount(1, $convites);
+        $this->assertSame($conviteId, (int) $convites[0]['id']);
+        $this->assertSame('pendente', $convites[0]['status']);
     }
 
     public function testListarRecusaUsuarioSemPermissao(): void
