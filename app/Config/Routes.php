@@ -76,6 +76,8 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
 
     $routes->group('admin/auditoria', ['filter' => 'permission:acessos.administrar'], static function (RouteCollection $routes): void {
         $routes->get('/', 'AuditoriaController::index', ['as' => 'auditoria.index']);
+        $routes->get('consultar', 'AuditoriaController::consultar', ['as' => 'auditoria.consultar']);
+        $routes->get('filtros', 'AuditoriaController::filtros', ['as' => 'auditoria.filtros']);
     });
 
     $routes->group('admin/permissoes', static function (RouteCollection $routes): void {
