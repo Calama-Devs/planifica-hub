@@ -95,6 +95,14 @@ A modal de confirmação da área Gerenciamento de Usuários envia a senha **jun
 | `desativar` | `POST /admin/contas/{id}/desativar` | `desativar_conta` |
 | `reativar` | `POST /admin/contas/{id}/reativar` | `reativar_conta` |
 
+A tela **Permissões dos usuários** (`/admin/permissoes-v2`) reaproveita a mesma modal de confirmação e segue o mesmo contrato:
+
+| Operação | Endpoint | Ação cadastrada |
+|---|---|---|
+| Alterar grupos da conta | `POST /admin/permissoes-v2/usuarios/{id}/grupos` | `alterar_grupos_conta` (`grupos.atribuir`) |
+| Alterar permissões avulsas | `POST /admin/permissoes-v2/usuarios/{id}/permissoes` | `alterar_permissoes_conta` (`permissoes.atribuir`) |
+| Alterar grupos e avulsas juntos | `POST /admin/permissoes-v2/usuarios/{id}/grupos-permissoes` | `alterar_grupos_conta`; o Service confere também `permissoes.atribuir` |
+
 ## 5. Limite de Tentativas
 
 O limite usa o `Throttler` do CodeIgniter (cache), com uma chave por operador (`confirmacao_administrativa_<id do operador>`). Como a chave não inclui a ação, a conta nem a rota, trocar de rota, de conta ou de campo no formulário não reinicia a contagem.

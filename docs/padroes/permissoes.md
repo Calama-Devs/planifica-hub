@@ -33,6 +33,7 @@ As rotas desta área exigem sessão autenticada e conta ativa.
     - `grupos.permissoes_acessos`: `acessos.administrar`.
     - `grupos.permissoes_grupos`: `grupos.consultar`, `grupos.criar`, `grupos.editar`, `grupos.desativar` e `grupos.reativar`.
 - **Reativação de grupo:** A operação exige `grupos.reativar`. Para acessá-la pela listagem de inativos, é preciso também ter `grupos.consultar`.
+- **Gestão de grupos e permissões dos usuários (v2):** A tela `/admin/permissoes-v2` e o item **Permissões dos usuários** exigem `grupos.consultar`, `permissoes.consultar` e `contas.consultar` (o menu confere só `grupos.consultar`; a barreira é o filtro da rota). Alterar grupos exige `grupos.atribuir`, alterar avulsas exige `permissoes.atribuir`, e as duas operações pedem a senha do operador. A regra de hierarquia `gerenciar.<grupo>` está em [permissoes-v2](../autorizacao/permissoes-v2.md).
 - **Catálogo de permissões:** O formulário de grupo usa `PermissaoService::listarPermissoes()` para carregar o catálogo e registrar as permissões nativas ausentes na tabela `permissoes` com `origem = 'sistema'`. A interface administrativa ainda não oferece criação nem edição de permissões.
 
 ## Área administrativa de contas e convites

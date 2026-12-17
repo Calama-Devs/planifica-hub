@@ -72,6 +72,18 @@ As operações administrativas de conta abaixo registram eventos na tabela `even
 
 Os três eventos utilizam o módulo `contas` e identificam a entidade afetada como `conta`. O responsável é obtido pela autenticação do Shield, conforme as regras gerais desta documentação.
 
+## Ações de grupos e permissões de contas auditadas
+
+As alterações feitas pela tela **Permissões dos usuários** (`/admin/permissoes-v2`) são registradas pelo `PermissionService`, na mesma transação da escrita, com o módulo `permissoes` e a entidade `conta`:
+
+| Ação | Identificador (`acao`) | Descrição registrada |
+|---|---|---|
+| Alteração dos grupos da conta | `alterar_grupos_conta` | Grupos e permissões avulsas antes e depois, além das avulsas descartadas por já pertencerem a um grupo. |
+| Alteração das permissões avulsas | `alterar_permissoes_conta` | Idem. |
+| Alteração conjunta de grupos e avulsas | `alterar_grupos_permissoes_conta` | Idem. |
+
+Se a escrita ou a auditoria falhar, a transação é revertida e nenhuma alteração é confirmada.
+
 As operações são registradas na mesma transação das alterações de negócio. Em caso de falha na persistência da auditoria, a operação deve ser revertida.
 
 ## Falhas de auditoria

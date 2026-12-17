@@ -27,7 +27,7 @@ public/assets/
 ## HTML e componentes (manual 9.4)
 
 - Evitar `style="..."` e eventos inline (`onclick="..."`); usar só com justificativa.
-- Reutilizar componentes existentes (botões, modais, tabelas, formulários, cards, alertas) antes de criar novos.
+- Reutilizar componentes existentes (botões, modais, tabelas, formulários, cards, alertas) antes de criar novos. O catálogo dos componentes das telas administrativas está em [componentes de tela](componentes-de-tela.md).
 - Views com o mínimo de PHP: só `if`, `foreach` e `esc()`; os dados chegam prontos do Controller.
 
 ```php
