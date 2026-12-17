@@ -17,7 +17,7 @@ class ConfiguracaoGrupoModel extends Model
      * @param array<mixed> $anteriores
      * @param list<mixed>  $atuais
      */
-    public function atualizarInativos(array $anteriores, array $atuais): bool
+    public function atualizarListaInativos(array $anteriores, array $atuais): bool
     {
         $configuracao = config(Settings::class);
         $grupo = $configuracao->database['group'];
