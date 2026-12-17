@@ -12,11 +12,10 @@ $(document).ready(function () {
     var conviteId       = null;
     var timerFechamento = null;
     var timerLiberacao  = null;
+    var reenvioSucedeu  = false;
 
     // Escape de HTML do próprio DataTables.
     var escapar = $.fn.dataTable.render.text().display;
-
-    var formatoData = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
     // Espaçamento das células com utilitários do Bootstrap: menor em telas estreitas, normal a partir de 1200 px.
     var ESPACAMENTO_CELULA = 'px-2 px-xl-3';
@@ -35,10 +34,11 @@ $(document).ready(function () {
         return '<span class="badge ' + situacao.classe + '">' + situacao.rotulo + '</span>';
     }
 
-    // O servidor envia "aaaa-mm-dd hh:mm:ss" no horário de Porto Velho; aqui só muda o formato.
+    // O servidor envia "aaaa-mm-dd hh:mm:ss" já no horário de Porto Velho. Só o texto é reorganizado,
+    // sem Date: assim o fuso do navegador não altera o horário exibido.
     function renderData(valor) {
-        var data = new Date(String(valor).replace(' ', 'T'));
-        return isNaN(data) ? '—' : formatoData.format(data).replace(',', '');
+        var partes = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})/.exec(String(valor));
+        return partes ? partes[3] + '/' + partes[2] + '/' + partes[1] + ' ' + partes[4] : '—';
     }
 
     // Mesmo texto da mensagem do servidor, em minutos inteiros: 5, 4, 3, 2 e 1 minuto.
@@ -225,10 +225,13 @@ $(document).ready(function () {
         $('#btn-confirmar-reenvio').prop('disabled', false);
     });
 
-    // Ao fechar a janela de reenvio (sucesso, cancelamento ou X), a lista volta atualizada.
+    // A lista só volta, atualizada, depois de um reenvio concluído; cancelar apenas fecha a janela.
     modalReenviarEl.addEventListener('hidden.bs.modal', function () {
         clearTimeout(timerFechamento);
-        bootstrap.Modal.getOrCreateInstance(modalConvitesEl).show();
+        if (reenvioSucedeu) {
+            reenvioSucedeu = false;
+            bootstrap.Modal.getOrCreateInstance(modalConvitesEl).show();
+        }
     });
 
     $('#btn-confirmar-reenvio').on('click', function () {
@@ -252,7 +255,8 @@ $(document).ready(function () {
                     return;
                 }
 
-                enviado = true;
+                enviado        = true;
+                reenvioSucedeu = true;
                 $('#confirmacao-reenvio-convite').removeClass('d-none');
                 timerFechamento = setTimeout(function () {
                     bootstrap.Modal.getInstance(modalReenviarEl).hide();
