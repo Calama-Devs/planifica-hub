@@ -41,6 +41,7 @@ As rotas desta área exigem sessão autenticada e conta ativa.
 - **Consulta de contas:** A tabela de usuários, os links de alternância entre ativos e inativos e a rota `/admin/acessos/listar` exigem `contas.consultar`. Quem tem apenas `contas.criar` pode abrir a tela para trabalhar com convites, sem carregar a listagem de contas.
 - **Emissão e reenvio de convites:** O botão **Adicionar Usuário** e as operações de emitir ou reenviar convites exigem `contas.criar`. Para escolher grupos além do padrão ao emitir um convite, é preciso também ter `acessos.administrar`.
 - **Consulta de convites:** A rota `/admin/convites/listar` aceita `contas.criar` ou `acessos.administrar`. O botão **Convites** segue essa mesma regra para quem pode abrir a tela **Acessos**.
+- **Validade e reenvio de convites:** O convite vale 30 minutos. Depois desse prazo, a listagem o apresenta como expirado, mesmo antes de outra operação atualizar o registro. O reenvio renova o mesmo registro, com novo link e nova validade, e é recusado quando o e-mail já tem conta.
 
 ## Convenção de nomes
 
