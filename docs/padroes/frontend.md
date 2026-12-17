@@ -109,11 +109,14 @@ $.ajax({
 ## Dependências e cache (manual 9.12 e 9.13)
 
 - Bibliotecas externas só quando necessárias, sem duplicar versões; ficam em `public/assets/vendor/`.
-- Assets alterados recebem versionamento contra cache:
+- Assets alterados recebem versionamento contra cache. O manual usa `filemtime()`; no projeto, essa lógica fica centralizada no helper `url_asset_versionado()` (`app/Helpers/asset_helper.php`, carregado automaticamente), que acrescenta `?v=<data de modificação>` à URL:
 
 ```php
-<link rel="stylesheet" href="/assets/css/style.css?v=<?= filemtime(FCPATH . 'assets/css/style.css') ?>">
+<link rel="stylesheet" href="<?= esc(url_asset_versionado('assets/css/style.css'), 'attr') ?>">
+<script src="<?= esc(url_asset_versionado('assets/js/perfil.js'), 'attr') ?>"></script>
 ```
+
+- Não calcule `filemtime()` direto na view nem no Controller: use sempre o helper. A versão só muda quando o arquivo muda, então arquivos não alterados continuam aproveitando o cache do navegador.
 
 ## Sinais de alerta para o revisor
 

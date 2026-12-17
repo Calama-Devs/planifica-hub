@@ -41,6 +41,10 @@
     max-width: 220px;
 }
 
+.email-celula-modal {
+    max-width: 200px;
+}
+
 .indicador-situacao {
     font-size: 8px;
     vertical-align: middle;

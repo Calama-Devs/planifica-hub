@@ -87,5 +87,5 @@ A interface reutiliza os assets homologados no projeto e adiciona estritamente o
 | **Fontes** | `public/assets/fonts/Rubik/*` | Tipografia padrão do projeto. |
 | **Logomarca**| `public/assets/images/logo-ifro-mini.png` | Logomarca institucional do IFRO e favicon. |
 
-> **Versionamento contra Cache (manual 9.12 e 9.13):** Conforme orientação do Manual Calama Devs (`docs/padroes/frontend.md`), os arquivos CSS são carregados com sufixo dinâmico baseado no timestamp de modificação (`?v=<?= filemtime(...) ?>`), prevenindo que clientes utilizem arquivos desatualizados em cache após novos deploys.
+> **Versionamento contra Cache (manual 9.12 e 9.13):** Conforme orientação do Manual Calama Devs (`docs/padroes/frontend.md`), os arquivos CSS e JS são carregados pelo helper `url_asset_versionado()`, que acrescenta um sufixo dinâmico baseado no timestamp de modificação (`?v=<data de modificação>`), prevenindo que clientes utilizem arquivos desatualizados em cache após novos deploys.
 > **Performance e Payload Mínimo:** O layout de autenticação não carrega scripts desnecessários globalmente, disponibilizando as seções `scripts` e `pageScripts` apenas quando uma tela específica demandar código JS.
