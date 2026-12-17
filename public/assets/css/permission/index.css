@@ -1,0 +1,174 @@
+/* Permissões dos usuários (admin/permissoes-v2) */
+
+.tabela-permissoes {
+    width: 100% !important;
+}
+
+.tabela-permissoes th,
+.tabela-permissoes td {
+    white-space: normal;
+    vertical-align: middle;
+}
+
+.tabela-permissoes .coluna-nome,
+.tabela-permissoes .coluna-grupo {
+    min-width: 180px;
+}
+
+.tabela-permissoes .coluna-usuario {
+    min-width: 140px;
+}
+
+.tabela-permissoes .coluna-grupos,
+.tabela-permissoes .coluna-descricao {
+    min-width: 200px;
+}
+
+.tabela-permissoes .coluna-contagem,
+.tabela-permissoes .coluna-situacao {
+    min-width: 110px;
+}
+
+.coluna-acoes {
+    min-width: 90px;
+    white-space: nowrap;
+}
+
+/* Rola só na horizontal: evita a segunda barra vertical dentro do card */
+.table-responsive {
+    overflow-y: hidden;
+}
+
+.texto-celula {
+    max-width: 220px;
+}
+
+.indicador-situacao {
+    font-size: 8px;
+    vertical-align: middle;
+}
+
+.codigo-permissao {
+    font-size: 0.74rem;
+}
+
+/* Campos do DataTables no tema escuro Corona */
+.dataTables_wrapper .dataTables_filter {
+    text-align: right;
+    margin-bottom: 1rem;
+}
+
+.dataTables_wrapper .dataTables_filter input {
+    color: #fff;
+    background-color: #2a3038;
+    border: 1px solid #2c2e33;
+    border-radius: 4px;
+    padding: 0.375rem 0.75rem;
+    margin-left: 0.5rem;
+}
+
+.dataTables_wrapper .dataTables_length {
+    margin-bottom: 1rem;
+}
+
+.dataTables_wrapper .dataTables_length select {
+    color: #fff;
+    background-color: #2a3038;
+    border: 1px solid #2c2e33;
+    border-radius: 4px;
+    padding: 0.25rem 0.5rem;
+    margin: 0 0.25rem;
+}
+
+.dataTables_wrapper .dataTables_info,
+.dataTables_wrapper .dataTables_paginate {
+    color: #6c7293 !important;
+    padding-top: 0.75rem;
+}
+
+.dataTables_wrapper .dataTables_paginate .paginate_button {
+    color: #6c7293 !important;
+}
+
+.dataTables_wrapper .dataTables_paginate .paginate_button.current {
+    background: #0090e7 !important;
+    color: #fff !important;
+    border-color: #0090e7 !important;
+}
+
+/* Botões de ação */
+.btn-icon {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+}
+
+/* Selos */
+.badge.bg-light {
+    background-color: #f8f9fa !important;
+    color: #12151c !important;
+}
+
+.badge-opcao-protegida {
+    background-color: rgba(255, 171, 0, 0.16);
+    color: #ffab00;
+    border: 1px solid rgba(255, 171, 0, 0.35);
+    font-size: 0.7rem;
+    font-weight: 500;
+}
+
+.aviso-impacto-integrantes {
+    background-color: rgba(0, 144, 231, 0.12);
+    border: 1px solid rgba(88, 166, 255, 0.35);
+    color: #dbeafe;
+}
+
+/* Modais */
+.modal-dialog-top {
+    margin-top: 3.5rem !important;
+}
+
+.modal-header .btn-close-white {
+    filter: invert(1) grayscale(100%) brightness(200%);
+    opacity: 0.85;
+}
+
+.modal-header .btn-close-white:hover {
+    opacity: 1;
+}
+
+/* Abas "Por usuário" e "Por grupo" no tema escuro */
+.abas-permissoes {
+    border-bottom-color: #2c2e33;
+}
+
+.abas-permissoes .nav-link {
+    color: #6c7293;
+}
+
+.abas-permissoes .nav-link:hover {
+    color: #ffffff;
+}
+
+.abas-permissoes .nav-link.active {
+    color: #ffffff;
+    background-color: #191c24;
+    border-color: #2c2e33 #2c2e33 #191c24;
+}
+
+/* Foco visível para navegação por teclado */
+.tabela-permissoes button:focus-visible,
+.tabela-permissoes [tabindex="0"]:focus-visible,
+#detalhe-usuario button:focus-visible,
+#detalhe-usuario [tabindex="0"]:focus-visible,
+#detalhe-grupo button:focus-visible,
+#detalhe-grupo [tabindex="0"]:focus-visible,
+.abas-permissoes .nav-link:focus-visible {
+    outline: 2px solid #58a6ff;
+    outline-offset: 2px;
+    border-radius: 4px;
+}
