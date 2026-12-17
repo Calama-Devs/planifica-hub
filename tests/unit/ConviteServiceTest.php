@@ -630,6 +630,37 @@ final class ConviteServiceTest extends CIUnitTestCase
         $this->assertSame($reenvioEm, $resultado['convites'][0]['emitido_em']);
     }
 
+    public function testListarOrdenaPelaDataDeEmissaoMaisRecente(): void
+    {
+        $reenviadoId = $this->conviteModel->insert([
+            'emissor_id'        => $this->operadorId,
+            'email'             => 'reenviado-agora@ifro.edu.br',
+            'email_pendente'    => 'reenviado-agora@ifro.edu.br',
+            'token_hash'        => hash('sha256', 'hash-reenviado-agora'),
+            'status'            => 'pendente',
+            'expira_em'         => date('Y-m-d H:i:s', time() + 1740),
+            'total_reenvios'    => 1,
+            'ultimo_reenvio_em' => date('Y-m-d H:i:s', time() - 60),
+        ]);
+        $semReenvioId = $this->conviteModel->insert([
+            'emissor_id'     => $this->operadorId,
+            'email'          => 'sem-reenvio@ifro.edu.br',
+            'email_pendente' => 'sem-reenvio@ifro.edu.br',
+            'token_hash'     => hash('sha256', 'hash-sem-reenvio'),
+            'status'         => 'pendente',
+            'expira_em'      => date('Y-m-d H:i:s', time() + 1200),
+        ]);
+        // O convite reenviado foi criado antes, mas o reenvio é a emissão mais recente.
+        $this->db->table('convites')->where('id', $reenviadoId)
+            ->update(['created_at' => date('Y-m-d H:i:s', time() - 3600)]);
+        $this->db->table('convites')->where('id', $semReenvioId)
+            ->update(['created_at' => date('Y-m-d H:i:s', time() - 600)]);
+
+        $convites = (new ConviteService())->listarConvites()['convites'];
+
+        $this->assertSame([$reenviadoId, $semReenvioId], array_column($convites, 'id'));
+    }
+
     public function testListarMantemReenvioDisponivelDuranteIntervaloComTempoRestante(): void
     {
         $this->conviteModel->insert([

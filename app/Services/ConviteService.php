@@ -69,7 +69,9 @@ class ConviteService
 
         $registros = $modeloFiltrado
             ->select('id, email, grupos, status, expira_em, created_at, total_reenvios, ultimo_reenvio_em')
-            ->orderBy('created_at', 'DESC')
+            // Mesma data exibida como "Emitido em": o último reenvio, ou a criação se nunca houve reenvio.
+            ->orderBy('COALESCE(ultimo_reenvio_em, created_at)', 'DESC', false)
+            ->orderBy('id', 'DESC')
             ->findAll($limite, $inicio);
 
         $configGrupos = config(AuthGroups::class)->groups;
