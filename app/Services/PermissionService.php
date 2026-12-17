@@ -4,12 +4,22 @@ namespace App\Services;
 
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Authorization\PermissionMatcher;
+use App\Models\GrupoUsuarioModel;
 
 class PermissionService
 {
+    public function podeGerenciarGrupo(User $operador, string $grupo): bool
+    {
+        return $grupo !== 'superadmin' && $operador->can("gerenciar.$grupo");
+    }
+
     public function podeAlterarPermissaoDoUsuario(User $operador, User $alvo, array $novasPermissoes): bool
     {
         if ($alvo->inGroup('superadmin')) {
+            return false;
+        }
+
+        if (in_array('gerenciar.admin', $novasPermissoes, true)) {
             return false;
         }
 
@@ -23,7 +33,7 @@ class PermissionService
 
         $permissoesFinal = $this->alteracoes($alvo->getPermissions(), $novasPermissoes);
         foreach ($permissoesFinal as $permissao) {
-            if (! $this->podeGerenciarPermissao($operador, $permissao)) {
+            if (! $this->podeAlterarPermissao($operador, $permissao)) {
                 return false;
             }
         }
@@ -47,11 +57,19 @@ class PermissionService
 
         $gruposFinal = $this->alteracoes($alvo->getGroups(), $novosGrupos);
         foreach ($gruposFinal as $grupo) {
-            if (! $operador->can("gerenciar.$grupo")) {
+            if (! $this->podeGerenciarGrupo($operador, $grupo)) {
                 return false;
             }
         }
 
+        if (! $operador->inGroup('admin') && ! $operador->inGroup('superadmin')) {
+            $gruposRemovidos = array_diff($alvo->getGroups(), $novosGrupos);
+            foreach ($gruposRemovidos as $grupo) {
+                if (in_array("gerenciar.$grupo", $alvo->getPermissions(), true)) {
+                    return false;
+                }
+            }
+        }
         return true;
     }
 
@@ -77,23 +95,51 @@ class PermissionService
         return $grupos;
     }
 
-    public function listarPermissoesDosGrupos(): array
+    public function listarUsuarios(): array
     {
-        $catalogo = $this->listarPermissoes();
-        $matrix = config('AuthGroups')->matrix;
+        return (new GrupoUsuarioModel())->listarUsuariosComGruposEPermissoes();
+    }
+
+    public function listarGruposComPermissoesEUsuarios(): array
+    {
+        $gruposInfo          = $this->listarGrupos();
+        $permissoesDosGrupos = $this->listarPermissoesDosGrupos();
+        $chavesPorGrupo      = array_map('array_keys', $permissoesDosGrupos);
+        $usuariosPorGrupo    = (new GrupoUsuarioModel())->listarUsuariosPorGrupoEPermissoesAvulsas($chavesPorGrupo);
+
         $resultado = [];
-
-        foreach ($matrix as $grupo => $permissaoMatrix) {
-            $permissoesDoGrupo = [];
-
-            foreach ($catalogo as $permissao => $descricao) {
-                if (PermissionMatcher::matches($permissao, $permissaoMatrix)) {
-                    $permissoesDoGrupo[$permissao] = $descricao;
-                }
-            }
-            $resultado[$grupo] = $permissoesDoGrupo;
+        foreach ($permissoesDosGrupos as $grupo => $permissoes) {
+            $resultado[$grupo] = [
+                'title'       => $gruposInfo[$grupo]['title'] ?? $grupo,
+                'description' => $gruposInfo[$grupo]['description'] ?? '',
+                'permissoes'  => $permissoes,
+                'usuarios'    => $usuariosPorGrupo[$grupo] ?? [],
+            ];
         }
+
         return $resultado;
+    }
+
+    public function listarPoderesDoOperador(User $operador): array
+    {
+        $gruposAlterar = [];
+        foreach (array_keys($this->listarGrupos()) as $grupo) {
+            if ($this->podeGerenciarGrupo($operador, $grupo)) {
+                $gruposAlterar[] = $grupo;
+            }
+        }
+
+        $permissoesAlterar = [];
+        foreach (array_keys($this->listarPermissoes()) as $permissao) {
+            if ($this->podeAlterarPermissao($operador, $permissao)) {
+                $permissoesAlterar[] = $permissao;
+            }
+        }
+
+        return [
+            'grupos_alterar' => $gruposAlterar,
+            'permissoes_alterar' => $permissoesAlterar,
+        ];
     }
 
     public function listarPermissoesDoGrupo(string $grupo): array
@@ -124,7 +170,16 @@ class PermissionService
         $resultado = $this->filtrarAvulsasDuplicadas($permissoesQueExistem, $user->getGroups());
         $user->syncPermissions(...$resultado['permissoes']);
 
-         return $resultado['descartadas'];
+        foreach ($resultado['permissoes'] as $permissao) {
+            if (str_starts_with($permissao, 'gerenciar.')) {
+                $grupoGerenciado = str_replace('gerenciar.', '', $permissao);
+                if (! $user->inGroup($grupoGerenciado)) {
+                    $user->addGroup($grupoGerenciado);
+                }
+            }
+        }
+
+        return $resultado['descartadas'];
     }
 
     public function syncGruposDoUsuario(User $user, array $grupos): array
@@ -137,11 +192,19 @@ class PermissionService
             }
         }
 
+        $gruposRemovidos = array_diff($user->getGroups(), $gruposQueExistem);
         $user->syncGroups(...$gruposQueExistem);
 
+        $permissoesGerenciarRemovidas = [];
+        foreach ($gruposRemovidos as $grupo) {
+            $permissoesGerenciarRemovidas[] = "gerenciar.$grupo";
+        }
+
         $avulsasAtuais = $user->getPermissions();
-        $resultado = $this->filtrarAvulsasDuplicadas($avulsasAtuais, $gruposQueExistem);
-        if ($resultado['descartadas'] !== []) {
+        $avulsasRestantes = array_values(array_diff($avulsasAtuais, $permissoesGerenciarRemovidas));
+
+        $resultado = $this->filtrarAvulsasDuplicadas($avulsasRestantes, $gruposQueExistem);
+        if ($resultado['descartadas'] !== [] || $avulsasRestantes !== $avulsasAtuais) {
             $user->syncPermissions(...$resultado['permissoes']);
         }
 
@@ -150,6 +213,25 @@ class PermissionService
 
     // ---------------------------------------------------------------------------------------------------
     // A PARTIR DESTE PONTO SÃO OS MÉTODOS PRIVADOS.
+    private function listarPermissoesDosGrupos(): array
+    {
+        $catalogo = $this->listarPermissoes();
+        $matrix = config('AuthGroups')->matrix;
+        $resultado = [];
+
+        foreach ($matrix as $grupo => $permissaoMatrix) {
+            $permissoesDoGrupo = [];
+
+            foreach ($catalogo as $permissao => $descricao) {
+                if (PermissionMatcher::matches($permissao, $permissaoMatrix)) {
+                    $permissoesDoGrupo[$permissao] = $descricao;
+                }
+            }
+            $resultado[$grupo] = $permissoesDoGrupo;
+        }
+        return $resultado;
+    }
+
     private function todosExistemNoCatalogo(array $array, array $catalogo): bool
     {
         foreach ($array as $item) {
@@ -182,10 +264,18 @@ class PermissionService
     }
 
     /** O operador gerencia algum grupo que concede essa permissão? (que não seja superadmin) */
-    private function podeGerenciarPermissao(User $operador, string $permissao): bool
+    private function podeAlterarPermissao(User $operador, string $permissao): bool
     {
+        if ($operador->inGroup('superadmin')) {
+            return $permissao !== 'gerenciar.admin';
+        }
+
+        if ($operador->inGroup('admin')) {
+            return $permissao !== 'gerenciar.admin';
+        }
+
         foreach ($this->gruposQueConcedem($permissao) as $grupo) {
-            if ($grupo !== 'superadmin' && $operador->can("gerenciar.$grupo")) {
+            if ($this->podeGerenciarGrupo($operador, $grupo)) {
                 return true;
             }
         }

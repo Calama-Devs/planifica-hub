@@ -237,3 +237,9 @@ body {
 #togglePassword {
     color: #cbd5e1 !important;
 }
+
+/* Esconde o botão nativo de revelar senha do Edge (o sistema já tem o seu) */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+    display: none;
+}
