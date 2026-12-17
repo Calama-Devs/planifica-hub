@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Controllers\Traits\RespostaAdministrativaTrait;
 use App\Services\PermissionService;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Shield\Entities\User;
@@ -11,6 +12,8 @@ use CodeIgniter\HTTP\Exceptions\HTTPException;
 
 class PermissionController extends BaseController
 {
+    use RespostaAdministrativaTrait;
+
     private PermissionService $service;
     protected $helpers = ['validacao_de_request'];
 
@@ -20,200 +23,117 @@ class PermissionController extends BaseController
     }
 
     //-----------------------------------------------------------------------------------------------
+    // TELA
+    public function index(): string
+    {
+        // Lista fechada: qualquer outro valor cai na visão padrão.
+        $visao = $this->request->getGet('visao') === 'grupos' ? 'grupos' : 'usuarios';
+
+        return view('permission/index', ['visao' => $visao]);
+    }
+
+    //-----------------------------------------------------------------------------------------------
     // GET's
     public function listarPermissoes(): ResponseInterface
     {
         $lista = $this->service->listarPermissoes();
-        return $this->permissoesJSON($lista);
+        return $this->listaJSON('permissoes', $lista);
     }
 
     public function listarGrupos(): ResponseInterface
     {
         $lista = $this->service->listarGruposComPermissoesEUsuarios();
-        return $this->gruposJSON($lista);
+        return $this->listaJSON('grupos', $lista);
     }
 
     public function listarUsuarios(): ResponseInterface
     {
         $lista = $this->service->listarUsuarios();
-        return $this->usuariosJSON($lista);
+        return $this->listaJSON('usuarios', $lista);
     }
 
     public function listarPoderesDoOperador(): ResponseInterface
     {
         $operador = auth()->user();
         if (! $operador instanceof User) {
-            return $this->acessoNegadoJSON();
+            return $this->responderOperacaoAdministrativa([
+                'sucesso'  => false,
+                'tipo'     => 'permissao',
+                'codigo'   => 'PERMISSAO_NEGADA',
+                'mensagem' => 'Você não tem permissão para realizar esta ação.',
+            ], 403);
         }
 
-        $poderes = $this->service->listarPoderesDoOperador($operador);
-
-        return $this->responderJSON([
-            'sucesso'            => true,
-            'tipo'               => 'sucesso',
-            'codigo'             => 'OPERACAO_REALIZADA',
-            'grupos_alterar'     => $poderes['grupos_alterar'],
-            'permissoes_alterar' => $poderes['permissoes_alterar'],
-        ]);
+        return $this->responderOperacaoAdministrativa(array_merge([
+            'sucesso' => true,
+            'tipo'    => 'sucesso',
+            'codigo'  => 'OPERACAO_REALIZADA',
+        ], $this->service->listarPoderesDoOperador($operador)), 500);
     }
 
     //-----------------------------------------------------------------------------------------------
     // POST'S
     public function atualizarGruposDoUsuario(int $userId): ResponseInterface
     {
-        $userAlvo = $this->buscarUsuarioPorId($userId);
-        if ($userAlvo === null) {
-            return $this->usuarioNaoEncontradoJSON();
+        $grupos = $this->lerLista('grupos');
+        if ($grupos === null || ! $this->service->todosGruposExistem($grupos)) {
+            return $this->responder($this->dadosInvalidos());
         }
 
-        $dados = $this->lerDadosRequisicao();
-        if ($dados === null) {
-            return $this->dadosInvalidosJSON();
-        }
-
-        if (! is_array_or_null($dados['grupos'] ?? null)) {
-            return $this->dadosInvalidosJSON();
-        }
-
-        $grupos = if_null_return_empty($dados['grupos'] ?? null);
-        if (! $this->service->todosGruposExistem($grupos)) {
-            return $this->dadosInvalidosJSON();
-        }
-
-        $operador = auth()->user();
-        if (! $operador instanceof User) {
-            return $this->acessoNegadoJSON();
-        }
-
-        if (! $this->service->podeAlterarGrupoDoUsuario($operador, $userAlvo, $grupos)) {
-            return $this->acessoNegadoJSON();
-        }
-
-        $resultado = $this->syncGruposDoUsuario($userAlvo, $grupos);
-
-        return $this->gruposJSON($resultado['grupos'], $resultado['descartadas']);
+        return $this->responder(
+            $this->service->alterarGruposDoUsuario($userId, $grupos, $this->lerSenhaAdmin())
+        );
     }
 
     public function atualizarPermissoesDoUsuario(int $userId): ResponseInterface
     {
-        $userAlvo = $this->buscarUsuarioPorId($userId);
-
-        if ($userAlvo === null) {
-            return $this->usuarioNaoEncontradoJSON();
+        $permissoes = $this->lerLista('permissoes');
+        if ($permissoes === null || ! $this->service->todasPermissoesExistem($permissoes)) {
+            return $this->responder($this->dadosInvalidos());
         }
 
-        $dados = $this->lerDadosRequisicao();
-        if ($dados === null) {
-            return $this->dadosInvalidosJSON();
-        }
-
-        if (! is_array_or_null($dados['permissoes'] ?? null)) {
-            return $this->dadosInvalidosJSON();
-        }
-
-        $permissoes = if_null_return_empty($dados['permissoes'] ?? null);
-        if (! $this->service->todasPermissoesExistem($permissoes)) {
-            return $this->dadosInvalidosJSON();
-        }
-
-        $operador = auth()->user();
-        if (! $operador instanceof User) {
-            return $this->acessoNegadoJSON();
-        }
-
-        if (! $this->service->podeAlterarPermissaoDoUsuario($operador, $userAlvo, $permissoes)) {
-            return $this->acessoNegadoJSON();
-        }
-
-        $resultado = $this->syncPermissoesDoUsuario($userAlvo, $permissoes);
-
-        return $this->permissoesJSON($resultado['permissoes'], $resultado['descartadas']);
+        return $this->responder(
+            $this->service->alterarPermissoesDoUsuario($userId, $permissoes, $this->lerSenhaAdmin())
+        );
     }
 
     public function atualizarPermissoesEGruposDoUsuario(int $userId): ResponseInterface
     {
-        $userAlvo = $this->buscarUsuarioPorId($userId);
-        if ($userAlvo === null) {
-            return $this->usuarioNaoEncontradoJSON();
-        }
-
-        $dados = $this->lerDadosRequisicao();
-        if ($dados === null) {
-            return $this->dadosInvalidosJSON();
-        }
-
-        if (! is_array_or_null($dados['grupos'] ?? null) || ! is_array_or_null($dados['permissoes'] ?? null)) {
-            return $this->dadosInvalidosJSON();
-        }
-
-        $permissoes = if_null_return_empty($dados['permissoes'] ?? null);
-        $grupos = if_null_return_empty($dados['grupos'] ?? null);
-
-        if (! $this->service->todosGruposExistem($grupos) || ! $this->service->todasPermissoesExistem($permissoes)) {
-            return $this->dadosInvalidosJSON();
-        }
-
-        $operador = auth()->user();
-        if (! $operador instanceof User) {
-            return $this->acessoNegadoJSON();
-        }
+        $grupos     = $this->lerLista('grupos');
+        $permissoes = $this->lerLista('permissoes');
 
         if (
-            ! $this->service->podeAlterarPermissaoDoUsuario($operador, $userAlvo, $permissoes)
-            || ! $this->service->podeAlterarGrupoDoUsuario($operador, $userAlvo, $grupos)
+            $grupos === null || $permissoes === null
+            || ! $this->service->todosGruposExistem($grupos)
+            || ! $this->service->todasPermissoesExistem($permissoes)
         ) {
-            return $this->acessoNegadoJSON();
+            return $this->responder($this->dadosInvalidos());
         }
 
-        $db = db_connect();
-        $db->transBegin();
-
-        try {
-            $resGrupos     = $this->syncGruposDoUsuario($userAlvo, $grupos);
-            $resPermissoes = $this->syncPermissoesDoUsuario($userAlvo, $permissoes);
-
-            if ($db->transStatus() === false) {
-                $db->transRollback();
-
-                return $this->erroJSON(
-                    'erro_interno',
-                    'ERRO_INTERNO',
-                    'Não foi possível atualizar os grupos e permissões do usuário.',
-                    500
-                );
-            }
-
-            $db->transCommit();
-        } catch (\Throwable $e) {
-            $db->transRollback();
-            log_message('error', '[PermissionController] Falha ao atualizar grupos e permissões ({tipo}): {mensagem}', [
-                'tipo'     => $e::class,
-                'mensagem' => $e->getMessage(),
-            ]);
-            return $this->erroJSON(
-                'erro_interno',
-                'ERRO_INTERNO',
-                'Não foi possível atualizar os grupos e permissões do usuário.',
-                500
-            );
-        }
-
-        return $this->permissoesEGruposJSON(
-            $resPermissoes['permissoes'],
-            $resGrupos['grupos'],
-            array_merge($resGrupos['descartadas'], $resPermissoes['descartadas'])
+        return $this->responder(
+            $this->service->alterarGruposEPermissoesDoUsuario($userId, $grupos, $permissoes, $this->lerSenhaAdmin())
         );
     }
 
     // ---------------------------------------------------------------------------------------------------
     // A PARTIR DESTE PONTO SÃO OS MÉTODOS PRIVADOS.
 
-    private function buscarUsuarioPorId(int $userId): ?User
+    /**
+     * Lê a lista enviada (semântica sync: ausente ou null vale lista vazia). Devolve null se o formato for inválido.
+     *
+     * @return list<string>|null
+     */
+    private function lerLista(string $chave): ?array
     {
-        return auth()->getProvider()->findById($userId);
+        $dados = $this->lerDadosRequisicao();
+        if ($dados === null || ! is_array_or_null($dados[$chave] ?? null)) {
+            return null;
+        }
+
+        return array_values(if_null_return_empty($dados[$chave] ?? null));
     }
 
-    private function lerDadosRequisicao(): array | null
+    private function lerDadosRequisicao(): ?array
     {
         if ($this->request->is('json')) {
             try {
@@ -227,131 +147,43 @@ class PermissionController extends BaseController
         return is_array($array) ? $array : [];
     }
 
-    private function syncGruposDoUsuario(User $user, ?array $grupos): array
+    /** A senha vem só do corpo do POST, nunca da URL. Ausente ou fora do formato, a confirmação a recusa. */
+    private function lerSenhaAdmin(): string
     {
-        $descartadas = $this->service->syncGruposDoUsuario(
-            $user,
-            if_null_return_empty($grupos)
-        );
+        $senhaAdmin = $this->request->getPost('senha_admin');
+
+        return is_string($senhaAdmin) ? $senhaAdmin : '';
+    }
+
+    /** @param array<string, mixed> $resultado */
+    private function responder(array $resultado): ResponseInterface
+    {
+        return $this->responderOperacaoAdministrativa($resultado, match ($resultado['tipo'] ?? '') {
+            'validacao'      => 400,
+            'permissao'      => 403,
+            'nao_encontrado' => 404,
+            default          => 500,
+        });
+    }
+
+    /** @return array{sucesso: false, tipo: string, codigo: string, mensagem: string} */
+    private function dadosInvalidos(): array
+    {
         return [
-            'grupos'      => $this->service->listarGruposDoUsuario($user),
-            'descartadas' => $descartadas,
-        ];
-    }
-
-    private function syncPermissoesDoUsuario(User $user, ?array $permissoes): array
-    {
-        $descartadas = $this->service->syncPermissoesDoUsuario(
-            $user,
-            if_null_return_empty($permissoes)
-        );
-        return [
-            'permissoes'  => $this->service->listarPermissoesDoUsuario($user),
-            'descartadas' => $descartadas,
-        ];
-    }
-
-    private function comDescartadas(array $resposta, array $descartadas): array
-    {
-        if ($descartadas !== []) {
-            $resposta['avulsas_descartadas'] = $descartadas;
-            $resposta['mensagem'] = 'Permissões avulsas já concedidas pelos grupos do usuário foram descartadas.';
-        }
-        return $resposta;
-    }
-
-    private function usuariosJSON(array $usuarios, array $descartadas = []): ResponseInterface
-    {
-        return $this->responderJSON($this->comDescartadas([
-            'sucesso' => true,
-            'tipo'    => 'sucesso',
-            'codigo'  => 'OPERACAO_REALIZADA',
-            'usuarios'  => $usuarios,
-        ], $descartadas));
-    }
-
-    private function gruposJSON(array $grupos, array $descartadas = []): ResponseInterface
-    {
-        return $this->responderJSON($this->comDescartadas([
-            'sucesso' => true,
-            'tipo'    => 'sucesso',
-            'codigo'  => 'OPERACAO_REALIZADA',
-            'grupos'  => $grupos,
-        ], $descartadas));
-    }
-
-    private function permissoesJSON(array $permissoes, array $descartadas = []): ResponseInterface
-    {
-        return $this->responderJSON($this->comDescartadas([
-            'sucesso'    => true,
-            'tipo'       => 'sucesso',
-            'codigo'     => 'OPERACAO_REALIZADA',
-            'permissoes' => $permissoes,
-        ], $descartadas));
-    }
-
-    private function permissoesEGruposJSON(array $permissoes, array $grupos, array $descartadas = []): ResponseInterface
-    {
-        return $this->responderJSON($this->comDescartadas([
-            'sucesso'    => true,
-            'tipo'       => 'sucesso',
-            'codigo'     => 'OPERACAO_REALIZADA',
-            'permissoes' => $permissoes,
-            'grupos'     => $grupos,
-        ], $descartadas));
-    }
-
-    private function responderJSON(array $payload, int $status = 200): ResponseInterface
-    {
-        $payload['csrf'] = [
-            'nome' => csrf_token(),
-            'hash' => csrf_hash(),
-        ];
-        $payload['csrf_hash'] = csrf_hash();
-
-        return $this->response
-            ->setStatusCode($status)
-            ->setHeader('Cache-Control', 'no-store')
-            ->setJSON($payload);
-    }
-
-    private function erroJSON(string $tipo, string $codigo, string $mensagem, int $status): ResponseInterface
-    {
-        return $this->responderJSON([
             'sucesso'  => false,
-            'tipo'     => $tipo,
-            'codigo'   => $codigo,
-            'mensagem' => $mensagem,
-        ], $status);
+            'tipo'     => 'validacao',
+            'codigo'   => 'DADOS_INVALIDOS',
+            'mensagem' => 'Não foi possível processar a requisição. Verifique os dados enviados.',
+        ];
     }
 
-    private function acessoNegadoJSON(): ResponseInterface
+    private function listaJSON(string $chave, array $lista): ResponseInterface
     {
-        return $this->erroJSON(
-            'permissao',
-            'PERMISSAO_NEGADA',
-            'Você não tem permissão para realizar esta ação.',
-            403
-        );
-    }
-
-    private function dadosInvalidosJSON(): ResponseInterface
-    {
-        return $this->erroJSON(
-            'validacao',
-            'DADOS_INVALIDOS',
-            'Não foi possível processar a requisição. Verifique os dados enviados.',
-            400
-        );
-    }
-
-    private function usuarioNaoEncontradoJSON(): ResponseInterface
-    {
-        return $this->erroJSON(
-            'nao_encontrado',
-            'USUARIO_NAO_ENCONTRADO',
-            'Usuário não encontrado.',
-            404
-        );
+        return $this->responderOperacaoAdministrativa([
+            'sucesso' => true,
+            'tipo'    => 'sucesso',
+            'codigo'  => 'OPERACAO_REALIZADA',
+            $chave    => $lista,
+        ], 500);
     }
 }

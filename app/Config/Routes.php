@@ -24,8 +24,18 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
     ]);
 
     $routes->group('admin/permissoes-v2', static function (RouteCollection $routes): void {
+        // Tela de gestão de grupos e permissões; consome os endpoints JSON abaixo.
+        $routes->get('/', 'PermissionController::index', [
+            'as'     => 'permissoes-v2.index',
+            'filter' => [
+                'permission:grupos.consultar',
+                'permission:permissoes.consultar',
+                'permission:contas.consultar',
+            ],
+        ]);
         // Consultas (GET)
         $routes->get('grupos', 'PermissionController::listarGrupos', [
+            'as'     => 'permissoes-v2.grupos',
             'filter' => [
                 'permissao-json:grupos.consultar',
                 'permissao-json:contas.consultar',
@@ -33,9 +43,11 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
             ]
         ]);
         $routes->get('permissoes', 'PermissionController::listarPermissoes', [
+            'as'     => 'permissoes-v2.permissoes',
             'filter' => 'permissao-json:permissoes.consultar',
         ]);
         $routes->get('usuarios', 'PermissionController::listarUsuarios', [
+            'as'     => 'permissoes-v2.usuarios',
             'filter' => [
                 'permissao-json:grupos.consultar',
                 'permissao-json:permissoes.consultar',
@@ -43,6 +55,7 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
             ],
         ]);
         $routes->get('poderes', 'PermissionController::listarPoderesDoOperador', [
+            'as'     => 'permissoes-v2.poderes',
             'filter' => [
                 'permissao-json:grupos.consultar',
                 'permissao-json:permissoes.consultar',
@@ -50,6 +63,7 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
         ]);
         // Alterações (POST)
         $routes->post('usuarios/(:num)/grupos', 'PermissionController::atualizarGruposDoUsuario/$1', [
+            'as'     => 'permissoes-v2.usuarios.grupos',
             'filter' => [
                 'permissao-json:grupos.consultar',
                 'permissao-json:grupos.atribuir',
@@ -57,6 +71,7 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
             ]
         ]);
         $routes->post('usuarios/(:num)/permissoes', 'PermissionController::atualizarPermissoesDoUsuario/$1', [
+            'as'     => 'permissoes-v2.usuarios.permissoes',
             'filter' => [
                 'permissao-json:permissoes.consultar',
                 'permissao-json:permissoes.atribuir',
@@ -64,6 +79,7 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
             ]
         ]);
         $routes->post('usuarios/(:num)/grupos-permissoes', 'PermissionController::atualizarPermissoesEGruposDoUsuario/$1', [
+            'as'     => 'permissoes-v2.usuarios.grupos-permissoes',
             'filter' => [
                 'permissao-json:grupos.consultar',
                 'permissao-json:grupos.atribuir',
