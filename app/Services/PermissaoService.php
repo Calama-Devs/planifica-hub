@@ -804,9 +804,15 @@ class PermissaoService
             : null;
     }
     
-    public function desativarGrupo(string $identificador, int $atorId): array
+    /**
+     * Desativa um grupo previamente ativo, registrando o evento na auditoria centralizada.
+     *
+     * @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string}
+     */
+    public function desativarGrupo(string $identificador): array
     {
         $slug = trim($identificador);
+        $atorId = (int) auth()->id();
         if ($slug === '') {
             return [
                 'sucesso'  => false,
@@ -817,7 +823,7 @@ class PermissaoService
         }
 
         $ator = $atorId > 0 ? auth()->getProvider()->findById($atorId) : null;
-        if ($ator === null || ! $ator->active || $ator->isBanned() || ! $ator->can('grupos.reativar')) {
+        if ($ator === null || ! $ator->active || $ator->isBanned() || ! $ator->can('grupos.desativar')) {
             return [
                 'sucesso'  => false,
                 'tipo'     => 'permissao',
@@ -838,8 +844,8 @@ class PermissaoService
                     'mensagem' => 'Grupo não encontrado.',
                 ];
             }
-
-            if ($grupo['inativo']) {
+            
+            if ($grupo['ativo'] !== true) {
                 return [
                     'sucesso'  => false,
                     'tipo'     => 'regra_negocio',
@@ -859,7 +865,7 @@ class PermissaoService
             ];
         
         } catch (Throwable $erro) {
-            log_message('error', 'Falha ao reativar grupo ({tipo}).', [
+            log_message('error', 'Falha ao desativar grupo ({tipo}).', [
                 'tipo' => $erro::class,
             ]);
 
@@ -872,6 +878,9 @@ class PermissaoService
         }
     }
     
+    /**
+     * @param array<mixed> $inativosLegados
+     */
     private function persistirDesativacao(string $slug, array $gruposInativos): void
     {
         if ($this->banco->transDepth !== 0 || ! $this->banco->transBegin()) {
