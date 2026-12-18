@@ -87,6 +87,9 @@ seguem a convenção de sufixos descrita acima.
 | GET | `/admin/permissoes/grupos/{identificador}` | Exige sessão e conta ativa; exige `acessos.administrar` e registra auditoria |
 | GET | `/admin/acessos` | Tela de gerenciamento de usuários protegida por `acessos.administrar` |
 | GET | `/admin/acessos/listar` | Listagem de contas protegida por `acessos.administrar` |
+| GET | `/admin/auditoria` | Página de Auditoria protegida por `acessos.administrar` |
+| GET | `/admin/auditoria/consultar` | Consulta dos eventos no formato do DataTables, protegida por `acessos.administrar`; parâmetros em [Consulta dos registros](auditoria.md#consulta-dos-registros) |
+| GET | `/admin/auditoria/filtros` | Opções dos filtros da auditoria (módulos, tipos de entidade, ações, resultados e usuários), protegida por `acessos.administrar` |
 | GET | `/admin/contas/{id}` | `ContaController::consultar`, exige `contas.editar` no Controller e carrega nome completo e e-mail pelo identificador da rota |
 | POST | `/admin/contas/{id}` | `ContaController::atualizar`, exige `contas.editar` e CSRF; atualiza o nome e, para e-mail, cria solicitação pendente de confirmação no novo endereço |
 | POST | `/admin/contas/{id}/desativar` | `EstadoContaController::desativar`, exige `contas.desativar`, CSRF e a confirmação da senha do operador (`senha_admin`) |

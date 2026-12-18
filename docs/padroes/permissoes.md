@@ -42,6 +42,10 @@ As rotas desta área exigem sessão autenticada e conta ativa.
 - **Emissão e reenvio de convites:** O botão **Adicionar Usuário** e as operações de emitir ou reenviar convites exigem `contas.criar`. Para escolher grupos além do padrão ao emitir um convite, é preciso também ter `acessos.administrar`.
 - **Consulta de convites:** A rota `/admin/convites/listar` aceita `contas.criar` ou `acessos.administrar`. O botão **Convites** segue essa mesma regra para quem pode abrir a tela **Acessos**.
 
+## Área administrativa de auditoria
+
+- **Consulta de eventos:** A página `/admin/auditoria`, o item **Auditoria** da barra lateral e os endpoints JSON `/admin/auditoria/consultar` e `/admin/auditoria/filtros` exigem `acessos.administrar`. Funcionamento, parâmetros e o ponto de entrada do escopo por módulo estão em [Consulta dos registros](../auditoria.md#consulta-dos-registros).
+
 ## Convenção de nomes
 
 - Formato `contexto.acao`: o contexto é o recurso, no plural (`contas`, `acessos`), e a ação é um verbo no infinitivo (`consultar`, `criar`, `administrar`).

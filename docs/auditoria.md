@@ -87,6 +87,99 @@ Toda escrita efetivada gera um evento `concluida`. Tentativa que não altera dad
 
 Uma negativa barrada pelo filtro de rota não chega ao Service e, por isso, não gera evento automaticamente. Se precisar preservá-la, registre-a no ponto em que o motivo é confiável, sem confiar em dados enviados pelo cliente. Em qualquer caso, operação revertida ou não executada nunca é `concluida`, o evento `erro` não recebe detalhes técnicos nem dados sensíveis, e o registro da tentativa não deve executar a escrita recusada nem mudar o resultado devolvido ao usuário.
 
+## Consulta dos registros
+
+A página **Auditoria** (`/admin/auditoria`) lê os eventos pelo `AuditoriaController`, que valida os parâmetros e entrega a consulta à `EventoAuditoriaModel`. Filtragem, ordenação e paginação acontecem no banco. As rotas exigem sessão, conta ativa e `acessos.administrar`. A consulta só lê: não grava evento, não altera dados e, por isso, não usa CSRF.
+
+| Rota | Nome | Devolve |
+|---|---|---|
+| `GET /admin/auditoria` | `auditoria.index` | A página, com `urlConsulta` e `urlFiltros` para a interface. |
+| `GET /admin/auditoria/consultar` | `auditoria.consultar` | Os registros, no formato do DataTables. |
+| `GET /admin/auditoria/filtros` | `auditoria.filtros` | As opções que preenchem os filtros. |
+
+### Parâmetros da consulta
+
+Todos são opcionais e os filtros se combinam (todos precisam valer). Valor fora do formato, lista no lugar de texto, `length` acima de 100 e campo de ordenação fora da lista permitida recebem **422** com `codigo` `LISTAGEM_AUDITORIA_INVALIDA`, sem consultar a tabela de auditoria.
+
+| Parâmetro | Valor aceito | Comportamento |
+|---|---|---|
+| `draw` | inteiro de 0 a 999999999 | Devolvido como inteiro na resposta. |
+| `start` | inteiro maior ou igual a 0 | Primeiro registro da página. Padrão: 0. |
+| `length` | inteiro de 1 a 100 | Registros por página. Padrão: 25. O `-1` ("todos") do DataTables é recusado. |
+| `order[0][column]`, `order[0][dir]`, `columns[i][data]` | índice, `asc` ou `desc`, nome do campo | Ordenação do DataTables; só a primeira regra vale. Campos: `data`, `usuario`, `modulo`, `entidade_tipo`, `acao` e `resultado` (`descricao` não ordena). Sem `order`, os mais recentes vêm primeiro. Empates saem do mais recente para o mais antigo, então as páginas não repetem nem pulam registros. |
+| `modulo`, `entidade_tipo`, `acao` | texto de até 50 caracteres | Valor exato. |
+| `resultado` | `concluida`, `recusada` ou `erro` | Valor exato. |
+| `usuario` | texto de até 120 caracteres | Trecho do nome completo ou do `username` de quem executou. Evento de processo automático (sem usuário) não casa. |
+| `data_inicial`, `data_final` | `AAAA-MM-DD` | Os dois dias entram no período. A inicial não pode ser posterior à final (422 com mensagem própria). |
+| `descricao` | texto de até 255 caracteres | Trecho da descrição. |
+
+Nos filtros de texto (`usuario` e `descricao`), `%`, `_` e `!` valem como texto comum, não como curingas; a comparação de caixa e de acentos segue a collation do banco. `search[value]`, a busca global do DataTables, é ignorada: use os filtros.
+
+### Resposta da consulta
+
+```json
+{
+  "draw": 3,
+  "recordsTotal": 120,
+  "recordsFiltered": 17,
+  "data": [
+    {
+      "id": 1042,
+      "data": "16/12/2026",
+      "hora": "18:32:10",
+      "usuario": "Maria Souza",
+      "modulo": "contas",
+      "entidade_tipo": "conta",
+      "acao": "desativar_conta",
+      "descricao": "Desativação recusada: a conta é a única do grupo.",
+      "resultado": "recusada",
+      "resultado_rotulo": "Recusada"
+    }
+  ]
+}
+```
+
+`recordsTotal` é o total dos eventos que o operador pode consultar, sem filtros; `recordsFiltered`, o total com os filtros. `usuario` traz o nome completo ou, na falta dele, o `username`, e é `null` em evento sem usuário (a interface mostra "Sistema"). `data` e `hora` já saem formatadas no fuso da aplicação (`Config\App::$appTimezone`), o mesmo em que `created_at` é gravado e em que `data_inicial` e `data_final` são interpretadas. A resposta não é cacheada (`Cache-Control: no-store`).
+
+Falha inesperada devolve 500 com `codigo` `LISTAGEM_AUDITORIA_INDISPONIVEL` e mensagem genérica; o detalhe técnico vai só para o log.
+
+### Resposta dos filtros
+
+```json
+{
+  "sucesso": true,
+  "modulos": [
+    {
+      "modulo": "contas",
+      "entidades": [
+        {"entidade_tipo": "conta", "acoes": ["alterar_nome_conta", "desativar_conta", "reativar_conta"]}
+      ]
+    }
+  ],
+  "resultados": [
+    {"resultado": "concluida", "rotulo": "Concluída"},
+    {"resultado": "recusada", "rotulo": "Recusada"},
+    {"resultado": "erro", "rotulo": "Erro"}
+  ],
+  "usuarios": ["Ana Lima", "Maria Souza"]
+}
+```
+
+`modulos` traz só as combinações que existem na auditoria, em ordem alfabética: é a relação que permite filtrar tipos de entidade e ações em cascata. `usuarios` lista, sem repetição, o nome de quem tem ao menos um evento. As chaves coincidem com os nomes dos parâmetros da consulta. Falha inesperada devolve 500 com `codigo` `FILTROS_AUDITORIA_INDISPONIVEL`.
+
+### Escopo por módulo
+
+Hoje `acessos.administrar` dá acesso aos eventos de todos os módulos que o Hub registra. A consulta já está preparada para restringir por módulo: `EventoAuditoriaModel::consultar()` e `opcoesDeFiltros()` recebem a lista de módulos permitidos, e ela vale para os registros, os totais e as opções dos filtros. `null` não restringe; lista vazia não revela nada. A decisão fica em `AuditoriaController::modulosPermitidos()`, que devolve `null` para quem tem `acessos.administrar` e lista vazia para os demais.
+
+### Índices e custo
+
+Além da chave primária e do índice da chave estrangeira `usuario_id` (que atende ao filtro por usuário), a migration `AdicionaIndicesEmEventosAuditoria` cria:
+
+- `created_at`: a ordenação padrão e o filtro de período saem do índice, sem ordenar a tabela a cada página.
+- `modulo, entidade_tipo, acao`: as combinações dos filtros são lidas só do índice, e os filtros por esses campos (da esquerda para a direita) e suas contagens deixam de varrer a tabela.
+
+Alguns usos continuam proporcionais ao tamanho da tabela, porque índice comum não os atende: a busca por trecho da descrição, a ordenação por usuário, módulo, tipo de entidade, ação ou resultado e as páginas muito distantes do início (o custo cresce com `start`). Em tabelas grandes, combine esses recursos com período ou módulo. Cache e paginação por cursor não fazem parte da consulta.
+
 ## Auditoria não é log técnico
 
 A auditoria responde **quem fez o quê, em qual módulo e registro, quando e com qual resultado**. O log técnico (`log_message()`) serve ao diagnóstico de falhas e não substitui o evento obrigatório. Registre apenas contexto técnico seguro, como o código do erro e o nome da operação; não grave dados pessoais, segredos ou conteúdo bruto de requisições.

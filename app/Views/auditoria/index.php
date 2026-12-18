@@ -8,7 +8,9 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('conteudo') ?>
-<div id="auditoria-app" data-url-consulta="<?= esc((string) ($urlConsulta ?? ''), 'attr') ?>">
+<div id="auditoria-app"
+     data-url-consulta="<?= esc((string) ($urlConsulta ?? ''), 'attr') ?>"
+     data-url-filtros="<?= esc((string) ($urlFiltros ?? ''), 'attr') ?>">
     <div class="page-header mb-3">
         <h3 class="page-title">Auditoria</h3>
         <nav aria-label="breadcrumb">
