@@ -24,7 +24,7 @@ class ConfiguracaoGrupoModel extends Model
         if ($grupo !== null && db_connect($grupo) !== $this->db) {
             return false;
         }
-        
+
         $tabela = $configuracao->database['table'];
         $agora  = date('Y-m-d H:i:s');
 

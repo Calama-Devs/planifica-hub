@@ -803,7 +803,7 @@ class PermissaoService
             ? $identificador
             : null;
     }
-    
+
     /**
      * Desativa um grupo previamente ativo, registrando o evento na auditoria centralizada.
      *
@@ -831,9 +831,8 @@ class PermissaoService
                 'mensagem' => 'Você não tem permissão para desativar grupos.',
             ];
         }
-        
+
         try {
-        
             $gruposInativos = $this->obterGruposInativosLegados();
             $grupo = $this->obterGruposAdministraveis($gruposInativos)[$slug] ?? null;
             if ($grupo === null) {
@@ -844,7 +843,7 @@ class PermissaoService
                     'mensagem' => 'Grupo não encontrado.',
                 ];
             }
-            
+
             if ($grupo['ativo'] !== true) {
                 return [
                     'sucesso'  => false,
@@ -853,7 +852,7 @@ class PermissaoService
                     'mensagem' => 'Este grupo já está inativo.',
                 ];
             }
-            
+
             $this->persistirDesativacao($slug, $gruposInativos);
             Services::resetSingle('settings');
 
@@ -863,7 +862,6 @@ class PermissaoService
                 'codigo'   => 'GRUPO_DESATIVADO',
                 'mensagem' => 'Grupo desativado com sucesso.',
             ];
-        
         } catch (Throwable $erro) {
             log_message('error', 'Falha ao desativar grupo ({tipo}).', [
                 'tipo' => $erro::class,
@@ -877,9 +875,9 @@ class PermissaoService
             ];
         }
     }
-    
+
     /**
-     * @param array<mixed> $inativosLegados
+     * @param list<mixed> $gruposInativos
      */
     private function persistirDesativacao(string $slug, array $gruposInativos): void
     {
@@ -888,9 +886,8 @@ class PermissaoService
         }
 
         try {
-            
             $novosInativos = array_values([...$gruposInativos, $slug]);
-            
+
             $configuracao = new ConfiguracaoGrupoModel($this->banco);
             if (! $configuracao->atualizarListaInativos($gruposInativos, $novosInativos)) {
                 throw new RuntimeException('Os grupos inativos legados não puderam ser atualizados.');

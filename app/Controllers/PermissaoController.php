@@ -223,7 +223,7 @@ class PermissaoController extends BaseController
 
         return $this->responderOperacaoAdministrativa($resultado, $statusFalha);
     }
-    
+
     public function desativarGrupo(string $identificador): ResponseInterface
     {
         $slug   = trim(rawurldecode($identificador));
