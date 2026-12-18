@@ -15,6 +15,7 @@ use CodeIgniter\Shield\Authorization\AuthorizationException;
 use CodeIgniter\Shield\Entities\User;
 use Config\AuthGroups;
 use Config\Services;
+use PhpParser\Node\Stmt\TryCatch;
 use RuntimeException;
 use Throwable;
 use UnexpectedValueException;
@@ -804,6 +805,114 @@ class PermissaoService
     }
 
     /**
+     * Desativa um grupo previamente ativo, registrando o evento na auditoria centralizada.
+     *
+     * @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string}
+     */
+    public function desativarGrupo(string $identificador): array
+    {
+        $slug = trim($identificador);
+        $atorId = (int) auth()->id();
+        if ($slug === '') {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'validacao',
+                'codigo'   => 'GRUPO_IDENTIFICADOR_INVALIDO',
+                'mensagem' => 'Identificador de grupo inválido.',
+            ];
+        }
+
+        $ator = $atorId > 0 ? auth()->getProvider()->findById($atorId) : null;
+        if ($ator === null || ! $ator->active || $ator->isBanned() || ! $ator->can('grupos.desativar')) {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'permissao',
+                'codigo'   => 'GRUPO_DESATIVACAO_NAO_AUTORIZADA',
+                'mensagem' => 'Você não tem permissão para desativar grupos.',
+            ];
+        }
+
+        try {
+            $gruposInativos = $this->obterGruposInativosLegados();
+            $grupo = $this->obterGruposAdministraveis($gruposInativos)[$slug] ?? null;
+            if ($grupo === null) {
+                return [
+                    'sucesso'  => false,
+                    'tipo'     => 'nao_encontrado',
+                    'codigo'   => 'GRUPO_NAO_ENCONTRADO',
+                    'mensagem' => 'Grupo não encontrado.',
+                ];
+            }
+
+            if ($grupo['ativo'] !== true) {
+                return [
+                    'sucesso'  => false,
+                    'tipo'     => 'regra_negocio',
+                    'codigo'   => 'GRUPO_JA_INATIVO',
+                    'mensagem' => 'Este grupo já está inativo.',
+                ];
+            }
+
+            $this->persistirDesativacao($slug, $gruposInativos);
+            Services::resetSingle('settings');
+
+            return [
+                'sucesso'  => true,
+                'tipo'     => 'sucesso',
+                'codigo'   => 'GRUPO_DESATIVADO',
+                'mensagem' => 'Grupo desativado com sucesso.',
+            ];
+        } catch (Throwable $erro) {
+            log_message('error', 'Falha ao desativar grupo ({tipo}).', [
+                'tipo' => $erro::class,
+            ]);
+
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'inesperado',
+                'codigo'   => 'GRUPO_DESATIVACAO_INDISPONIVEL',
+                'mensagem' => 'Não foi possível desativar o grupo. Tente novamente.',
+            ];
+        }
+    }
+
+    /**
+     * @param list<mixed> $gruposInativos
+     */
+    private function persistirDesativacao(string $slug, array $gruposInativos): void
+    {
+        if ($this->banco->transDepth !== 0 || ! $this->banco->transBegin()) {
+            throw new RuntimeException('Não foi possível iniciar a transação de reativação do grupo.');
+        }
+
+        try {
+            $novosInativos = array_values([...$gruposInativos, $slug]);
+
+            $configuracao = new ConfiguracaoGrupoModel($this->banco);
+            if (! $configuracao->atualizarListaInativos($gruposInativos, $novosInativos)) {
+                throw new RuntimeException('Os grupos inativos legados não puderam ser atualizados.');
+            }
+
+            $this->auditoria->registrar([
+                'modulo'        => 'permissoes',
+                'acao'          => 'desativar_grupo',
+                'entidade_tipo' => 'grupo',
+                'entidade_id'   => $this->identificadorParaAuditoria($slug),
+                'descricao'     => 'Situação do grupo alterada de ativo para inativo.',
+                'resultado'     => 'concluida',
+            ]);
+
+            if (! $this->banco->transStatus() || ! $this->banco->transCommit()) {
+                throw new RuntimeException('Falha ao confirmar a transação de desativação do grupo.');
+            }
+        } catch (Throwable $erro) {
+            $this->banco->transRollback();
+            $this->banco->resetTransStatus();
+            throw $erro;
+        }
+    }
+
+    /**
      * Reativa um grupo previamente inativado, registrando o evento na auditoria centralizada.
      *
      * @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string}
@@ -889,7 +998,7 @@ class PermissaoService
                 static fn (mixed $item): bool => ! is_scalar($item) || trim((string) $item) !== $slug,
             );
             $configuracao = new ConfiguracaoGrupoModel($this->banco);
-            if (! $configuracao->atualizarInativos($inativosLegados, array_values($restantes))) {
+            if (! $configuracao->atualizarListaInativos($inativosLegados, array_values($restantes))) {
                 throw new RuntimeException('Os grupos inativos legados não puderam ser atualizados.');
             }
 

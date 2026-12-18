@@ -72,6 +72,16 @@ $(document).ready(function () {
             <i class="mdi ${icone}" aria-hidden="true"></i>
         </a>`;
     }
+    
+    function botaoAcaoModal(titulo, classeCor, icone, ariaLabel, modalId) {
+    return `<span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" title="${escapeHtml(titulo)}">
+        <button type="button" class="btn btn-inverse-${classeCor} button-trans-${classeCor} btn-icon"
+            data-bs-toggle="modal" data-bs-target="#${escapeHtml(modalId)}"
+            aria-label="${escapeHtml(ariaLabel)}">
+            <i class="mdi ${icone}" aria-hidden="true"></i>
+        </button>
+    </span>`;
+}
 
     function botaoAcaoDesativado(titulo, classeCor, icone, ariaLabel) {
         return `<span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" title="${escapeHtml(titulo)}">
@@ -106,6 +116,7 @@ $(document).ready(function () {
 
     var situacao = $tabela.data('situacao') || 'ativos';
     var urlReativar = $tabela.data('url-reativar') || '';
+    var urlDesativar = $tabela.data('url-desativar') || '';
     var podeEditarGrupo = $tabela.data('pode-editar-grupo') === true;
     var podeDesativarGrupo = $tabela.data('pode-desativar-grupo') === true;
     var podeAdministrarAcessos = $tabela.data('pode-administrar-acessos') === true;
@@ -195,7 +206,9 @@ $(document).ready(function () {
                     var botoes = [
                         podeEditarGrupo ? linkAcao('Editar grupo', 'success', 'mdi-pencil', 'Editar grupo ' + nome, row.destinos?.editar) : '',
                         podeAdministrarAcessos ? linkAcao('Ver integrantes', 'info', 'mdi-account-group', 'Ver integrantes do grupo ' + nome, row.destinos?.integrantes) : '',
-                        podeDesativarGrupo ? botaoAcaoDesativado('Bloquear grupo', 'warning', 'mdi-lock-outline', 'Bloquear grupo ' + nome) : '',
+                        podeDesativarGrupo
+                        ? botaoAcaoModal('Desativar grupo', 'warning', 'mdi-lock-outline', 'Desativar grupo ' + nome, 'modal-desativar-grupo')
+                        : '',
                         podeDesativarGrupo ? botaoAcaoDesativado('Excluir grupo', 'danger', 'mdi-delete-outline', 'Excluir grupo ' + nome) : ''
                     ].join('');
 
@@ -234,6 +247,11 @@ $(document).ready(function () {
     var $alertaSucesso = $('#alerta-sucesso-grupos');
     var $alertaErroReativar = $('#alerta-erro-reativar-grupo');
     var $btnConfirmarReativacao = $('#btn-confirmar-reativacao-grupo');
+    
+    var grupoParaDesativar = { identificador: '' };
+    var $modalDesativar = $('#modal-desativar-grupo');
+    var $alertaErroDesativar = $('#alerta-erro-desativar-grupo');
+    var $btnConfirmarDesativacao = $('#btn-confirmar-desativacao-grupo');
 
     $tabela.on('click', '.btn-reativar-grupo', function () {
         var $btn = $(this);
@@ -241,6 +259,14 @@ $(document).ready(function () {
         $('#reativar-nome-grupo').text($btn.data('nome') || grupoParaReativar.identificador);
         $('#reativar-descricao-grupo').text($btn.data('descricao') || 'Sem descrição');
         $alertaErroReativar.addClass('d-none').text('');
+    });
+    
+    $tabela.on('click', 'button[data-bs-target="#modal-desativar-grupo"]', function () {
+        var row = dt.row($(this).closest('tr')).data() || {};
+        grupoParaDesativar.identificador = String(row.identificador || '');
+        $('#desativar-nome-grupo').text(row.nome || grupoParaDesativar.identificador);
+        $('#desativar-descricao-grupo').text(row.descricao || 'Sem descrição');
+        $alertaErroDesativar.addClass('d-none').text('');
     });
 
     function atualizarCsrf(resposta) {
@@ -257,6 +283,48 @@ $(document).ready(function () {
                 .prop('defaultValue', hash);
         }
     }
+    
+    $btnConfirmarDesativacao.on('click', function () {
+        if (!grupoParaDesativar.identificador || !urlDesativar) return;
+
+        var url = urlDesativar.replace(marcadorGrupo, encodeURIComponent(grupoParaDesativar.identificador));
+        var csrfHash = $('meta[name="X-CSRF-TOKEN"]').attr('content') || '';
+
+        $btnConfirmarDesativacao.prop('disabled', true);
+        $alertaErroDesativar.addClass('d-none').text('');
+
+        $.ajax({
+            url: url,
+            method: 'POST',
+            headers: {
+                'X-CSRF-TOKEN': csrfHash
+            },
+            dataType: 'json',
+            success: function (resp) {
+                atualizarCsrf(resp);
+                if (resp && resp.sucesso) {
+                    var modalInstancia = bootstrap.Modal.getInstance($modalDesativar[0]);
+                    if (modalInstancia) modalInstancia.hide();
+                    $alertaSucesso.text(resp.mensagem || 'Grupo desativado com sucesso.').removeClass('d-none');
+                    dt.ajax.reload(function () {
+                        if (dt.page() > 0 && dt.data().length === 0) {
+                            dt.page('previous').draw('page');
+                        }
+                    }, false);
+                    return;
+                }
+                $alertaErroDesativar.text(resp?.mensagem || 'Não foi possível desativar o grupo.').removeClass('d-none');
+            },
+            error: function (xhr) {
+                atualizarCsrf(xhr.responseJSON || {});
+                var msg = xhr?.responseJSON?.mensagem || 'Não foi possível desativar o grupo. Tente novamente.';
+                $alertaErroDesativar.text(msg).removeClass('d-none');
+            },
+            complete: function () {
+                $btnConfirmarDesativacao.prop('disabled', false);
+            }
+        });
+    });
 
     $btnConfirmarReativacao.on('click', function () {
         if (!grupoParaReativar.identificador || !urlReativar) return;

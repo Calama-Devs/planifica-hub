@@ -43,6 +43,7 @@ class PermissaoController extends BaseController
             'situacao'               => $situacao,
             'urlListar'              => url_to('permissoes.grupos.listar'),
             'urlReativar'            => url_to('permissoes.grupos.reativar', '999999999'),
+            'urlDesativar'           => url_to('permissoes.grupos.desativar', '999999999'),
             'podeConsultarGrupo'     => $podeConsultarGrupo,
             'podeEditarGrupo'        => $podeEditarGrupo,
             'podeDesativarGrupo'     => $podeDesativarGrupo,
@@ -212,6 +213,32 @@ class PermissaoController extends BaseController
         }
 
         $resultado = $this->permissaoService->reativarGrupo($slug, (int) auth()->id());
+
+        $statusFalha = match ($resultado['tipo']) {
+            'permissao'      => 403,
+            'nao_encontrado' => 404,
+            'validacao', 'regra_negocio' => 422,
+            default          => 500,
+        };
+
+        return $this->responderOperacaoAdministrativa($resultado, $statusFalha);
+    }
+
+    public function desativarGrupo(string $identificador): ResponseInterface
+    {
+        $slug   = trim(rawurldecode($identificador));
+        $regras = ['identificador' => 'required|string|max_length[255]|regex_match[/\A[a-zA-Z0-9._-]+\z/]'];
+
+        if (! $this->validateData(['identificador' => $slug], $regras)) {
+            return $this->responderOperacaoAdministrativa([
+                'sucesso'  => false,
+                'tipo'     => 'validacao',
+                'codigo'   => 'GRUPO_IDENTIFICADOR_INVALIDO',
+                'mensagem' => 'Identificador de grupo inválido.',
+            ], 422);
+        }
+
+        $resultado = $this->permissaoService->desativarGrupo($slug);
 
         $statusFalha = match ($resultado['tipo']) {
             'permissao'      => 403,

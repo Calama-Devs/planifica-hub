@@ -17,12 +17,39 @@ class ConfiguracaoGrupoModel extends Model
      * @param array<mixed> $anteriores
      * @param list<mixed>  $atuais
      */
-    public function atualizarInativos(array $anteriores, array $atuais): bool
+    public function atualizarListaInativos(array $anteriores, array $atuais): bool
     {
         $configuracao = config(Settings::class);
         $grupo = $configuracao->database['group'];
         if ($grupo !== null && db_connect($grupo) !== $this->db) {
             return false;
+        }
+
+        $tabela = $configuracao->database['table'];
+        $agora  = date('Y-m-d H:i:s');
+
+        $existe = $this->builder($tabela)
+            ->where('class', AuthGroups::class)
+            ->where('key', 'gruposInativos')
+            ->where('context', null)
+            ->countAllResults() > 0;
+
+        if (! $existe) {
+            if ($anteriores !== []) {
+                return false;
+            }
+
+            $inserido = $this->builder($tabela)->insert([
+                'class'      => AuthGroups::class,
+                'key'        => 'gruposInativos',
+                'value'      => serialize($atuais),
+                'type'       => 'array',
+                'context'    => null,
+                'created_at' => $agora,
+                'updated_at' => $agora,
+            ]);
+
+            return $inserido !== false && $this->db->affectedRows() === 1;
         }
 
         // Compara com o valor lido para não sobrescrever outra reativação concorrente.
