@@ -30,7 +30,9 @@ class ConviteService
 
     public function contarPendentes(): int
     {
-        return (int) model(ConviteModel::class, false)->where('status', 'pendente')->countAllResults();
+        return (int) model(ConviteModel::class, false)
+            ->filtrarPorSituacao('pendente', date('Y-m-d H:i:s'))
+            ->countAllResults();
     }
 
     /**
@@ -41,7 +43,7 @@ class ConviteService
      *         id: int, email: string, grupos: list<string>,
      *         status: string, expira_em: string, emitido_em: string,
      *         total_reenvios: int, ultimo_reenvio_em: string|null,
-     *         em_intervalo: bool, minutos_restantes: int, pode_reenviar: bool
+     *         em_intervalo: bool, segundos_restantes: int, pode_reenviar: bool
      *     }>
      * }
      */
@@ -55,32 +57,33 @@ class ConviteService
         $limite   = max(1, min($limite, 100));
         $pesquisa = trim($pesquisa);
 
-        $modeloTotal = model(ConviteModel::class, false);
-        if ($situacao !== '') {
-            $modeloTotal->where('status', $situacao);
-        }
-        $total = $modeloTotal->countAllResults();
+        $agora = date('Y-m-d H:i:s');
+        // recordsTotal do DataTables: todos os convites, sem situação nem pesquisa.
+        $total = model(ConviteModel::class, false)->countAllResults();
 
-        $modeloFiltrado = model(ConviteModel::class, false);
-        if ($situacao !== '') {
-            $modeloFiltrado->where('status', $situacao);
-        }
+        $modeloFiltrado = model(ConviteModel::class, false)->filtrarPorSituacao($situacao, $agora);
         if ($pesquisa !== '') {
             $modeloFiltrado->like('email', $pesquisa);
         }
 
-        $filtrados = $pesquisa === '' ? $total : $modeloFiltrado->countAllResults(false);
+        $filtrados = $modeloFiltrado->countAllResults(false);
 
         $registros = $modeloFiltrado
             ->select('id, email, grupos, status, expira_em, created_at, total_reenvios, ultimo_reenvio_em')
-            ->orderBy('created_at', 'DESC')
+            // Mesma data exibida como "Emitido em": o último reenvio, ou a criação se nunca houve reenvio.
+            ->orderBy('COALESCE(ultimo_reenvio_em, created_at)', 'DESC', false)
+            ->orderBy('id', 'DESC')
             ->findAll($limite, $inicio);
 
         $configGrupos = config(AuthGroups::class)->groups;
         $usuario      = auth()->user();
         $podeReenviar = $usuario !== null && $usuario->can('contas.criar');
 
-        $convites = array_map(function (array $convite) use ($configGrupos, $podeReenviar): array {
+        $convites = array_map(function (array $convite) use ($configGrupos, $podeReenviar, $agora): array {
+            // O prazo vencido define a situação exibida, mesmo que o registro ainda esteja como pendente.
+            $vencido = strtotime((string) $convite['expira_em']) <= strtotime($agora);
+            $status  = $convite['status'] === 'pendente' && $vencido ? 'expirado' : (string) $convite['status'];
+
             $grupos = [];
             if (! empty($convite['grupos'])) {
                 $slugs = json_decode((string) $convite['grupos'], true);
@@ -91,29 +94,23 @@ class ConviteService
                 }
             }
 
-            $segundosDesdeReenvio = $convite['ultimo_reenvio_em'] !== null
-                ? time() - strtotime((string) $convite['ultimo_reenvio_em'])
-                : PHP_INT_MAX;
-            $emIntervalo      = $segundosDesdeReenvio < self::INTERVALO_MINIMO_REENVIO_MINUTOS * 60;
-            $minutosRestantes = $emIntervalo
-                ? (int) ceil((self::INTERVALO_MINIMO_REENVIO_MINUTOS * 60 - $segundosDesdeReenvio) / 60)
-                : 0;
+            $segundosRestantes = $this->segundosParaNovoReenvio($convite['ultimo_reenvio_em']);
 
             return [
                 'id'                => (int)    $convite['id'],
                 'email'             => (string) $convite['email'],
                 'grupos'            => $grupos,
-                'status'            => (string) $convite['status'],
+                'status'            => $status,
                 'expira_em'         => (string) $convite['expira_em'],
-                'emitido_em'        => (string) $convite['created_at'],
+                'emitido_em'        => (string) ($convite['ultimo_reenvio_em'] ?? $convite['created_at']),
                 'total_reenvios'    => (int)    $convite['total_reenvios'],
                 'ultimo_reenvio_em' => $convite['ultimo_reenvio_em'],
-                'em_intervalo'      => $emIntervalo,
-                'minutos_restantes' => $minutosRestantes,
+                'em_intervalo'       => $segundosRestantes > 0,
+                'segundos_restantes' => $segundosRestantes,
+                // Durante o intervalo o botão continua visível, mas desativado; o reenvio é recusado no servidor.
                 'pode_reenviar'     => $podeReenviar
-                    && in_array($convite['status'], ['pendente', 'expirado'], true)
-                    && (int) $convite['total_reenvios'] < self::LIMITE_REENVIOS
-                    && ! $emIntervalo,
+                    && in_array($status, ['pendente', 'expirado'], true)
+                    && (int) $convite['total_reenvios'] < self::LIMITE_REENVIOS,
             ];
         }, $registros);
 
@@ -157,6 +154,15 @@ class ConviteService
             ];
         }
 
+        if (auth()->getProvider()->findByCredentials(['email' => (string) $convite['email']]) !== null) {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'regra_negocio',
+                'codigo'   => 'CONVITE_CONTA_EXISTENTE',
+                'mensagem' => 'Este e-mail já possui cadastro concluído.',
+            ];
+        }
+
         if ((int) $convite['total_reenvios'] >= self::LIMITE_REENVIOS) {
             return [
                 'sucesso'  => false,
@@ -166,19 +172,14 @@ class ConviteService
             ];
         }
 
-        if ($convite['ultimo_reenvio_em'] !== null) {
-            $segundosDecorridos = time() - strtotime((string) $convite['ultimo_reenvio_em']);
-            if ($segundosDecorridos < self::INTERVALO_MINIMO_REENVIO_MINUTOS * 60) {
-                $minutosRestantes = (int) ceil(
-                    (self::INTERVALO_MINIMO_REENVIO_MINUTOS * 60 - $segundosDecorridos) / 60
-                );
-                return [
-                    'sucesso'  => false,
-                    'tipo'     => 'regra_negocio',
-                    'codigo'   => 'CONVITE_INTERVALO',
-                    'mensagem' => "Aguarde {$minutosRestantes} min antes de reenviar novamente.",
-                ];
-            }
+        $segundosRestantes = $this->segundosParaNovoReenvio($convite['ultimo_reenvio_em']);
+        if ($segundosRestantes > 0) {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'regra_negocio',
+                'codigo'   => 'CONVITE_INTERVALO',
+                'mensagem' => $this->mensagemIntervaloReenvio($segundosRestantes),
+            ];
         }
 
         $grupos = [];
@@ -199,8 +200,7 @@ class ConviteService
             self::VALIDADE_CONVITE_MINUTOS,
             $gruposResolvidos,
             'reenviar_convite',
-            $conviteId,
-            (int) $convite['total_reenvios']
+            $conviteId
         );
     }
 
@@ -461,8 +461,7 @@ class ConviteService
         int $validadeMinutos,
         array $grupos,
         string $acao = 'emitir_convite',
-        ?int $conviteAnteriorId = null,
-        int $totalReenviosAnterior = 0
+        ?int $conviteAnteriorId = null
     ): array {
         $configuracaoEmail = config(EmailConfig::class);
         $remetenteEmail    = trim($configuracaoEmail->fromEmail);
@@ -496,7 +495,7 @@ class ConviteService
                 $sufixoBloqueio   = $db->DBDriver === 'MySQLi' ? ' FOR UPDATE' : '';
                 $tabelaConvites   = $db->protectIdentifiers($db->prefixTable('convites'));
                 $conviteBloqueado = $db->query(
-                    'SELECT total_reenvios, ultimo_reenvio_em, status FROM '
+                    'SELECT total_reenvios, ultimo_reenvio_em, status, expira_em FROM '
                     . $tabelaConvites . ' WHERE id = ?' . $sufixoBloqueio,
                     [$conviteAnteriorId]
                 )->getRowArray();
@@ -526,21 +525,16 @@ class ConviteService
                     ];
                 }
 
-                if ($conviteBloqueado['ultimo_reenvio_em'] !== null) {
-                    $segundosDecorridos = time() - strtotime((string) $conviteBloqueado['ultimo_reenvio_em']);
-                    if ($segundosDecorridos < self::INTERVALO_MINIMO_REENVIO_MINUTOS * 60) {
-                        $minutosRestantes = (int) ceil(
-                            (self::INTERVALO_MINIMO_REENVIO_MINUTOS * 60 - $segundosDecorridos) / 60
-                        );
-                        $db->transRollback();
+                $segundosRestantes = $this->segundosParaNovoReenvio($conviteBloqueado['ultimo_reenvio_em']);
+                if ($segundosRestantes > 0) {
+                    $db->transRollback();
 
-                        return [
-                            'sucesso'  => false,
-                            'tipo'     => 'regra_negocio',
-                            'codigo'   => 'CONVITE_INTERVALO',
-                            'mensagem' => "Aguarde {$minutosRestantes} min antes de reenviar novamente.",
-                        ];
-                    }
+                    return [
+                        'sucesso'  => false,
+                        'tipo'     => 'regra_negocio',
+                        'codigo'   => 'CONVITE_INTERVALO',
+                        'mensagem' => $this->mensagemIntervaloReenvio($segundosRestantes),
+                    ];
                 }
             }
 
@@ -548,14 +542,7 @@ class ConviteService
                 throw new \RuntimeException('Não foi possível expirar os convites anteriores.');
             }
 
-            if ($conviteAnteriorId !== null) {
-                model(ConviteModel::class, false)->update($conviteAnteriorId, [
-                    'status'         => 'expirado',
-                    'email_pendente' => null,
-                ]);
-            }
-
-            if ($convites->buscarPendenteValidoPorEmail($email, $agora) !== null) {
+            if ($convites->buscarPendenteValidoPorEmail($email, $agora, $conviteAnteriorId) !== null) {
                 $db->transRollback();
 
                 return [
@@ -566,17 +553,29 @@ class ConviteService
                 ];
             }
 
-            $conviteId = $convites->insert([
-                'emissor_id'        => $emissorId,
-                'email'             => $email,
-                'email_pendente'    => $email,
-                'token_hash'        => hash('sha256', $token),
-                'status'            => 'pendente',
-                'expira_em'         => $expiraEm,
-                'grupos'            => json_encode($grupos, JSON_THROW_ON_ERROR),
-                'total_reenvios'    => $conviteAnteriorId !== null ? (int) $conviteBloqueado['total_reenvios'] + 1 : 0,
-                'ultimo_reenvio_em' => $conviteAnteriorId !== null ? $agora : null,
-            ], true);
+            if ($conviteAnteriorId !== null) {
+                // O reenvio renova o mesmo registro: a listagem mantém uma única entrada por convite.
+                $renovado = $convites->renovarParaReenvio($conviteAnteriorId, [
+                    'email_pendente'    => $email,
+                    'token_hash'        => hash('sha256', $token),
+                    'status'            => 'pendente',
+                    'expira_em'         => $expiraEm,
+                    'grupos'            => json_encode($grupos, JSON_THROW_ON_ERROR),
+                    'total_reenvios'    => (int) $conviteBloqueado['total_reenvios'] + 1,
+                    'ultimo_reenvio_em' => $agora,
+                ]);
+                $conviteId = $renovado ? $conviteAnteriorId : false;
+            } else {
+                $conviteId = $convites->insert([
+                    'emissor_id'     => $emissorId,
+                    'email'          => $email,
+                    'email_pendente' => $email,
+                    'token_hash'     => hash('sha256', $token),
+                    'status'         => 'pendente',
+                    'expira_em'      => $expiraEm,
+                    'grupos'         => json_encode($grupos, JSON_THROW_ON_ERROR),
+                ], true);
+            }
 
             if ($conviteId === false) {
                 throw new \RuntimeException('Não foi possível preparar o convite.');
@@ -587,7 +586,9 @@ class ConviteService
                 'acao'          => $acao,
                 'entidade_tipo' => 'convite',
                 'entidade_id'   => (string) $conviteId,
-                'descricao'     => 'Convite registrado para envio.',
+                'descricao'     => $conviteAnteriorId !== null
+                    ? $this->descreverRenovacao($conviteBloqueado, $agora, $expiraEm)
+                    : 'Convite registrado para envio.',
                 'resultado'     => 'concluida',
             ]);
 
@@ -753,5 +754,51 @@ class ConviteService
         }
 
         return $grupos;
+    }
+
+    /** Segundos que faltam para o próximo reenvio ser permitido; 0 quando já é permitido. */
+    private function segundosParaNovoReenvio(?string $ultimoReenvioEm): int
+    {
+        if ($ultimoReenvioEm === null) {
+            return 0;
+        }
+
+        $decorridos = time() - (int) strtotime($ultimoReenvioEm);
+
+        return max(0, self::INTERVALO_MINIMO_REENVIO_MINUTOS * 60 - $decorridos);
+    }
+
+    /**
+     * Descrição da renovação para a auditoria: situação anterior, nova validade e número do reenvio,
+     * sem e-mail nem token.
+     *
+     * @param array<string, mixed> $conviteAnterior Registro lido com bloqueio antes da renovação.
+     */
+    private function descreverRenovacao(array $conviteAnterior, string $agora, string $expiraEm): string
+    {
+        $situacaoAnterior = (string) $conviteAnterior['status'];
+        $prazoVencido     = strtotime((string) $conviteAnterior['expira_em']) <= strtotime($agora);
+        if ($situacaoAnterior === 'pendente' && $prazoVencido) {
+            $situacaoAnterior = 'pendente com prazo vencido';
+        }
+
+        return sprintf(
+            'Convite renovado: situação alterada de %s para pendente, validade até %s, reenvio %d de %d.',
+            $situacaoAnterior,
+            date('d/m/Y H:i', (int) strtotime($expiraEm)),
+            (int) $conviteAnterior['total_reenvios'] + 1,
+            self::LIMITE_REENVIOS
+        );
+    }
+
+    /**
+     * Mensagem de espera no mesmo formato das demais do sistema: motivo e tempo por extenso.
+     */
+    private function mensagemIntervaloReenvio(int $segundosRestantes): string
+    {
+        $minutos = max(1, (int) ceil($segundosRestantes / 60));
+        $espera  = $minutos . ($minutos === 1 ? ' minuto' : ' minutos');
+
+        return 'Este convite foi reenviado recentemente. Aguarde ' . $espera . ' para reenviar novamente.';
     }
 }

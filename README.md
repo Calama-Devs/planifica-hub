@@ -13,6 +13,12 @@ produção usa `main`.
 Consulte o [guia de execução e uso](docs/guia-operacao-local.md) para preparar o
 ambiente local, acessar as telas autenticadas e executar os testes.
 
+## Fuso horário
+
+A aplicação usa o fuso de Porto Velho (`America/Porto_Velho`, UTC-4), definido em
+`app/Config/App.php` (`appTimezone`). As datas são gravadas e exibidas nesse fuso.
+Não defina outro fuso em `app.appTimezone` no `.env`.
+
 ## Desenvolvimento local com Docker no Linux
 
 Siga o [guia de instalação e execução local com Docker no Linux](docs/ambiente/docker-linux.md).
