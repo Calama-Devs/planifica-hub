@@ -15,6 +15,8 @@ use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserIdentityModel;
 use CodeIgniter\Shield\Models\UserModel;
 use CodeIgniter\Shield\Models\RememberModel;
+use CodeIgniter\Email\Email;
+use Config\Services;
 
 final class AutenticacaoTest extends CIUnitTestCase
 {
@@ -222,6 +224,13 @@ final class AutenticacaoTest extends CIUnitTestCase
         $this->assertNull(
             model(UserIdentityModel::class)->getIdentityBySecret('magic-link', $token)
         );
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo'        => 'autenticacao',
+            'acao'          => 'invalidar_link_acesso',
+            'entidade_tipo' => 'conta',
+            'entidade_id'   => (string) $usuario->id,
+            'resultado'     => 'concluida',
+        ]);
     }
 
     public function testPrimeiroAdministradorCriadoPelaCliPrecisaDeAtivacaoParaAcessarCatalogo(): void
@@ -510,6 +519,60 @@ final class AutenticacaoTest extends CIUnitTestCase
         );
         $this->dontSeeInDatabase('auth_identities', ['type' => 'magic-link-reset', 'secret' => $token]);
         $this->seeInDatabase('auth_identities', ['type' => 'magic-link', 'secret' => 'token-login-nativo']);
+        $this->seeInDatabase('eventos_auditoria', [
+            'usuario_id'    => null,
+            'modulo'        => 'autenticacao',
+            'acao'          => 'usar_link_redefinicao_senha',
+            'entidade_tipo' => 'conta',
+            'entidade_id'   => (string) $usuario->id,
+            'resultado'     => 'concluida',
+        ]);
+    }
+
+    public function testSolicitacaoDeRecuperacaoGravaTokenEAuditoriaJuntos(): void
+    {
+        $usuario = $this->criarUsuario();
+        $this->db->table('users')->where('id', $usuario->id)->update(['active' => 1]);
+        $this->simularEnvioDeEmail(true);
+
+        $this->enviarFormulario('recuperar-senha', ['email' => 'teste@example.com'])
+            ->assertRedirectTo('/recuperar-senha/enviado');
+
+        $this->seeInDatabase('auth_identities', ['user_id' => $usuario->id, 'type' => 'magic-link-reset']);
+        $this->seeInDatabase('eventos_auditoria', [
+            'usuario_id'    => null,
+            'modulo'        => 'autenticacao',
+            'acao'          => 'solicitar_redefinicao_senha',
+            'entidade_tipo' => 'conta',
+            'entidade_id'   => (string) $usuario->id,
+            'resultado'     => 'concluida',
+        ]);
+    }
+
+    public function testFalhaNoEnvioDaRecuperacaoNaoDeixaTokenNemEvento(): void
+    {
+        $usuario = $this->criarUsuario();
+        $this->db->table('users')->where('id', $usuario->id)->update(['active' => 1]);
+        $this->simularEnvioDeEmail(false);
+
+        $this->enviarFormulario('recuperar-senha', ['email' => 'teste@example.com'])
+            ->assertRedirectTo('/recuperar-senha/enviado');
+
+        $this->dontSeeInDatabase('auth_identities', ['user_id' => $usuario->id, 'type' => 'magic-link-reset']);
+        $this->seeNumRecords(0, 'eventos_auditoria', []);
+    }
+
+    private function simularEnvioDeEmail(bool $enviado): void
+    {
+        $email = $this->createMock(Email::class);
+
+        foreach (['setMailType', 'setFrom', 'setTo', 'setSubject', 'setMessage', 'clear'] as $metodo) {
+            $email->method($metodo)->willReturnSelf();
+        }
+
+        $email->method('send')->willReturn($enviado);
+
+        Services::injectMock('email', $email);
     }
 
     public function testRecusaTokenInvalidoExpiradoOuReutilizado(): void
@@ -815,7 +878,7 @@ final class AutenticacaoTest extends CIUnitTestCase
             'usuario_id'    => null,
             'modulo'        => 'autenticacao',
             'acao'          => 'redefinir_senha',
-            'entidade_tipo' => 'usuario',
+            'entidade_tipo' => 'conta',
             'entidade_id'   => (string) $usuario->id,
             'resultado'     => 'concluida',
         ]);

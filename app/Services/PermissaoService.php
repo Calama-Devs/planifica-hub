@@ -264,7 +264,8 @@ class PermissaoService
             }
         }
 
-        $novasPermissoes = null;
+        $novasPermissoes  = null;
+        $permissoesAtuais = [];
         if ($permissaoRecebida !== null) {
             if ($identificador === 'superadmin') {
                 $erros['permissoes'] = 'As permissões do grupo superadmin não podem ser alteradas.';
@@ -287,6 +288,17 @@ class PermissaoService
                 'codigo'   => 'GRUPO_DADOS_INVALIDOS',
                 'mensagem' => 'Revise os dados informados.',
                 'erros'    => $erros,
+            ];
+        }
+
+        $mudancas = $this->descreverMudancasDoGrupo($grupoAtual, $alteracoes, $permissoesAtuais, $novasPermissoes);
+        if ($mudancas === []) {
+            // Nada mudou de fato: não há escrita a confirmar nem evento a registrar.
+            return [
+                'sucesso'  => true,
+                'tipo'     => 'sucesso',
+                'codigo'   => 'GRUPO_ATUALIZADO',
+                'mensagem' => 'Grupo atualizado com sucesso.',
             ];
         }
 
@@ -346,7 +358,12 @@ class PermissaoService
                 'acao'          => 'editar_grupo',
                 'entidade_tipo' => 'grupo',
                 'entidade_id'   => $this->identificadorParaAuditoria($identificador),
-                'descricao'     => sprintf('Grupo %s (%s) atualizado.', $nomeFinal, $identificador),
+                'descricao'     => sprintf(
+                    'Grupo %s (%s) atualizado: %s.',
+                    $nomeFinal,
+                    $identificador,
+                    implode('; ', $mudancas)
+                ),
                 'resultado'     => 'concluida',
             ]);
 
@@ -445,14 +462,6 @@ class PermissaoService
                 'total'     => count($todos),
                 'filtrados' => count($filtrados),
             ];
-
-            $this->auditoria->registrar([
-                'modulo'        => 'permissoes',
-                'acao'          => 'listar_grupos',
-                'entidade_tipo' => 'grupo',
-                'descricao'     => 'Listagem de grupos consultada.',
-                'resultado'     => 'concluida',
-            ]);
 
             return $resultado;
         } catch (Throwable $erro) {
@@ -572,19 +581,7 @@ class PermissaoService
      */
     public function sincronizarCatalogo(): array
     {
-        $permissoesCodigo = config(AuthGroups::class)->permissions;
-
-        foreach ($permissoesCodigo as $identificador => $descricao) {
-            $existente = $this->permissaoModel->withDeleted()->buscarPorIdentificador($identificador);
-
-            if ($existente === null) {
-                $this->permissaoModel->insert([
-                    'identificador' => $identificador,
-                    'descricao'     => $descricao,
-                    'origem'        => 'sistema',
-                ]);
-            }
-        }
+        $this->registrarPermissoesNativasAusentes(config(AuthGroups::class)->permissions);
 
         $settings = setting();
         if (is_object($settings)) {
@@ -694,15 +691,6 @@ class PermissaoService
 
                 $grupo['categorias_permissoes'] = $categorias;
 
-                $this->auditoria->registrar([
-                    'modulo'        => 'permissoes',
-                    'acao'          => 'consultar_grupo',
-                    'entidade_tipo' => 'grupo',
-                    'entidade_id'   => $this->identificadorParaAuditoria($identificador),
-                    'descricao'     => 'Grupo consultado.',
-                    'resultado'     => 'concluida',
-                ]);
-
                 return $grupo;
             }
 
@@ -767,6 +755,73 @@ class PermissaoService
         throw new AuthorizationException('Consulta de grupos não autorizada.');
     }
 
+    /**
+     * Cadastra no catálogo as permissões do código que ainda não estão na tabela, com um evento
+     * por permissão na mesma transação. Sem ausentes, não há escrita nem evento.
+     *
+     * @param array<string, string> $permissoesCodigo
+     */
+    private function registrarPermissoesNativasAusentes(array $permissoesCodigo): void
+    {
+        $ausentes = [];
+        foreach ($permissoesCodigo as $identificador => $descricao) {
+            if ($this->permissaoModel->withDeleted()->buscarPorIdentificador($identificador) === null) {
+                $ausentes[$identificador] = $descricao;
+            }
+        }
+
+        if ($ausentes === []) {
+            return;
+        }
+
+        $profundidade = $this->banco->transDepth;
+        if (! $this->banco->transBegin()) {
+            throw new RuntimeException('Não foi possível iniciar a transação do catálogo.');
+        }
+
+        try {
+            $eventos = [];
+            foreach ($ausentes as $identificador => $descricao) {
+                $inserido = $this->permissaoModel->insert([
+                    'identificador' => $identificador,
+                    'descricao'     => $descricao,
+                    'origem'        => 'sistema',
+                ]);
+
+                if ($inserido === false) {
+                    throw new RuntimeException('Permissão nativa não registrada no catálogo.');
+                }
+
+                $eventos[] = [
+                    'modulo'        => 'permissoes',
+                    'acao'          => 'registrar_permissao_nativa',
+                    'entidade_tipo' => 'permissao',
+                    'entidade_id'   => $this->identificadorParaAuditoria((string) $identificador),
+                    'descricao'     => sprintf(
+                        'Permissão nativa %s registrada automaticamente no catálogo a partir do código.',
+                        $identificador
+                    ),
+                    'resultado'     => 'concluida',
+                ];
+            }
+
+            $this->auditoria->registrarVarios($eventos);
+
+            if ($this->banco->transStatus() === false || ! $this->banco->transCommit()) {
+                throw new RuntimeException('Falha ao confirmar o catálogo de permissões.');
+            }
+        } catch (Throwable $erro) {
+            $this->banco->transRollback();
+            if ($profundidade === 0) {
+                $this->banco->resetTransStatus();
+            }
+            throw $erro;
+        }
+    }
+
+    /**
+     * Leituras não geram evento de auditoria: a falha técnica de uma consulta vai só para o log.
+     */
     private function registrarErroConsulta(
         string $acao,
         ?string $identificador,
@@ -777,23 +832,48 @@ class PermissaoService
             'Falha na consulta de grupos ({acao}, {tipo}).',
             ['acao' => $acao, 'tipo' => $erro::class]
         );
+    }
 
-        try {
-            $this->auditoria->registrar([
-                'modulo'        => 'permissoes',
-                'acao'          => $acao,
-                'entidade_tipo' => 'grupo',
-                'entidade_id'   => $this->identificadorParaAuditoria($identificador),
-                'descricao'     => 'Falha técnica ao consultar grupos.',
-                'resultado'     => 'erro',
-            ]);
-        } catch (Throwable $erroAuditoria) {
-            log_message(
-                'error',
-                'Falha ao registrar auditoria da consulta de grupos ({tipo}).',
-                ['tipo' => $erroAuditoria::class]
-            );
+    /**
+     * Compara o estado persistido com o novo e descreve só o que mudou de fato.
+     *
+     * @param array<string, mixed> $grupoAtual
+     * @param array<string, string> $alteracoes
+     * @param list<string> $permissoesAtuais
+     * @param list<string>|null $novasPermissoes
+     *
+     * @return list<string>
+     */
+    private function descreverMudancasDoGrupo(
+        array $grupoAtual,
+        array $alteracoes,
+        array $permissoesAtuais,
+        ?array $novasPermissoes
+    ): array {
+        $mudancas = [];
+
+        $nomeAtual = (string) ($grupoAtual['title'] ?? '');
+        if (isset($alteracoes['title']) && $alteracoes['title'] !== $nomeAtual) {
+            $mudancas[] = sprintf('nome de "%s" para "%s"', $nomeAtual, $alteracoes['title']);
         }
+
+        $descricaoAtual = (string) ($grupoAtual['description'] ?? '');
+        if (isset($alteracoes['description']) && $alteracoes['description'] !== $descricaoAtual) {
+            $mudancas[] = sprintf('descrição de "%s" para "%s"', $descricaoAtual, $alteracoes['description']);
+        }
+
+        if ($novasPermissoes !== null) {
+            $antes  = array_values(array_unique($permissoesAtuais));
+            $depois = array_values(array_unique($novasPermissoes));
+            sort($antes);
+            sort($depois);
+
+            if ($antes !== $depois) {
+                $mudancas[] = sprintf('permissões de [%s] para [%s]', implode(', ', $antes), implode(', ', $depois));
+            }
+        }
+
+        return $mudancas;
     }
 
     private function identificadorParaAuditoria(?string $identificador): ?string

@@ -29,6 +29,9 @@ final class PermissionRotasTest extends CIUnitTestCase
     protected function tearDown(): void
     {
         $_SESSION = [];
+        $this->db->query('DROP TRIGGER IF EXISTS falha_auditoria_acessos');
+        // A migration da auditoria bloqueia o rollback enquanto houver eventos gravados.
+        $this->db->table('eventos_auditoria')->emptyTable();
         parent::tearDown();
     }
 
@@ -385,5 +388,76 @@ final class PermissionRotasTest extends CIUnitTestCase
         $alvoRecarregado = auth()->getProvider()->findById($alvo->id);
         $this->assertSame(['user'], $alvoRecarregado->getGroups());
         $this->assertNotContains('gerenciar.horarios', $alvoRecarregado->getPermissions());
+    }
+
+    public function testAlteracaoDeGruposEPermissoesRegistraAuditoria(): void
+    {
+        $superadmin = $this->criarConta('super.auditoria.acessos', 'superadmin');
+        $alvo = $this->criarConta('alvo.auditoria.acessos', 'user');
+        $this->limparSessao();
+
+        $this->actingAs($superadmin)
+            ->withSession()
+            ->withHeaders(['X-CSRF-TOKEN' => csrf_hash()])
+            ->withBodyFormat('json')
+            ->post("admin/permissoes-v2/usuarios/{$alvo->id}/grupos-permissoes", [
+                'grupos'     => ['horarios', 'user'],
+                'permissoes' => ['contas.consultar'],
+            ])
+            ->assertStatus(200);
+
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo'        => 'permissoes',
+            'acao'          => 'alterar_grupos_conta',
+            'entidade_tipo' => 'conta',
+            'entidade_id'   => (string) $alvo->id,
+            'usuario_id'    => $superadmin->id,
+            'descricao'     => 'Grupos alterados de [user] para [horarios, user].',
+            'resultado'     => 'concluida',
+        ]);
+        $this->seeInDatabase('eventos_auditoria', [
+            'acao'        => 'alterar_permissoes_conta',
+            'entidade_id' => (string) $alvo->id,
+            'descricao'   => 'Permissões avulsas alteradas de [] para [contas.consultar].',
+        ]);
+    }
+
+    public function testAlteracaoSemMudancaNaoGeraEvento(): void
+    {
+        $admin = $this->criarConta('admin.sem.mudanca', 'admin');
+        $alvo = $this->criarConta('alvo.sem.mudanca', 'user');
+        $this->limparSessao();
+
+        $this->actingAs($admin)
+            ->withSession()
+            ->withHeaders(['X-CSRF-TOKEN' => csrf_hash()])
+            ->withBodyFormat('json')
+            ->post("admin/permissoes-v2/usuarios/{$alvo->id}/grupos", ['grupos' => ['user']])
+            ->assertStatus(200);
+
+        $this->seeNumRecords(0, 'eventos_auditoria', []);
+    }
+
+    public function testFalhaNaAuditoriaDesfazAAlteracaoDeGrupos(): void
+    {
+        $admin = $this->criarConta('admin.falha.auditoria', 'admin');
+        $alvo = $this->criarConta('alvo.falha.auditoria', 'user');
+        $this->limparSessao();
+
+        $tabela = $this->db->escapeIdentifiers($this->db->prefixTable('eventos_auditoria'));
+        $this->db->query(
+            'CREATE TRIGGER falha_auditoria_acessos BEFORE INSERT ON ' . $tabela
+            . " BEGIN SELECT RAISE(ABORT, 'falha de auditoria'); END",
+        );
+
+        $resposta = $this->actingAs($admin)
+            ->withSession()
+            ->withHeaders(['X-CSRF-TOKEN' => csrf_hash()])
+            ->withBodyFormat('json')
+            ->post("admin/permissoes-v2/usuarios/{$alvo->id}/grupos", ['grupos' => ['horarios']]);
+
+        $resposta->assertStatus(500);
+        $resposta->assertJSONFragment(['sucesso' => false, 'codigo' => 'ERRO_INTERNO']);
+        $this->assertSame(['user'], auth()->getProvider()->findById($alvo->id)->getGroups());
     }
 }

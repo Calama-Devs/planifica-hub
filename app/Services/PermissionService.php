@@ -2,12 +2,74 @@
 
 namespace App\Services;
 
+use App\Models\EventoAuditoriaModel;
+use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Authorization\PermissionMatcher;
 use App\Models\GrupoUsuarioModel;
+use RuntimeException;
+use Throwable;
 
 class PermissionService
 {
+    private BaseConnection $banco;
+    private AuditoriaService $auditoria;
+
+    public function __construct(?AuditoriaService $auditoria = null, ?BaseConnection $banco = null)
+    {
+        $this->banco     = $banco ?? db_connect();
+        $this->auditoria = $auditoria ?? new AuditoriaService(new EventoAuditoriaModel($this->banco));
+    }
+
+    /**
+     * Sincroniza os grupos da conta e registra a mudança na auditoria, na mesma transação.
+     *
+     * @return array{grupos: list<string>, descartadas: array<string, string>}
+     */
+    public function atualizarGruposDoUsuario(User $alvo, array $grupos): array
+    {
+        $resultado = $this->executarAlteracaoDeAcessos($alvo, function () use ($alvo, $grupos): array {
+            return $this->syncGruposDoUsuario($alvo, $grupos);
+        });
+
+        return ['grupos' => $alvo->getGroups(), 'descartadas' => $resultado];
+    }
+
+    /**
+     * Sincroniza as permissões avulsas da conta e registra a mudança na auditoria, na mesma transação.
+     *
+     * @return array{permissoes: list<string>, descartadas: array<string, string>}
+     */
+    public function atualizarPermissoesDoUsuario(User $alvo, array $permissoes): array
+    {
+        $resultado = $this->executarAlteracaoDeAcessos($alvo, function () use ($alvo, $permissoes): array {
+            return $this->syncPermissoesDoUsuario($alvo, $permissoes);
+        });
+
+        return ['permissoes' => $alvo->getPermissions(), 'descartadas' => $resultado];
+    }
+
+    /**
+     * Aplica grupos e permissões juntos: ou as duas mudanças e seus eventos são confirmados, ou nada é.
+     *
+     * @return array{grupos: list<string>, permissoes: list<string>, descartadas: array<string, string>}
+     */
+    public function atualizarGruposEPermissoesDoUsuario(User $alvo, array $grupos, array $permissoes): array
+    {
+        $resultado = $this->executarAlteracaoDeAcessos($alvo, function () use ($alvo, $grupos, $permissoes): array {
+            return array_merge(
+                $this->syncGruposDoUsuario($alvo, $grupos),
+                $this->syncPermissoesDoUsuario($alvo, $permissoes),
+            );
+        });
+
+        return [
+            'grupos'      => $alvo->getGroups(),
+            'permissoes'  => $alvo->getPermissions(),
+            'descartadas' => $resultado,
+        ];
+    }
+
     public function podeGerenciarGrupo(User $operador, string $grupo): bool
     {
         return $grupo !== 'superadmin' && $operador->can("gerenciar.$grupo");
@@ -213,6 +275,100 @@ class PermissionService
 
     // ---------------------------------------------------------------------------------------------------
     // A PARTIR DESTE PONTO SÃO OS MÉTODOS PRIVADOS.
+
+    /**
+     * Executa a alteração em transação e grava um evento para cada conjunto que mudou de fato
+     * (grupos e/ou permissões avulsas). Sem mudança, nada é auditado.
+     *
+     * @param callable(): array<string, string> $alteracao Devolve as avulsas descartadas.
+     *
+     * @return array<string, string>
+     */
+    private function executarAlteracaoDeAcessos(User $alvo, callable $alteracao): array
+    {
+        $gruposAntes     = $this->ordenados($alvo->getGroups());
+        $permissoesAntes = $this->ordenados($alvo->getPermissions());
+
+        $profundidade = $this->banco->transDepth;
+        if (! $this->banco->transBegin()) {
+            throw new RuntimeException('Não foi possível iniciar a transação.');
+        }
+
+        try {
+            $descartadas = $alteracao();
+
+            $eventos = array_merge(
+                $this->eventoDeAcesso(
+                    $alvo,
+                    'alterar_grupos_conta',
+                    'Grupos alterados',
+                    $gruposAntes,
+                    $alvo->getGroups(),
+                ),
+                $this->eventoDeAcesso(
+                    $alvo,
+                    'alterar_permissoes_conta',
+                    'Permissões avulsas alteradas',
+                    $permissoesAntes,
+                    $alvo->getPermissions(),
+                ),
+            );
+            $this->auditoria->registrarVarios($eventos);
+
+            if ($this->banco->transStatus() === false || ! $this->banco->transCommit()) {
+                throw new RuntimeException('Falha na transação de grupos e permissões.');
+            }
+        } catch (Throwable $erro) {
+            $this->banco->transRollback();
+            if ($profundidade === 0) {
+                $this->banco->resetTransStatus();
+            }
+            throw $erro;
+        }
+
+        return $descartadas;
+    }
+
+    /**
+     * @param list<string> $antes
+     *
+     * @return list<array<string, string>>
+     */
+    private function eventoDeAcesso(User $alvo, string $acao, string $rotulo, array $antes, array $depois): array
+    {
+        $depois = $this->ordenados($depois);
+        if ($antes === $depois) {
+            return [];
+        }
+
+        return [[
+            'modulo'        => 'permissoes',
+            'acao'          => $acao,
+            'entidade_tipo' => 'conta',
+            'entidade_id'   => (string) $alvo->id,
+            'descricao'     => sprintf(
+                '%s de [%s] para [%s].',
+                $rotulo,
+                implode(', ', $antes),
+                implode(', ', $depois),
+            ),
+            'resultado'     => 'concluida',
+        ]];
+    }
+
+    /**
+     * @param list<string> $itens
+     *
+     * @return list<string>
+     */
+    private function ordenados(array $itens): array
+    {
+        $itens = array_values(array_unique($itens));
+        sort($itens);
+
+        return $itens;
+    }
+
     private function listarPermissoesDosGrupos(): array
     {
         $catalogo = $this->listarPermissoes();

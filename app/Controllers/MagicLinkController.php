@@ -10,6 +10,7 @@ use CodeIgniter\Shield\Authentication\Authenticators\Session;
 use CodeIgniter\Shield\Controllers\MagicLinkController as ShieldMagicLinkController;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserIdentityModel;
+use Throwable;
 
 class MagicLinkController extends ShieldMagicLinkController
 {
@@ -25,7 +26,7 @@ class MagicLinkController extends ShieldMagicLinkController
                 $usuario = $this->provider->findById($identidade->user_id);
 
                 if (! $usuario instanceof User || ! $usuario->active) {
-                    $identidades->delete($identidade->id);
+                    $this->invalidarLink($identidade->id, $identidade->user_id);
 
                     return redirect()->route('magic-link')->with('error', lang('Auth.badAttempt'));
                 }
@@ -33,5 +34,17 @@ class MagicLinkController extends ShieldMagicLinkController
         }
 
         return parent::verify();
+    }
+
+    private function invalidarLink(int|string $identidadeId, int|string $contaId): void
+    {
+        try {
+            service('estadoContaService')->invalidarLinkDeAcessoDeContaInativa($identidadeId, $contaId);
+        } catch (Throwable $erro) {
+            // O acesso continua negado; a falha fica só no log técnico.
+            log_message('error', 'Falha ao invalidar link de acesso de conta inativa ({tipo}).', [
+                'tipo' => $erro::class,
+            ]);
+        }
     }
 }

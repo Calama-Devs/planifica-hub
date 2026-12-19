@@ -56,6 +56,49 @@ class EstadoContaService
         return $this->alterarEstado($contaId, $senhaAdmin, true);
     }
 
+    /**
+     * Conta inativa não entra por link de acesso: o link é excluído junto com o evento de auditoria.
+     * Devolve false se o link já não existia.
+     */
+    public function invalidarLinkDeAcessoDeContaInativa(int|string $identidadeId, int|string $contaId): bool
+    {
+        $banco = $this->contas->obterConexao();
+
+        $profundidade = $banco->transDepth;
+        if (! $banco->transBegin()) {
+            throw new RuntimeException('Não foi possível iniciar a transação.');
+        }
+
+        try {
+            if (! $this->identidades->delete($identidadeId) || $banco->affectedRows() !== 1) {
+                $banco->transRollback();
+
+                return false;
+            }
+
+            $this->auditoria->registrar([
+                'modulo'        => 'autenticacao',
+                'acao'          => 'invalidar_link_acesso',
+                'entidade_tipo' => 'conta',
+                'entidade_id'   => (string) $contaId,
+                'descricao'     => 'Link de acesso por e-mail invalidado: a conta está inativa.',
+                'resultado'     => 'concluida',
+            ]);
+
+            if (! $banco->transStatus() || ! $banco->transCommit()) {
+                throw new RuntimeException('Não foi possível confirmar a transação.');
+            }
+        } catch (Throwable $erro) {
+            $banco->transRollback();
+            if ($profundidade === 0) {
+                $banco->resetTransStatus();
+            }
+            throw $erro;
+        }
+
+        return true;
+    }
+
     /** @return Resultado */
     private function alterarEstado(int $contaId, #[\SensitiveParameter] string $senhaAdmin, bool $ativar): array
     {

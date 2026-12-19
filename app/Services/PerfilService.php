@@ -118,7 +118,7 @@ class PerfilService
             $this->auditoria->registrar([
                 'modulo'        => 'perfil',
                 'acao'          => 'alterar_nome',
-                'entidade_tipo' => 'usuario',
+                'entidade_tipo' => 'conta',
                 'entidade_id'   => (string) $usuario->id,
                 'descricao'     => $this->descreverAlteracaoNome($usuario->nome_completo, $nome),
                 'resultado'     => 'concluida',
