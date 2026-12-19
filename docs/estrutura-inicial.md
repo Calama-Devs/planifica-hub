@@ -84,7 +84,7 @@ seguem a convenção de sufixos descrita acima.
 | GET | `/` | `Home::index`, exige autenticação e apresenta o dashboard |
 | GET | `/admin/permissoes` | Catálogo de permissões protegido por `acessos.administrar` |
 | GET | `/admin/permissoes/listar` | Exige sessão e conta ativa; operadores sem permissão recebem 403 JSON auditado; listagem server-side DataTables |
-| GET | `/admin/permissoes/grupos/{identificador}` | Exige sessão e conta ativa; exige `acessos.administrar` e registra auditoria |
+| GET | `/admin/permissoes/grupos/{identificador}` | Exige sessão e conta ativa; exige `acessos.administrar`; recusas são auditadas, consultas não |
 | GET | `/admin/acessos` | Tela de gerenciamento de usuários protegida por `acessos.administrar` |
 | GET | `/admin/acessos/listar` | Listagem de contas protegida por `acessos.administrar` |
 | GET | `/admin/contas/{id}` | `ContaController::consultar`, exige `contas.editar` no Controller e carrega nome completo e e-mail pelo identificador da rota |
