@@ -730,9 +730,9 @@ class ConviteService
     private function expirarConviteAposFalhaDeEnvio(int $conviteId, string $acao, string $descricao): void
     {
         $db = db_connect();
+        $profundidade = $db->transDepth;
 
         try {
-            $profundidade = $db->transDepth;
             if (! $db->transBegin()) {
                 throw new \RuntimeException('Não foi possível iniciar a transação.');
             }
