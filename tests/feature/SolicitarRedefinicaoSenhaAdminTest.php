@@ -379,8 +379,11 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
         'acao'        => 'solicitar_redefinicao_senha_admin',
         'usuario_id'  => $admin->id,
         'entidade_id' => (string) $alvo->id,
+        'descricao'   => 'Falha ao enviar o e-mail de redefinição de senha; o link gerado foi invalidado.',
         'resultado'   => 'erro',
         ]);
+        // A falha de envio gera um único evento de erro, gravado junto com a invalidação do token.
+        $this->seeNumRecords(1, 'eventos_auditoria', ['resultado' => 'erro']);
         $this->dontSeeInDatabase('auth_identities', [
         'user_id' => $alvo->id,
         'type'    => \App\Models\IdentidadeRecuperacaoModel::TIPO_TOKEN,

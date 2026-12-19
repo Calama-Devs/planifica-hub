@@ -78,7 +78,11 @@ Identificadores já gravados não mudam: o histórico e os filtros da tela de Au
 
 ## Efeitos fora do banco
 
-E-mails e outras integrações não são desfeitos por rollback. Quando o efeito faz parte da operação (por exemplo, enviar o link de redefinição de senha), registre o evento **antes** de disparar o efeito, ainda dentro da transação: se a auditoria falhar, nada é enviado e o token não fica válido. Se o efeito falhar depois do commit, a correção (por exemplo, expirar o convite) é uma nova escrita, com o próprio evento na mesma transação.
+E-mails e outras integrações não são desfeitos por rollback e não devem ser disparados com a transação aberta: uma chamada lenta (SMTP, API externa) seguraria locks e a conexão, e num endpoint público qualquer pessoa poderia provocar isso.
+
+1. Grave a escrita e o evento `concluida` na transação e confirme o commit. Se a auditoria falhar, o commit não acontece e o efeito não é disparado.
+2. Dispare o efeito depois do commit. Descreva o evento pelo que foi gravado ("link gerado para envio"), não pelo efeito ainda incerto.
+3. Se o efeito falhar, desfaça com uma nova escrita e o próprio evento `erro` na mesma transação (por exemplo, invalidar o link de redefinição de senha ou expirar o convite). Se essa compensação falhar, registre só no log e garanta que o dado restante expira sozinho.
 
 ## Construção do `AuditoriaService`
 
@@ -93,9 +97,9 @@ Passe a mesma conexão usada pela escrita de negócio: `new AuditoriaService(new
 | `contas` | `solicitar_troca_email` | `conta` | Administrador solicita a troca excepcional de e-mail. |
 | `contas` | `confirmar_troca_email` | `conta` | O novo endereço confirma a troca e o login é alterado. |
 | `contas` | `encerrar_troca_email` | `conta` | A solicitação termina sem troca (link expirado, conflito, e-mail inválido, dados desatualizados ou substituída). |
-| `contas` | `solicitar_redefinicao_senha_admin` | `conta` | Administrador envia link de redefinição; recusas e falhas viram eventos `recusada` e `erro` separados. |
+| `contas` | `solicitar_redefinicao_senha_admin` | `conta` | Administrador gera link de redefinição; recusas viram `recusada`, e a falha de envio invalida o link com evento `erro`. |
 | `perfil` | `alterar_nome`, `alterar_senha` | `conta` | O próprio usuário altera seus dados em Meu Perfil. |
-| `autenticacao` | `solicitar_redefinicao_senha` | `conta` | Link de recuperação gerado e enviado pela tela pública. |
+| `autenticacao` | `solicitar_redefinicao_senha` | `conta` | Link de recuperação gerado pela tela pública; a falha de envio invalida o link com evento `erro`. |
 | `autenticacao` | `usar_link_redefinicao_senha` | `conta` | Link de recuperação usado (é de uso único). |
 | `autenticacao` | `redefinir_senha` | `conta` | Senha redefinida pelo link de recuperação. |
 | `autenticacao` | `invalidar_link_acesso` | `conta` | Link de acesso por e-mail de conta inativa é invalidado. |

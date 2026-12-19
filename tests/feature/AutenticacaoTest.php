@@ -549,7 +549,30 @@ final class AutenticacaoTest extends CIUnitTestCase
         ]);
     }
 
-    public function testFalhaNoEnvioDaRecuperacaoNaoDeixaTokenNemEvento(): void
+    public function testEmailDeRecuperacaoSaiDepoisDoCommitDoTokenEDaAuditoria(): void
+    {
+        $usuario = $this->criarUsuario();
+        $this->db->table('users')->where('id', $usuario->id)->update(['active' => 1]);
+        $estadoNoEnvio = [];
+        $this->simularEnvioDeEmail(true, function () use (&$estadoNoEnvio, $usuario): bool {
+            $estadoNoEnvio = [
+                'transacao' => db_connect()->transDepth,
+                'tokens'    => $this->db->table('auth_identities')
+                    ->where(['user_id' => $usuario->id, 'type' => 'magic-link-reset'])
+                    ->countAllResults(),
+                'eventos'   => $this->db->table('eventos_auditoria')->countAllResults(),
+            ];
+
+            return true;
+        });
+
+        $this->enviarFormulario('recuperar-senha', ['email' => 'teste@example.com']);
+
+        // O SMTP não segura a transação: no envio, token e evento já estão confirmados.
+        $this->assertSame(['transacao' => 0, 'tokens' => 1, 'eventos' => 1], $estadoNoEnvio);
+    }
+
+    public function testFalhaNoEnvioDaRecuperacaoInvalidaTokenEAuditaErro(): void
     {
         $usuario = $this->criarUsuario();
         $this->db->table('users')->where('id', $usuario->id)->update(['active' => 1]);
@@ -559,10 +582,19 @@ final class AutenticacaoTest extends CIUnitTestCase
             ->assertRedirectTo('/recuperar-senha/enviado');
 
         $this->dontSeeInDatabase('auth_identities', ['user_id' => $usuario->id, 'type' => 'magic-link-reset']);
-        $this->seeNumRecords(0, 'eventos_auditoria', []);
+        $this->seeNumRecords(1, 'eventos_auditoria', ['resultado' => 'concluida']);
+        $this->seeInDatabase('eventos_auditoria', [
+            'usuario_id'    => null,
+            'modulo'        => 'autenticacao',
+            'acao'          => 'solicitar_redefinicao_senha',
+            'entidade_tipo' => 'conta',
+            'entidade_id'   => (string) $usuario->id,
+            'descricao'     => 'Falha ao enviar o e-mail de redefinição de senha; o link gerado foi invalidado.',
+            'resultado'     => 'erro',
+        ]);
     }
 
-    private function simularEnvioDeEmail(bool $enviado): void
+    private function simularEnvioDeEmail(bool $enviado, ?callable $aoEnviar = null): void
     {
         $email = $this->createMock(Email::class);
 
@@ -570,7 +602,11 @@ final class AutenticacaoTest extends CIUnitTestCase
             $email->method($metodo)->willReturnSelf();
         }
 
-        $email->method('send')->willReturn($enviado);
+        if ($aoEnviar !== null) {
+            $email->method('send')->willReturnCallback($aoEnviar);
+        } else {
+            $email->method('send')->willReturn($enviado);
+        }
 
         Services::injectMock('email', $email);
     }
