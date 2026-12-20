@@ -215,7 +215,7 @@ class PermissionController extends BaseController
         ]);
 
         return $this->erroJSON(
-            'erro_interno',
+            'inesperado',
             'ERRO_INTERNO',
             'Não foi possível atualizar os grupos e permissões do usuário.',
             500

@@ -457,7 +457,7 @@ final class PermissionRotasTest extends CIUnitTestCase
             ->post("admin/permissoes-v2/usuarios/{$alvo->id}/grupos", ['grupos' => ['horarios']]);
 
         $resposta->assertStatus(500);
-        $resposta->assertJSONFragment(['sucesso' => false, 'codigo' => 'ERRO_INTERNO']);
+        $resposta->assertJSONFragment(['sucesso' => false, 'tipo' => 'inesperado', 'codigo' => 'ERRO_INTERNO']);
         $this->assertSame(['user'], auth()->getProvider()->findById($alvo->id)->getGroups());
     }
 }
