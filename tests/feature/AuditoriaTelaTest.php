@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Services\AuditoriaService;
+use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Test\AuthenticationTesting;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
+use Config\Services;
 use Tests\Support\Traits\CriaContasTrait;
 
 /**
@@ -58,6 +60,29 @@ final class AuditoriaTelaTest extends CIUnitTestCase
         $resposta->assertStatus(403);
         $resposta->assertJSONFragment(['sucesso' => false, 'tipo' => 'permissao']);
         $this->assertStringNotContainsString('Conta desativada.', (string) $resposta->getBody());
+    }
+
+    public function testTelaRespeitaARecusaDoServiceMesmoComARotaLiberada(): void
+    {
+        $auditor = $this->criarConta('auditor.recusado', 'user', [AuditoriaService::PERMISSAO_CONSULTA]);
+        // Simula o Service recusando (ex.: filtro da rota alterado ou regra de escopo nova).
+        Services::injectMock('auditoriaService', new class extends AuditoriaService {
+            public function listarOpcoesFiltros(?User $operador): array
+            {
+                return [
+                    'sucesso'  => false,
+                    'tipo'     => 'permissao',
+                    'codigo'   => 'AUDITORIA_SEM_PERMISSAO',
+                    'mensagem' => 'Sem permissão para consultar a auditoria.',
+                ];
+            }
+        });
+
+        $resposta = $this->actingAs($auditor)->get('admin/auditoria');
+
+        $resposta->assertRedirectTo(config('Auth')->permissionDeniedRedirect());
+        $resposta->assertSessionHas('error', lang('Auth.notEnoughPrivilege'));
+        $this->assertStringNotContainsString('auditoria-filtros', (string) $resposta->getBody());
     }
 
     public function testTelaExibeOpcoesDosFiltrosEAUrlDaConsulta(): void

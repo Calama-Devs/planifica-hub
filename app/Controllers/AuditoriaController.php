@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Services\AuditoriaService;
+use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
 use Throwable;
 
@@ -36,9 +37,15 @@ class AuditoriaController extends BaseController
         $this->auditoriaService = service('auditoriaService');
     }
 
-    public function index(): string
+    public function index(): string|RedirectResponse
     {
         $opcoes = $this->auditoriaService->listarOpcoesFiltros(auth()->user());
+
+        // A rota já exige a permissão; se o Service recusar, a tela reage como o filtro do Shield.
+        if (($opcoes['sucesso'] ?? false) !== true) {
+            return redirect()->to(config('Auth')->permissionDeniedRedirect())
+                ->with('error', lang('Auth.notEnoughPrivilege'));
+        }
 
         return view('auditoria/index', [
             'urlConsulta'          => url_to('auditoria.listar'),
