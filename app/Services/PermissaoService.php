@@ -811,7 +811,9 @@ class PermissaoService
                 throw new RuntimeException('Falha ao confirmar o catálogo de permissões.');
             }
         } catch (Throwable $erro) {
-            $this->banco->transRollback();
+            if ($this->banco->transDepth > $profundidade) {
+                $this->banco->transRollback();
+            }
             if ($profundidade === 0) {
                 $this->banco->resetTransStatus();
             }

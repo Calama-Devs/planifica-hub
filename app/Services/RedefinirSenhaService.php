@@ -336,7 +336,9 @@ class RedefinirSenhaService
                 throw new RuntimeException('Falha na transação do token de redefinição.');
             }
         } catch (Throwable $erro) {
-            $banco->transRollback();
+            if ($banco->transDepth > $profundidade) {
+                $banco->transRollback();
+            }
             if ($profundidade === 0) {
                 $banco->resetTransStatus();
             }
@@ -379,7 +381,9 @@ class RedefinirSenhaService
                 throw new RuntimeException('Falha na transação de invalidação do token.');
             }
         } catch (Throwable $erro) {
-            $banco->transRollback();
+            if ($banco->transDepth > $profundidade) {
+                $banco->transRollback();
+            }
             if ($profundidade === 0) {
                 $banco->resetTransStatus();
             }
@@ -522,7 +526,9 @@ class RedefinirSenhaService
                 throw new RuntimeException('Falha na transação do consumo do token.');
             }
         } catch (Throwable $erro) {
-            $banco->transRollback();
+            if ($banco->transDepth > $profundidade) {
+                $banco->transRollback();
+            }
             if ($profundidade === 0) {
                 $banco->resetTransStatus();
             }

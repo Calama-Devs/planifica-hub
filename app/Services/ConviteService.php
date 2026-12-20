@@ -760,7 +760,9 @@ class ConviteService
                 throw new \RuntimeException('Falha ao confirmar a expiração do convite.');
             }
         } catch (Throwable $erro) {
-            $db->transRollback();
+            if ($db->transDepth > $profundidade) {
+                $db->transRollback();
+            }
             if ($profundidade === 0) {
                 $db->resetTransStatus();
             }

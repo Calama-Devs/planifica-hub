@@ -319,7 +319,9 @@ class PermissionService
                 throw new RuntimeException('Falha na transação de grupos e permissões.');
             }
         } catch (Throwable $erro) {
-            $this->banco->transRollback();
+            if ($this->banco->transDepth > $profundidade) {
+                $this->banco->transRollback();
+            }
             if ($profundidade === 0) {
                 $this->banco->resetTransStatus();
             }

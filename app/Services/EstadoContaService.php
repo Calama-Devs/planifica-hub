@@ -89,7 +89,9 @@ class EstadoContaService
                 throw new RuntimeException('Não foi possível confirmar a transação.');
             }
         } catch (Throwable $erro) {
-            $banco->transRollback();
+            if ($banco->transDepth > $profundidade) {
+                $banco->transRollback();
+            }
             if ($profundidade === 0) {
                 $banco->resetTransStatus();
             }
