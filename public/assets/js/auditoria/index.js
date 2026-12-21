@@ -2,6 +2,7 @@ $(document).ready(function () {
     var $app = $('#auditoria-app');
     if (!$app.length) return;
 
+    var urlConsulta = String($app.data('url-consulta') || '');
     var $btnToggle = $('#btn-alternar-filtros');
     var $collapse = $('#auditoria-filtros-collapse');
     var $form = $('#auditoria-form');
@@ -12,14 +13,22 @@ $(document).ready(function () {
     var $registros = $('#auditoria-registros');
     var $faixa = $('#auditoria-faixa');
     var $paginacao = $('#auditoria-paginacao');
+    var $porPagina = $('#auditoria-por-pagina');
+    var $dataInicial = $('#auditoria-data-inicial');
+    var $dataFinal = $('#auditoria-data-final');
+    var $cabecalhosOrdenaveis = $('#tabela-auditoria thead th[data-ordenar]');
+
+    var Seletores = window.PlanificaSeletores;
+    var MENSAGEM_ERRO_PADRAO = 'Não foi possível carregar os registros de auditoria. Tente novamente.';
+    var PAGINAS_VIZINHAS = 2;
+
+    var estado = { pagina: 1, ordenar: 'data', direcao: 'desc' };
+    var requisicaoAtual = null;
 
     var badgesResultado = {
         concluida: 'badge-outline-success',
-        sucesso: 'badge-outline-success',
         recusada: 'badge-outline-warning',
-        aviso: 'badge-outline-warning',
-        erro: 'badge-outline-danger',
-        falha: 'badge-outline-danger'
+        erro: 'badge-outline-danger'
     };
 
     function atualizarVisibilidadeChips() {
@@ -54,6 +63,7 @@ $(document).ready(function () {
 
     function exibirCarregando(ativo) {
         $processando.toggleClass('d-none', !ativo);
+        $app.attr('aria-busy', ativo ? 'true' : 'false');
     }
 
     function exibirErro(mensagem) {
@@ -77,11 +87,11 @@ $(document).ready(function () {
         }
 
         lista.forEach(function (reg) {
-            var chave = String(reg.resultado_tipo || reg.resultado || '').trim().toLowerCase();
+            var chave = String(reg.resultado || '').trim().toLowerCase();
             var classeBadge = badgesResultado[chave] || 'badge-outline-secondary';
 
             var $celData = $('<td>').addClass('auditoria-date-col')
-                .append($('<span>').addClass('auditoria-date').text(reg.data || reg.ocorrido_em || '-'));
+                .append($('<span>').addClass('auditoria-date').text(reg.data || '-'));
             if (reg.hora) {
                 $celData.append($('<span>').addClass('auditoria-time').text(reg.hora));
             }
@@ -103,44 +113,170 @@ $(document).ready(function () {
         });
     }
 
+    function criarItemPagina(rotulo, pagina, opcoes) {
+        var $botao = $('<button>').attr('type', 'button').addClass('page-link').text(rotulo);
+
+        if (opcoes.desabilitado) {
+            $botao.prop('disabled', true);
+        } else if (opcoes.ativo) {
+            $botao.attr('aria-current', 'page');
+        } else {
+            $botao.attr('data-pagina', pagina);
+        }
+
+        return $('<li>')
+            .addClass('page-item')
+            .toggleClass('disabled', !!opcoes.desabilitado)
+            .toggleClass('active', !!opcoes.ativo)
+            .append($botao);
+    }
+
+    function paginasVisiveis(atual, total) {
+        var paginas = [1];
+        var inicio = Math.max(2, atual - PAGINAS_VIZINHAS);
+        var fim = Math.min(total - 1, atual + PAGINAS_VIZINHAS);
+
+        if (inicio > 2) paginas.push(null);
+        for (var p = inicio; p <= fim; p++) paginas.push(p);
+        if (fim < total - 1) paginas.push(null);
+        if (total > 1) paginas.push(total);
+
+        return paginas;
+    }
+
     function renderizarPaginacao(info) {
-        var total = Number(info?.total_registros || 0);
-        var atual = Math.max(1, Number(info?.pagina_atual || 1));
-        var paginas = Math.max(1, Number(info?.total_paginas || 1));
+        info = info || {};
+        var total = Number(info.total_registros || 0);
+        var atual = Math.max(1, Number(info.pagina_atual || 1));
+        var paginas = Math.max(1, Number(info.total_paginas || 1));
 
         $faixa.text(
             total === 0
                 ? 'Mostrando 0 de 0 registros'
-                : 'Mostrando ' + (info.inicio || 1) + ' até ' + (info.fim || total) + ' de ' + total + ' registros'
+                : 'Mostrando ' + info.inicio + ' até ' + info.fim + ' de ' + total + ' registros'
         );
 
         $paginacao.empty();
-        $paginacao.append(
-            $('<li>').addClass('page-item' + (atual <= 1 ? ' disabled' : ''))
-                .append($('<button>').attr({ type: 'button', disabled: atual <= 1 }).addClass('page-link').text('Anterior'))
-        );
+        $paginacao.append(criarItemPagina('Anterior', atual - 1, { desabilitado: atual <= 1 }));
 
-        for (var p = 1; p <= paginas; p++) {
+        paginasVisiveis(atual, paginas).forEach(function (pagina) {
             $paginacao.append(
-                $('<li>').addClass('page-item' + (p === atual ? ' active' : ''))
-                    .append($('<button>').attr({ type: 'button', 'aria-current': p === atual ? 'page' : null }).addClass('page-link').text(p))
+                pagina === null
+                    ? criarItemPagina('…', null, { desabilitado: true })
+                    : criarItemPagina(String(pagina), pagina, { ativo: pagina === atual })
             );
-        }
+        });
 
-        $paginacao.append(
-            $('<li>').addClass('page-item' + (atual >= paginas ? ' disabled' : ''))
-                .append($('<button>').attr({ type: 'button', disabled: atual >= paginas }).addClass('page-link').text('Próximo'))
-        );
+        $paginacao.append(criarItemPagina('Próximo', atual + 1, { desabilitado: atual >= paginas }));
     }
 
-    // Interface visual exposta para futura integração com o backend (PLAN-78).
-    window.AuditoriaUI = {
-        exibirCarregando: exibirCarregando,
-        exibirErro: exibirErro,
-        renderizarRegistros: renderizarRegistros,
-        renderizarPaginacao: renderizarPaginacao,
-        renderizarChips: renderizarChips
-    };
+    function atualizarCabecalhosOrdenacao() {
+        $cabecalhosOrdenaveis.each(function () {
+            var $th = $(this);
+            var ativo = $th.data('ordenar') === estado.ordenar;
+            var crescente = estado.direcao === 'asc';
+
+            $th.removeClass('sorting sorting_asc sorting_desc')
+                .addClass(ativo ? (crescente ? 'sorting_asc' : 'sorting_desc') : 'sorting')
+                .attr('aria-sort', ativo ? (crescente ? 'ascending' : 'descending') : 'none');
+        });
+    }
+
+    function montarParametros() {
+        var parametros = {
+            pagina: estado.pagina,
+            por_pagina: $porPagina.val(),
+            ordenar: estado.ordenar,
+            direcao: estado.direcao
+        };
+
+        $form.find('[data-rotulo-filtro]').each(function () {
+            var $campo = $(this);
+            var valor = $campo.hasClass('auditoria-data')
+                ? Seletores.dataIso($campo)
+                : String($campo.val() || '').trim();
+            if (valor) {
+                parametros[$campo.attr('name')] = valor;
+            }
+        });
+
+        return parametros;
+    }
+
+    function mensagemDeErro(xhr) {
+        if (xhr.status === 401) return 'Sua sessão expirou. Entre novamente para continuar.';
+        if (xhr.status === 403) return 'Sem permissão para consultar a auditoria.';
+        if (xhr.status === 422 && xhr.responseJSON && xhr.responseJSON.mensagem) {
+            return String(xhr.responseJSON.mensagem);
+        }
+
+        return MENSAGEM_ERRO_PADRAO;
+    }
+
+    function periodoValido() {
+        var inicial = Seletores.dataIso($dataInicial);
+        var final = Seletores.dataIso($dataFinal);
+
+        return !inicial || !final || final >= inicial;
+    }
+
+    function carregarRegistros() {
+        if (!urlConsulta) return;
+
+        if (!periodoValido()) {
+            exibirErro('A data final deve ser igual ou posterior à data inicial.');
+            return;
+        }
+
+        if (requisicaoAtual) {
+            requisicaoAtual.abort();
+        }
+
+        exibirErro('');
+        exibirCarregando(true);
+
+        requisicaoAtual = $.ajax({
+            url: urlConsulta,
+            type: 'GET',
+            dataType: 'json',
+            data: montarParametros()
+        })
+            .done(function (resposta) {
+                if (!resposta || resposta.sucesso !== true) {
+                    exibirErro(MENSAGEM_ERRO_PADRAO);
+                    return;
+                }
+
+                estado.pagina = Number(resposta.paginacao && resposta.paginacao.pagina_atual) || 1;
+                renderizarRegistros(resposta.registros);
+                renderizarPaginacao(resposta.paginacao);
+            })
+            .fail(function (xhr, status) {
+                if (status === 'abort') return;
+                exibirErro(mensagemDeErro(xhr));
+            })
+            .always(function (_resposta, status) {
+                if (status !== 'abort') {
+                    exibirCarregando(false);
+                }
+            });
+    }
+
+    function aplicarFiltros() {
+        estado.pagina = 1;
+        renderizarChips();
+        carregarRegistros();
+    }
+
+    function limparCampo($campo) {
+        if ($campo.is('select')) {
+            $campo.val('').trigger('change');
+        } else if ($campo.hasClass('auditoria-data')) {
+            Seletores.limparData($campo);
+        } else {
+            $campo.val('');
+        }
+    }
 
     $collapse.on('shown.bs.collapse hidden.bs.collapse', function (e) {
         var aberto = e.type === 'shown';
@@ -149,31 +285,73 @@ $(document).ready(function () {
         $btnToggle.find('i').toggleClass('mdi-chevron-up', aberto).toggleClass('mdi-chevron-down', !aberto);
     });
 
-    function limparCampo($campo) {
-        if ($campo.is('select')) {
-            $campo.prop('selectedIndex', 0).trigger('change');
-        } else {
-            $campo.val('');
-        }
-    }
-
     $listaChips.on('click', '.auditoria-chip-remover', function () {
         var nome = $(this).data('campo-filtro');
         if (nome) {
             limparCampo($form.find('[name="' + nome + '"]'));
         }
-        renderizarChips();
+        aplicarFiltros();
     });
 
     $('#auditoria-limpar').on('click', function () {
         $form.find('[data-rotulo-filtro]').each(function () {
             limparCampo($(this));
         });
-        renderizarChips();
+        aplicarFiltros();
     });
 
     $form.on('submit', function (e) {
         e.preventDefault();
-        renderizarChips();
+        aplicarFiltros();
     });
+
+    $porPagina.on('change', function () {
+        estado.pagina = 1;
+        carregarRegistros();
+    });
+
+    $paginacao.on('click', 'button[data-pagina]', function () {
+        estado.pagina = Number($(this).data('pagina')) || 1;
+        carregarRegistros();
+    });
+
+    function alternarOrdenacao($th) {
+        var coluna = $th.data('ordenar');
+
+        if (estado.ordenar === coluna) {
+            estado.direcao = estado.direcao === 'asc' ? 'desc' : 'asc';
+        } else {
+            estado.ordenar = coluna;
+            estado.direcao = coluna === 'data' ? 'desc' : 'asc';
+        }
+
+        estado.pagina = 1;
+        atualizarCabecalhosOrdenacao();
+        carregarRegistros();
+    }
+
+    $cabecalhosOrdenaveis.on('click', function () {
+        alternarOrdenacao($(this));
+    });
+
+    $cabecalhosOrdenaveis.on('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            alternarOrdenacao($(this));
+        }
+    });
+
+    Seletores.iniciarSelect2($form.find('[data-seletor="select2"]'));
+    Seletores.iniciarSelect2($form.find('[data-seletor="select2-livre"]'), {
+        tags: true,
+        maximumInputLength: 120,
+        createTag: function (parametros) {
+            var termo = String(parametros.term || '').trim();
+            return termo ? { id: termo, text: termo, newTag: true } : null;
+        }
+    });
+    Seletores.iniciarPeriodo($dataInicial, $dataFinal);
+
+    atualizarCabecalhosOrdenacao();
+    carregarRegistros();
 });

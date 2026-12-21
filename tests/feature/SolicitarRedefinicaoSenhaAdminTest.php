@@ -44,6 +44,7 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
     {
         $_SESSION = [];
         cache()->clean();
+        $this->db->query('DROP TRIGGER IF EXISTS falha_auditoria_token');
         $this->db->table('eventos_auditoria')->emptyTable();
         parent::tearDown();
     }
@@ -332,7 +333,7 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
         $this->seeInDatabase('eventos_auditoria', [
         'acao'          => 'solicitar_redefinicao_senha_admin',
         'usuario_id'    => $admin->id,
-        'entidade_tipo' => 'usuario',
+        'entidade_tipo' => 'conta',
         'entidade_id'   => (string) $alvo->id,
         'resultado'     => 'concluida',
         ]);
@@ -378,8 +379,11 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
         'acao'        => 'solicitar_redefinicao_senha_admin',
         'usuario_id'  => $admin->id,
         'entidade_id' => (string) $alvo->id,
+        'descricao'   => 'Falha ao enviar o e-mail de redefinição de senha; o link gerado foi invalidado.',
         'resultado'   => 'erro',
         ]);
+        // A falha de envio gera um único evento de erro, gravado junto com a invalidação do token.
+        $this->seeNumRecords(1, 'eventos_auditoria', ['resultado' => 'erro']);
         $this->dontSeeInDatabase('auth_identities', [
         'user_id' => $alvo->id,
         'type'    => \App\Models\IdentidadeRecuperacaoModel::TIPO_TOKEN,
@@ -525,5 +529,45 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
             'entidade_id' => (string) $alvo->id,
             'resultado'   => 'erro',
         ]);
+    }
+
+    public function testFalhaNaAuditoriaNaoDeixaTokenValidoNemEnviaEmail(): void
+    {
+        $admin = $this->criarOperadorComSenha('admin.falha.auditoria', 'SenhaCorreta@123');
+        $alvo  = $this->criarUsuarioAlvo('alvo.falha.auditoria', 'falha.auditoria@example.test', 1);
+
+        $email = $this->createMock(Email::class);
+        foreach (['setMailType', 'setFrom', 'setTo', 'setSubject', 'setMessage', 'clear'] as $metodo) {
+            $email->method($metodo)->willReturnSelf();
+        }
+        $email->expects($this->never())->method('send');
+        Services::injectMock('email', $email);
+
+        $tabela = $this->db->escapeIdentifiers($this->db->prefixTable('eventos_auditoria'));
+        $this->db->query(
+            'CREATE TRIGGER falha_auditoria_token BEFORE INSERT ON ' . $tabela
+            . " WHEN NEW.resultado = 'concluida' BEGIN SELECT RAISE(ABORT, 'falha de auditoria'); END",
+        );
+
+        $resposta = $this->actingAs($admin)
+            ->withSession()
+            ->post($this->endpointParaUsuario((int) $alvo->id), [
+                csrf_token()  => csrf_hash(),
+                'senha_admin' => 'SenhaCorreta@123',
+            ]);
+
+        $resposta->assertStatus(500);
+        $corpo = json_decode((string) $resposta->getJSON(), true);
+        $this->assertSame('FALHA_GERACAO_SOLICITACAO', $corpo['codigo'] ?? null);
+        $this->dontSeeInDatabase('auth_identities', [
+            'user_id' => $alvo->id,
+            'type'    => IdentidadeRecuperacaoModel::TIPO_TOKEN,
+        ]);
+        $this->seeInDatabase('eventos_auditoria', [
+            'acao'        => 'solicitar_redefinicao_senha_admin',
+            'entidade_id' => (string) $alvo->id,
+            'resultado'   => 'erro',
+        ]);
+        $this->dontSeeInDatabase('eventos_auditoria', ['resultado' => 'concluida']);
     }
 }

@@ -93,7 +93,7 @@ class RedefinirSenhaService
         return $this->gravarNovaSenha($usuario, $senhaNova, $confirmacao, [
             'modulo'        => 'perfil',
             'acao'          => 'alterar_senha',
-            'entidade_tipo' => 'usuario',
+            'entidade_tipo' => 'conta',
             'entidade_id'   => (string) $usuario->id,
             'descricao'     => 'Senha alterada pelo próprio usuário na área Meu Perfil.',
             'resultado'     => 'concluida',
@@ -111,7 +111,16 @@ class RedefinirSenhaService
                 return;
             }
 
-            $this->gerarTokenEEnviarEmail($usuario);
+            // Fluxo público: sem sessão, o responsável fica nulo e a conta é identificada em entidade_id.
+            $this->gerarTokenEEnviarEmail($usuario, [
+                'modulo'        => 'autenticacao',
+                'acao'          => 'solicitar_redefinicao_senha',
+                'entidade_tipo' => 'conta',
+                'entidade_id'   => (string) $usuario->id,
+                'descricao'     => 'Link de redefinição de senha gerado na recuperação de senha '
+                    . 'para envio ao e-mail cadastrado.',
+                'resultado'     => 'concluida',
+            ]);
         } catch (Throwable $erro) {
             log_message(
                 'error',
@@ -171,31 +180,31 @@ class RedefinirSenhaService
             ) + ['espera_segundos' => $espera];
         }
 
-        $resultadoEnvio = $this->gerarTokenEEnviarEmail($alvo);
+        // O evento de sucesso é gravado na mesma transação do token; a falha de envio já gera o próprio evento.
+        $resultadoEnvio = $this->gerarTokenEEnviarEmail($alvo, [
+            'modulo'        => 'contas',
+            'acao'          => 'solicitar_redefinicao_senha_admin',
+            'entidade_tipo' => 'conta',
+            'entidade_id'   => (string) $alvo->id,
+            'descricao'     => 'Solicitação administrativa de redefinição de senha registrada '
+                . 'e link gerado para envio ao e-mail cadastrado.',
+            'resultado'     => 'concluida',
+        ]);
 
         if (! $resultadoEnvio['sucesso']) {
             // Libera o limite do alvo se o transporte falhou para não penalizar o operador por indisponibilidade SMTP
             $this->limitador->remove($chaveLimiteAlvo);
 
-            $codigoFalha = (string) ($resultadoEnvio['codigo'] ?? '');
-            $descricaoAuditoria = $codigoFalha === 'FALHA_GERACAO_SOLICITACAO'
-                ? 'Solicitação administrativa de redefinição de senha falhou ao gerar o token.'
-                : 'Solicitação administrativa de redefinição de senha aceita, mas falhou ao enviar o e-mail.';
-
-            $this->registrarAuditoriaAdministrativa(
-                (int) $alvo->id,
-                'erro',
-                $descricaoAuditoria
-            );
+            if ($resultadoEnvio['codigo'] === 'FALHA_GERACAO_SOLICITACAO') {
+                $this->registrarAuditoriaAdministrativa(
+                    (int) $alvo->id,
+                    'erro',
+                    'Solicitação administrativa de redefinição de senha falhou ao gerar o token.'
+                );
+            }
 
             return $resultadoEnvio;
         }
-
-        $this->registrarAuditoriaAdministrativa(
-            (int) $alvo->id,
-            'concluida',
-            'Solicitação administrativa de redefinição de senha registrada e link enviado ao e-mail cadastrado.'
-        );
 
         return [
             'sucesso'   => true,
@@ -232,19 +241,84 @@ class RedefinirSenhaService
         return is_string($email) && $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
     }
     /**
-     * Gera o token de uso único reaproveitando o fluxo existente e coordena a remoção em caso de falha no envio.
+     * Grava o token de uso único e o evento numa transação e só envia o e-mail depois do commit,
+     * para não segurar a transação durante o SMTP. Se a auditoria falhar, nada é enviado. Se o
+     * envio falhar, o token é invalidado numa nova transação com um evento `erro`.
+     *
+     * @param array<string, string> $eventoAuditoria Evento `concluida` da solicitação.
      *
      * @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string}
      */
-    private function gerarTokenEEnviarEmail(User $usuario): array
+    private function gerarTokenEEnviarEmail(User $usuario, array $eventoAuditoria): array
     {
+        try {
+            [$identidadeId, $token] = $this->gravarTokenAuditado($usuario, $eventoAuditoria);
+        } catch (Throwable $erro) {
+            log_message(
+                'error',
+                '[RedefinirSenhaService::gerarTokenEEnviarEmail] Falha ao gerar o token do usuário {id} ({tipo}).',
+                ['id' => $usuario->id, 'tipo' => $erro::class]
+            );
+
+            return $this->erro(
+                'inesperado',
+                'FALHA_GERACAO_SOLICITACAO',
+                'Não foi possível gerar a solicitação de redefinição de senha.'
+            );
+        }
+
+        try {
+            $enviado = $this->enviarEmailRedefinicao($usuario, $token);
+        } catch (Throwable $erro) {
+            $enviado = false;
+            log_message(
+                'error',
+                '[RedefinirSenhaService::gerarTokenEEnviarEmail] Exceção no envio para o usuário {id} ({tipo}).',
+                ['id' => $usuario->id, 'tipo' => $erro::class]
+            );
+        }
+
+        if (! $enviado) {
+            $this->invalidarTokenNaoEnviado($identidadeId, $eventoAuditoria);
+
+            return $this->erro(
+                'inesperado',
+                'FALHA_ENVIO_EMAIL',
+                'Não foi possível enviar o e-mail de redefinição no momento. Tente novamente mais tarde.'
+            );
+        }
+
+        return [
+            'sucesso'  => true,
+            'tipo'     => 'sucesso',
+            'codigo'   => 'EMAIL_ENVIADO',
+            'mensagem' => 'E-mail de redefinição enviado.',
+        ];
+    }
+
+    /**
+     * Substitui os tokens anteriores pelo novo e grava o evento `concluida` na mesma transação.
+     *
+     * @param array<string, string> $eventoAuditoria
+     *
+     * @return array{0: int, 1: string} Identificador da identidade e token gerado.
+     */
+    private function gravarTokenAuditado(User $usuario, array $eventoAuditoria): array
+    {
+        $banco = db_connect();
+        $profundidade = $banco->transDepth;
+
+        if (! $banco->transBegin()) {
+            throw new RuntimeException('Não foi possível iniciar a transação.');
+        }
+
         try {
             $this->modeloIdentidade->deleteIdentitiesByType($usuario, IdentidadeRecuperacaoModel::TIPO_TOKEN);
 
             helper('text');
             $token = random_string('crypto', 20);
 
-            $inserido = $this->modeloIdentidade->insert([
+            $identidadeId = $this->modeloIdentidade->insert([
                 'user_id' => $usuario->id,
                 'type'    => IdentidadeRecuperacaoModel::TIPO_TOKEN,
                 'secret'  => $token,
@@ -252,73 +326,97 @@ class RedefinirSenhaService
                 'expires' => Time::now()->addSeconds(setting('Auth.magicLinkLifetime')),
             ]);
 
-            if ($inserido === false) {
-                log_message(
-                    'error',
-                    '[RedefinirSenhaService::gerarTokenEEnviarEmail] Falha ao gravar token para usuário {id}.',
-                    ['id' => $usuario->id]
-                );
-
-                return $this->erro(
-                    'inesperado',
-                    'FALHA_GERACAO_SOLICITACAO',
-                    'Não foi possível gerar a solicitação de redefinição de senha.'
-                );
+            if ($identidadeId === false) {
+                throw new RuntimeException('O token de redefinição não foi gravado.');
             }
 
-            $emailRedefinicao = \Config\Services::email()->setMailType('html')
-                ->setFrom(setting('Email.fromEmail'), setting('Email.fromName') ?? '')
-                ->setTo((string) $usuario->email)
-                ->setSubject('Redefinição de senha')
-                ->setMessage(view('redefinirsenha/mensagem_email', [
-                    'token'          => $token,
-                    'user'           => $usuario,
-                    'date'           => Time::now()->toDateTimeString(),
-                    'urlVerificacao' => url_to('verificar-redefinicao'),
-                ], ['debug' => false]));
+            $this->auditoria->registrar($eventoAuditoria);
 
-            $enviado = $emailRedefinicao->send(false);
-            $emailRedefinicao->clear();
-
-            if ($enviado === false) {
-                log_message(
-                    'error',
-                    '[RedefinirSenhaService::gerarTokenEEnviarEmail] Falha no transporte SMTP para usuário {id}.',
-                    ['id' => $usuario->id]
-                );
-                $this->modeloIdentidade->deleteIdentitiesByType($usuario, IdentidadeRecuperacaoModel::TIPO_TOKEN);
-
-                return $this->erro(
-                    'inesperado',
-                    'FALHA_ENVIO_EMAIL',
-                    'Não foi possível enviar o e-mail de redefinição no momento. Tente novamente mais tarde.'
-                );
+            if ($banco->transStatus() === false || ! $banco->transCommit()) {
+                throw new RuntimeException('Falha na transação do token de redefinição.');
             }
-
-            return [
-                'sucesso'  => true,
-                'tipo'     => 'sucesso',
-                'codigo'   => 'EMAIL_ENVIADO',
-                'mensagem' => 'E-mail de redefinição enviado.',
-            ];
         } catch (Throwable $erro) {
-            $this->modeloIdentidade->deleteIdentitiesByType($usuario, IdentidadeRecuperacaoModel::TIPO_TOKEN);
+            if ($banco->transDepth > $profundidade) {
+                $banco->transRollback();
+            }
+            if ($profundidade === 0) {
+                $banco->resetTransStatus();
+            }
+            throw $erro;
+        }
+
+        return [(int) $identidadeId, $token];
+    }
+
+    /**
+     * Compensa o envio que falhou: o link que não chegou ao usuário deixa de valer, com evento `erro`.
+     * Uma falha aqui só vai para o log; o token restante expira sozinho e não foi entregue a ninguém.
+     *
+     * @param array<string, string> $eventoAuditoria Evento da solicitação, usado para módulo, ação e entidade.
+     */
+    private function invalidarTokenNaoEnviado(int $identidadeId, array $eventoAuditoria): void
+    {
+        $banco = db_connect();
+        $profundidade = $banco->transDepth;
+
+        try {
+            if (! $banco->transBegin()) {
+                throw new RuntimeException('Não foi possível iniciar a transação.');
+            }
+
+            if (! $this->modeloIdentidade->consumirToken($identidadeId)) {
+                throw new RuntimeException('O token não enviado não foi invalidado.');
+            }
+
+            $this->auditoria->registrar([
+                'modulo'        => $eventoAuditoria['modulo'],
+                'acao'          => $eventoAuditoria['acao'],
+                'entidade_tipo' => $eventoAuditoria['entidade_tipo'],
+                'entidade_id'   => $eventoAuditoria['entidade_id'],
+                'descricao'     => 'Falha ao enviar o e-mail de redefinição de senha; o link gerado foi invalidado.',
+                'resultado'     => 'erro',
+            ]);
+
+            if ($banco->transStatus() === false || ! $banco->transCommit()) {
+                throw new RuntimeException('Falha na transação de invalidação do token.');
+            }
+        } catch (Throwable $erro) {
+            if ($banco->transDepth > $profundidade) {
+                $banco->transRollback();
+            }
+            if ($profundidade === 0) {
+                $banco->resetTransStatus();
+            }
             log_message(
                 'error',
-                '[RedefinirSenhaService::gerarTokenEEnviarEmail] Erro inesperado para usuário {id}: {erro}',
-                ['id' => $usuario->id, 'erro' => $erro->getMessage()]
-            );
-
-            return $this->erro(
-                'inesperado',
-                'FALHA_ENVIO_EMAIL',
-                'Ocorreu uma falha ao processar o envio do e-mail de redefinição.'
+                '[RedefinirSenhaService::invalidarTokenNaoEnviado] Falha ao invalidar o token {id} ({tipo}).',
+                ['id' => $identidadeId, 'tipo' => $erro::class]
             );
         }
     }
 
+    private function enviarEmailRedefinicao(User $usuario, string $token): bool
+    {
+        $emailRedefinicao = \Config\Services::email()->setMailType('html')
+            ->setFrom(setting('Email.fromEmail'), setting('Email.fromName') ?? '')
+            ->setTo((string) $usuario->email)
+            ->setSubject('Redefinição de senha')
+            ->setMessage(view('redefinirsenha/mensagem_email', [
+                'token'          => $token,
+                'user'           => $usuario,
+                'date'           => Time::now()->toDateTimeString(),
+                'urlVerificacao' => url_to('verificar-redefinicao'),
+            ], ['debug' => false]));
+
+        $enviado = $emailRedefinicao->send(false);
+        $emailRedefinicao->clear();
+
+        return $enviado !== false;
+    }
+
     /**
-     * Registra evento administrativo sem expor token, link ou senhas.
+     * Registra a recusa ou o erro da solicitação administrativa, separado da transação principal.
+     * Uma falha aqui só vai para o log: o registro da tentativa não muda o resultado devolvido.
      */
     private function registrarAuditoriaAdministrativa(int $alvoId, string $resultado, string $descricao): void
     {
@@ -326,7 +424,7 @@ class RedefinirSenhaService
             $this->auditoria->registrar([
                 'modulo'         => 'contas',
                 'acao'           => 'solicitar_redefinicao_senha_admin',
-                'entidade_tipo'  => 'usuario',
+                'entidade_tipo'  => 'conta',
                 'entidade_id'    => (string) $alvoId,
                 'descricao'      => $descricao,
                 'resultado'      => $resultado,
@@ -359,7 +457,7 @@ class RedefinirSenhaService
         try {
             $identidade = $this->modeloIdentidade->getIdentityBySecret(IdentidadeRecuperacaoModel::TIPO_TOKEN, $token);
 
-            if ($identidade === null || ! $this->modeloIdentidade->consumirToken((int) $identidade->id)) {
+            if ($identidade === null || ! $this->consumirTokenAuditado($identidade->id, $identidade->user_id)) {
                 return $this->erro('validacao', 'TOKEN_INVALIDO', 'Token de redefinição inválido ou expirado.');
             }
 
@@ -397,6 +495,50 @@ class RedefinirSenhaService
     }
 
     /**
+     * O link é de uso único: a exclusão do token e o evento são confirmados juntos.
+     */
+    private function consumirTokenAuditado(int|string $identidadeId, int|string $usuarioId): bool
+    {
+        $banco = db_connect();
+
+        $profundidade = $banco->transDepth;
+        if (! $banco->transBegin()) {
+            return false;
+        }
+
+        try {
+            if (! $this->modeloIdentidade->consumirToken((int) $identidadeId)) {
+                $banco->transRollback();
+
+                return false;
+            }
+
+            $this->auditoria->registrar([
+                'modulo'        => 'autenticacao',
+                'acao'          => 'usar_link_redefinicao_senha',
+                'entidade_tipo' => 'conta',
+                'entidade_id'   => (string) $usuarioId,
+                'descricao'     => 'Link de redefinição de senha utilizado e invalidado.',
+                'resultado'     => 'concluida',
+            ]);
+
+            if ($banco->transStatus() === false || ! $banco->transCommit()) {
+                throw new RuntimeException('Falha na transação do consumo do token.');
+            }
+        } catch (Throwable $erro) {
+            if ($banco->transDepth > $profundidade) {
+                $banco->transRollback();
+            }
+            if ($profundidade === 0) {
+                $banco->resetTransStatus();
+            }
+            throw $erro;
+        }
+
+        return true;
+    }
+
+    /**
      * @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string}
      */
     public function redefinir(User $usuario, string $senha, string $confirmacao): array
@@ -405,7 +547,7 @@ class RedefinirSenhaService
         return $this->gravarNovaSenha($usuario, $senha, $confirmacao, [
             'modulo'        => 'autenticacao',
             'acao'          => 'redefinir_senha',
-            'entidade_tipo' => 'usuario',
+            'entidade_tipo' => 'conta',
             'entidade_id'   => (string) $usuario->id,
             'descricao'     => 'Senha redefinida pelo link de recuperação enviado por e-mail.',
             'resultado'     => 'concluida',
