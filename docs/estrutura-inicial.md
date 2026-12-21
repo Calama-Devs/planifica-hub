@@ -106,6 +106,8 @@ das sobrescritas existentes do Shield em Settings. A listagem de grupos
 inativos considera `AuthGroups.gruposInativos`; a reativação atualiza essa
 configuração e grava a auditoria na mesma transação. Consultas não sincronizam
 nem gravam grupos.
+Uma migration cria `AuthGroups.gruposInativos` com a lista vazia; a aplicação
+somente atualiza esse registro, o que evita linhas duplicadas em concorrência.
 `GrupoUsuarioModel` conta usuários distintos em
 `auth_groups_users`, desconsiderando contas com soft delete.
 

@@ -232,11 +232,7 @@ class PermissaoService
         $descricaoRecebida = $grupo['descricao'] ?? null;
         $permissaoRecebida = $grupo['permissoes'] ?? null;
 
-        $gruposProtegidos = [
-            ...self::GRUPOS_PROTEGIDOS,
-            config(AuthGroups::class)->defaultGroup,
-        ];
-        $protegido = in_array($identificador, $gruposProtegidos, true);
+        $protegido = $this->grupoProtegido($identificador);
         if ($nomeRecebido !== null) {
             $novoNome = is_string($nomeRecebido) ? trim($nomeRecebido) : '';
             $erroNome = $this->validarNomeGrupo(
@@ -613,10 +609,6 @@ class PermissaoService
      */
     private function obterGrupos(): array
     {
-        $gruposProtegidos = [
-            ...self::GRUPOS_PROTEGIDOS,
-            (string) config(AuthGroups::class)->defaultGroup,
-        ];
         $contagens = $this->grupoUsuarioModel->contarUsuariosPorGrupo();
         $todos = [];
 
@@ -631,7 +623,7 @@ class PermissaoService
                 'usuarios_vinculados' => $contagens[$slug] ?? 0,
                 'situacao'            => $ativo ? 'ativo' : 'bloqueado',
                 'ativo'               => $ativo,
-                'protegido'           => in_array($slug, $gruposProtegidos, true),
+                'protegido'           => $this->grupoProtegido($slug),
             ];
         }
 
@@ -886,6 +878,122 @@ class PermissaoService
     }
 
     /**
+     * Desativa um grupo previamente ativo, registrando o evento na auditoria centralizada.
+     *
+     * @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string}
+     */
+    public function desativarGrupo(string $identificador, int $atorId): array
+    {
+        $slug = trim($identificador);
+        if ($slug === '') {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'validacao',
+                'codigo'   => 'GRUPO_IDENTIFICADOR_INVALIDO',
+                'mensagem' => 'Identificador de grupo inválido.',
+            ];
+        }
+
+        $ator = $atorId > 0 ? auth()->getProvider()->findById($atorId) : null;
+        if ($ator === null || ! $ator->active || $ator->isBanned() || ! $ator->can('grupos.desativar')) {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'permissao',
+                'codigo'   => 'GRUPO_DESATIVACAO_NAO_AUTORIZADA',
+                'mensagem' => 'Você não tem permissão para desativar grupos.',
+            ];
+        }
+
+        if ($this->grupoProtegido($slug)) {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'regra_negocio',
+                'codigo'   => 'GRUPO_PROTEGIDO',
+                'mensagem' => 'Grupos protegidos do sistema não podem ser desativados.',
+            ];
+        }
+
+        try {
+            $gruposInativos = $this->obterGruposInativosLegados();
+            $grupo = $this->obterGruposAdministraveis($gruposInativos)[$slug] ?? null;
+            if ($grupo === null) {
+                return [
+                    'sucesso'  => false,
+                    'tipo'     => 'nao_encontrado',
+                    'codigo'   => 'GRUPO_NAO_ENCONTRADO',
+                    'mensagem' => 'Grupo não encontrado.',
+                ];
+            }
+
+            if ($grupo['ativo'] !== true) {
+                return [
+                    'sucesso'  => false,
+                    'tipo'     => 'regra_negocio',
+                    'codigo'   => 'GRUPO_JA_INATIVO',
+                    'mensagem' => 'Este grupo já está inativo.',
+                ];
+            }
+
+            $this->persistirDesativacao($slug, $gruposInativos);
+            Services::resetSingle('settings');
+
+            return [
+                'sucesso'  => true,
+                'tipo'     => 'sucesso',
+                'codigo'   => 'GRUPO_DESATIVADO',
+                'mensagem' => 'Grupo desativado com sucesso.',
+            ];
+        } catch (Throwable $erro) {
+            log_message('error', 'Falha ao desativar grupo ({tipo}).', [
+                'tipo' => $erro::class,
+            ]);
+
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'inesperado',
+                'codigo'   => 'GRUPO_DESATIVACAO_INDISPONIVEL',
+                'mensagem' => 'Não foi possível desativar o grupo. Tente novamente.',
+            ];
+        }
+    }
+
+    /**
+     * @param list<mixed> $gruposInativos
+     */
+    private function persistirDesativacao(string $slug, array $gruposInativos): void
+    {
+        if ($this->banco->transDepth !== 0 || ! $this->banco->transBegin()) {
+            throw new RuntimeException('Não foi possível iniciar a transação de desativação do grupo.');
+        }
+
+        try {
+            $novosInativos = array_values(array_unique([...$gruposInativos, $slug]));
+
+            $configuracao = new ConfiguracaoGrupoModel($this->banco);
+            if (! $configuracao->atualizarListaInativos($gruposInativos, $novosInativos)) {
+                throw new RuntimeException('Os grupos inativos legados não puderam ser atualizados.');
+            }
+
+            $this->auditoria->registrar([
+                'modulo'        => 'permissoes',
+                'acao'          => 'desativar_grupo',
+                'entidade_tipo' => 'grupo',
+                'entidade_id'   => $this->identificadorParaAuditoria($slug),
+                'descricao'     => 'Situação do grupo alterada de ativo para inativo.',
+                'resultado'     => 'concluida',
+            ]);
+
+            if (! $this->banco->transStatus() || ! $this->banco->transCommit()) {
+                throw new RuntimeException('Falha ao confirmar a transação de desativação do grupo.');
+            }
+        } catch (Throwable $erro) {
+            $this->banco->transRollback();
+            $this->banco->resetTransStatus();
+            throw $erro;
+        }
+    }
+
+    /**
      * Reativa um grupo previamente inativado, registrando o evento na auditoria centralizada.
      *
      * @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string}
@@ -909,6 +1017,15 @@ class PermissaoService
                 'tipo'     => 'permissao',
                 'codigo'   => 'GRUPO_REATIVACAO_NAO_AUTORIZADA',
                 'mensagem' => 'Você não tem permissão para reativar grupos.',
+            ];
+        }
+
+        if ($this->grupoProtegido($slug)) {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'regra_negocio',
+                'codigo'   => 'GRUPO_PROTEGIDO',
+                'mensagem' => 'Grupos protegidos do sistema não podem ser reativados.',
             ];
         }
 
@@ -971,7 +1088,7 @@ class PermissaoService
                 static fn (mixed $item): bool => ! is_scalar($item) || trim((string) $item) !== $slug,
             );
             $configuracao = new ConfiguracaoGrupoModel($this->banco);
-            if (! $configuracao->atualizarInativos($inativosLegados, array_values($restantes))) {
+            if (! $configuracao->atualizarListaInativos($inativosLegados, array_values($restantes))) {
                 throw new RuntimeException('Os grupos inativos legados não puderam ser atualizados.');
             }
 
@@ -1017,11 +1134,17 @@ class PermissaoService
             $grupos[$identificador] = [
                 'nome'      => (string) ($grupo['title'] ?? $identificador),
                 'descricao' => (string) ($grupo['description'] ?? ''),
-                'ativo'     => ! isset($inativos[$identificador]),
+                // Grupo protegido é sempre ativo, mesmo que conste na lista de inativos.
+                'ativo'     => $this->grupoProtegido((string) $identificador) || ! isset($inativos[$identificador]),
             ];
         }
 
         return $grupos;
+    }
+
+    private function grupoProtegido(string $identificador): bool
+    {
+        return in_array($identificador, [...self::GRUPOS_PROTEGIDOS, config(AuthGroups::class)->defaultGroup], true);
     }
 
     /** @return array<mixed> */

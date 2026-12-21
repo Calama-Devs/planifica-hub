@@ -103,6 +103,10 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
             'as'     => 'permissoes.grupos.consultar',
             'filter' => 'permissao-grupos-json:consultar_grupo',
         ]);
+        $routes->post('grupos/(:segment)/desativar', 'PermissaoController::desativarGrupo/$1', [
+            'as'     => 'permissoes.grupos.desativar',
+            'filter' => 'permission:grupos.desativar',
+        ]);
         $routes->post('grupos/(:segment)/reativar', 'PermissaoController::reativarGrupo/$1', [
             'as'     => 'permissoes.grupos.reativar',
             'filter' => 'permission:grupos.reativar',

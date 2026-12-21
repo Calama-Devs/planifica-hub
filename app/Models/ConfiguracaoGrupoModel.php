@@ -17,7 +17,7 @@ class ConfiguracaoGrupoModel extends Model
      * @param array<mixed> $anteriores
      * @param list<mixed>  $atuais
      */
-    public function atualizarInativos(array $anteriores, array $atuais): bool
+    public function atualizarListaInativos(array $anteriores, array $atuais): bool
     {
         $configuracao = config(Settings::class);
         $grupo = $configuracao->database['group'];
@@ -25,7 +25,7 @@ class ConfiguracaoGrupoModel extends Model
             return false;
         }
 
-        // Compara com o valor lido para não sobrescrever outra reativação concorrente.
+        // Compara com o valor lido para não sobrescrever outra alteração concorrente.
         $gravado = $this->builder($configuracao->database['table'])
             ->where('class', AuthGroups::class)
             ->where('key', 'gruposInativos')

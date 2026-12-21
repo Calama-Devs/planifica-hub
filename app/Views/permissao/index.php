@@ -11,6 +11,9 @@
 <?php if ($podeReativarGrupo && ($situacao ?? 'ativos') === 'inativos') : ?>
     <?= $this->include('permissao/modals/modal-reativar-grupo') ?>
 <?php endif ?>
+<?php if ($podeDesativarGrupo && ($situacao ?? 'ativos') === 'ativos') : ?>
+    <?= $this->include('permissao/modals/modal-desativar-grupo') ?>
+<?php endif ?>
 
 <div class="page-header mb-3">
     <h3 class="page-title">Grupos e permissões</h3>
@@ -62,21 +65,22 @@
 
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0 tabela-grupos" id="tabela-grupos"
-                           aria-label="Listagem de grupos e permissões"
-                           data-url="<?= esc($urlListar, 'attr') ?>"
-                           <?php if ($podeReativarGrupo && ($situacao ?? 'ativos') === 'inativos') : ?>
-                               data-url-reativar="<?= esc($urlReativar, 'attr') ?>"
-                           <?php endif ?>
-                           <?php if ($podeEditarGrupo) : ?>
-                               data-pode-editar-grupo="true"
-                           <?php endif ?>
-                           <?php if ($podeDesativarGrupo) : ?>
-                               data-pode-desativar-grupo="true"
-                           <?php endif ?>
-                           data-pode-administrar-acessos="<?= $podeAdministrarAcessos ? 'true' : 'false' ?>"
-                           data-marcador-grupo="999999999"
-                           data-situacao="<?= esc($situacao ?? 'ativos', 'attr') ?>"
-                           data-traducao="<?= esc(url_asset_versionado('assets/js/traducao-dataTable/pt_br.json'), 'attr') ?>">
+                            aria-label="Listagem de grupos e permissões"
+                            data-url="<?= esc($urlListar, 'attr') ?>"
+                            <?php if ($podeReativarGrupo && ($situacao ?? 'ativos') === 'inativos') : ?>
+                                data-url-reativar="<?= esc($urlReativar, 'attr') ?>"
+                            <?php endif ?>
+                            <?php if ($podeEditarGrupo) : ?>
+                                data-pode-editar-grupo="true"
+                            <?php endif ?>
+                            <?php if ($podeDesativarGrupo) : ?>
+                                data-url-desativar="<?= esc($urlDesativar, 'attr') ?>"
+                                data-pode-desativar-grupo="true"
+                            <?php endif ?>
+                            data-pode-administrar-acessos="<?= $podeAdministrarAcessos ? 'true' : 'false' ?>"
+                            data-marcador-grupo="999999999"
+                            data-situacao="<?= esc($situacao ?? 'ativos', 'attr') ?>"
+                            data-traducao="<?= esc(url_asset_versionado('assets/js/traducao-dataTable/pt_br.json'), 'attr') ?>">
                         <thead>
                             <tr>
                                 <th scope="col" class="coluna-grupo">Grupo</th>

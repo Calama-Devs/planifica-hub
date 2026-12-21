@@ -59,6 +59,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
                 ->whereIn('acao', [
                     'listar_grupos',
                     'consultar_grupo',
+                    'desativar_grupo',
                     'reativar_grupo',
                     'editar_grupo',
                     'registrar_permissao_nativa',
@@ -569,6 +570,275 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertFalse($inexistente['sucesso']);
         $this->assertSame('nao_encontrado', $inexistente['tipo']);
         $this->assertSame('GRUPO_NAO_ENCONTRADO', $inexistente['codigo']);
+    }
+
+    public function testDesativarGrupoAtualizaAListaVaziaNaPrimeiraDesativacao(): void
+    {
+        $this->configurarGruposAlfaEBeta();
+        $this->prepararAtorComPermissao('grupos.desativar', 'grupos.consultar');
+        $this->assertInativosGravados([]);
+
+        $resultado = $this->service->desativarGrupo('beta', $this->usuarioId);
+
+        $this->assertTrue($resultado['sucesso'], $resultado['mensagem']);
+        $this->assertSame('sucesso', $resultado['tipo']);
+        $this->assertSame('GRUPO_DESATIVADO', $resultado['codigo']);
+        $this->assertInativosGravados(['beta']);
+        $this->assertSame(['beta'], setting('AuthGroups.gruposInativos'));
+
+        $ativos = $this->service->listarGrupos(0, 10, '', 'ativos');
+        $this->assertSame(['alfa'], array_column($ativos['grupos'], 'identificador'));
+
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo'        => 'permissoes',
+            'acao'          => 'desativar_grupo',
+            'entidade_tipo' => 'grupo',
+            'entidade_id'   => 'beta',
+            'resultado'     => 'concluida',
+        ]);
+    }
+
+    public function testDesativarGrupoPreservaOutrosGruposInativos(): void
+    {
+        $this->configurarGruposAlfaEBeta(['alfa']);
+        $this->prepararAtorComPermissao('grupos.desativar');
+
+        $resultado = $this->service->desativarGrupo('beta', $this->usuarioId);
+
+        $this->assertTrue($resultado['sucesso'], $resultado['mensagem']);
+        $this->assertInativosGravados(['alfa', 'beta']);
+    }
+
+    public function testReativarGrupoPreservaOutrosGruposInativos(): void
+    {
+        $this->configurarGruposAlfaEBeta(['alfa', 'beta']);
+        $this->prepararAtorComPermissao('grupos.reativar');
+
+        $resultado = $this->service->reativarGrupo('alfa', $this->usuarioId);
+
+        $this->assertTrue($resultado['sucesso'], $resultado['mensagem']);
+        $this->assertInativosGravados(['beta']);
+    }
+
+    public function testDesativarGrupoRecusaGrupoInexistenteOuJaInativo(): void
+    {
+        $this->configurarGruposAlfaEBeta(['beta']);
+        $this->prepararAtorComPermissao('grupos.desativar');
+
+        $inexistente = $this->service->desativarGrupo('nao-existe', $this->usuarioId);
+        $this->assertFalse($inexistente['sucesso']);
+        $this->assertSame('nao_encontrado', $inexistente['tipo']);
+        $this->assertSame('GRUPO_NAO_ENCONTRADO', $inexistente['codigo']);
+
+        $jaInativo = $this->service->desativarGrupo('beta', $this->usuarioId);
+        $this->assertFalse($jaInativo['sucesso']);
+        $this->assertSame('regra_negocio', $jaInativo['tipo']);
+        $this->assertSame('GRUPO_JA_INATIVO', $jaInativo['codigo']);
+
+        $this->assertInativosGravados(['beta']);
+        $this->dontSeeInDatabase('eventos_auditoria', ['acao' => 'desativar_grupo']);
+    }
+
+    /** @return array<string, array{string, string, string, list<string>}> */
+    public static function operacoesDeSituacaoDoGrupo(): array
+    {
+        return [
+            'desativação' => ['desativar', 'reativar', 'DESATIVACAO', []],
+            'reativação'  => ['reativar', 'desativar', 'REATIVACAO', ['beta']],
+        ];
+    }
+
+    /** @param list<string> $inativos */
+    #[DataProvider('operacoesDeSituacaoDoGrupo')]
+    public function testAlterarSituacaoDoGrupoRecusaIdentificadorVazio(
+        string $operacao,
+        string $outraOperacao,
+        string $sufixoCodigo,
+        array $inativos
+    ): void {
+        $this->configurarGruposAlfaEBeta($inativos);
+        $this->prepararAtorComPermissao('grupos.' . $operacao);
+
+        $resultado = $this->executarOperacao($operacao, '   ', $this->usuarioId);
+
+        $this->assertFalse($resultado['sucesso']);
+        $this->assertSame('validacao', $resultado['tipo']);
+        $this->assertSame('GRUPO_IDENTIFICADOR_INVALIDO', $resultado['codigo']);
+    }
+
+    /** @param list<string> $inativos */
+    #[DataProvider('operacoesDeSituacaoDoGrupo')]
+    public function testAlterarSituacaoDoGrupoRecusaAtorNaoAutorizado(
+        string $operacao,
+        string $outraOperacao,
+        string $sufixoCodigo,
+        array $inativos
+    ): void {
+        $this->configurarGruposAlfaEBeta($inativos);
+        $codigo = 'GRUPO_' . $sufixoCodigo . '_NAO_AUTORIZADA';
+
+        $ator = $this->prepararAtorComPermissao('grupos.' . $outraOperacao);
+        $this->assertOperacaoNaoAutorizada($operacao, 0, $codigo);
+        $this->assertOperacaoNaoAutorizada($operacao, $this->usuarioId, $codigo);
+
+        $ator->addPermission('grupos.' . $operacao);
+        $ator->deactivate();
+        $this->assertOperacaoNaoAutorizada($operacao, $this->usuarioId, $codigo);
+
+        $ator->activate();
+        $ator->ban('Bloqueio de teste.');
+        $this->assertOperacaoNaoAutorizada($operacao, $this->usuarioId, $codigo);
+
+        $this->assertInativosGravados($inativos);
+        $this->dontSeeInDatabase('eventos_auditoria', ['acao' => $operacao . '_grupo']);
+
+        // Recarrega o ator: a instância anterior não percebe que o status mudou.
+        $atorBanido = auth()->getProvider()->findById($this->usuarioId);
+        $this->assertInstanceOf(User::class, $atorBanido);
+        $this->assertTrue($atorBanido->isBanned());
+        $atorBanido->unBan();
+        $autorizado = $this->executarOperacao($operacao, 'beta', $this->usuarioId);
+        $this->assertTrue($autorizado['sucesso'], $autorizado['mensagem']);
+    }
+
+    /** @param list<string> $inativos */
+    #[DataProvider('operacoesDeSituacaoDoGrupo')]
+    public function testAlterarSituacaoDoGrupoNaoSobrescreveAlteracaoConcorrente(
+        string $operacao,
+        string $outraOperacao,
+        string $sufixoCodigo,
+        array $inativos
+    ): void {
+        $this->configurarGruposAlfaEBeta($inativos);
+        $this->prepararAtorComPermissao('grupos.' . $operacao);
+        $this->assertSame($inativos, setting('AuthGroups.gruposInativos'));
+
+        // Altera o banco sem passar pelo Settings, que mantém em memória o valor já lido.
+        $concorrente = ['alfa', ...$inativos];
+        $this->db->table('settings')
+            ->where('class', AuthGroups::class)
+            ->where('key', 'gruposInativos')
+            ->update(['value' => serialize($concorrente)]);
+
+        $resultado = $this->executarOperacao($operacao, 'beta', $this->usuarioId);
+
+        $this->assertFalse($resultado['sucesso']);
+        $this->assertSame('inesperado', $resultado['tipo']);
+        $this->assertSame('GRUPO_' . $sufixoCodigo . '_INDISPONIVEL', $resultado['codigo']);
+        $this->assertInativosGravados($concorrente);
+        $this->dontSeeInDatabase('eventos_auditoria', ['acao' => $operacao . '_grupo']);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function operacoesEmGruposProtegidos(): array
+    {
+        return [
+            'desativar superadmin' => ['desativar', 'superadmin'],
+            'desativar user'       => ['desativar', 'user'],
+            'reativar superadmin'  => ['reativar', 'superadmin'],
+            'reativar user'        => ['reativar', 'user'],
+        ];
+    }
+
+    #[DataProvider('operacoesEmGruposProtegidos')]
+    public function testAlterarSituacaoRecusaGrupoProtegido(string $operacao, string $grupo): void
+    {
+        $inativos = $operacao === 'reativar' ? [$grupo] : [];
+        service('settings')->set('AuthGroups.gruposInativos', $inativos);
+        $this->prepararAtorComPermissao('grupos.' . $operacao);
+
+        $resultado = $this->executarOperacao($operacao, $grupo, $this->usuarioId);
+
+        $this->assertFalse($resultado['sucesso']);
+        $this->assertSame('regra_negocio', $resultado['tipo']);
+        $this->assertSame('GRUPO_PROTEGIDO', $resultado['codigo']);
+        $this->assertInativosGravados($inativos);
+        $this->dontSeeInDatabase('eventos_auditoria', ['acao' => $operacao . '_grupo']);
+    }
+
+    public function testGrupoProtegidoContinuaAtivoMesmoNaListaDeInativos(): void
+    {
+        service('settings')->set('AuthGroups.gruposInativos', ['superadmin', 'user']);
+
+        $inativos = $this->service->listarGrupos(0, 100, '', 'inativos');
+        $this->assertSame([], $inativos['grupos']);
+
+        $ativos = array_column($this->service->listarGrupos(0, 100, '', 'ativos')['grupos'], 'identificador');
+        $this->assertContains('superadmin', $ativos);
+        $this->assertContains('user', $ativos);
+    }
+
+    public function testDesativarGrupoReverteAlteracaoQuandoAuditoriaFalha(): void
+    {
+        $this->configurarGruposAlfaEBeta([]);
+        $this->prepararAtorComPermissao('grupos.desativar');
+
+        $auditoriaComFalha = $this->createMock(AuditoriaService::class);
+        $auditoriaComFalha->expects($this->once())
+            ->method('registrar')
+            ->willThrowException(new RuntimeException('Falha simulada na auditoria.'));
+
+        $servicoComFalha = new PermissaoService(auditoria: $auditoriaComFalha);
+        $resultado       = $servicoComFalha->desativarGrupo('beta', $this->usuarioId);
+
+        $this->assertFalse($resultado['sucesso']);
+        $this->assertSame('inesperado', $resultado['tipo']);
+        $this->assertSame('GRUPO_DESATIVACAO_INDISPONIVEL', $resultado['codigo']);
+        $this->assertStringNotContainsString('Falha simulada', $resultado['mensagem']);
+        $this->assertInativosGravados([]);
+    }
+
+    /** @param list<string>|null $inativos */
+    private function configurarGruposAlfaEBeta(?array $inativos = null): void
+    {
+        service('settings')->set('AuthGroups.groups', [
+            'alfa' => ['title' => 'Grupo Alfa', 'description' => 'Primeiro'],
+            'beta' => ['title' => 'Grupo Beta', 'description' => 'Segundo'],
+        ]);
+
+        if ($inativos !== null) {
+            service('settings')->set('AuthGroups.gruposInativos', $inativos);
+        }
+    }
+
+    private function prepararAtorComPermissao(string ...$permissoes): User
+    {
+        $ator = auth()->getProvider()->findById($this->usuarioId);
+        $this->assertInstanceOf(User::class, $ator);
+        $ator->removeGroup('superadmin');
+        $ator->addPermission(...$permissoes);
+
+        return $ator;
+    }
+
+    /** @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string} */
+    private function executarOperacao(
+        string $operacao,
+        string $identificador,
+        int $atorId
+    ): array {
+        return $operacao === 'desativar'
+            ? $this->service->desativarGrupo($identificador, $atorId)
+            : $this->service->reativarGrupo($identificador, $atorId);
+    }
+
+    private function assertOperacaoNaoAutorizada(string $operacao, int $atorId, string $codigo): void
+    {
+        $resultado = $this->executarOperacao($operacao, 'beta', $atorId);
+
+        $this->assertFalse($resultado['sucesso']);
+        $this->assertSame('permissao', $resultado['tipo']);
+        $this->assertSame($codigo, $resultado['codigo']);
+    }
+
+    /** @param list<string> $esperados */
+    private function assertInativosGravados(array $esperados): void
+    {
+        $this->seeInDatabase('settings', [
+            'class' => AuthGroups::class,
+            'key'   => 'gruposInativos',
+            'value' => serialize($esperados),
+        ]);
     }
 
     public function testListarPermissoesPorCategoriaAgrupaERespeitaPermissoesDoOperador(): void
