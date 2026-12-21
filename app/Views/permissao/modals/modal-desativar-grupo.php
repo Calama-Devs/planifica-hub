@@ -21,7 +21,7 @@
                 <div class="alert alert-success py-2 mb-0">
                     <small>
                         <i class="mdi mdi-check-circle-outline me-1" aria-hidden="true"></i>
-                        <strong>Efeito imediato:</strong> O grupo foi desativado e ficara e disponível na listagem de grupos inativos.
+                        <strong>Efeito imediato:</strong> O grupo será desativado e ficará disponível na listagem de grupos inativos.
                     </small>
                 </div>
                 <div id="alerta-erro-desativar-grupo" class="alert alert-danger d-none mt-3 mb-0" role="alert"></div>
