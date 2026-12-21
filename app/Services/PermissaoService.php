@@ -808,10 +808,9 @@ class PermissaoService
      *
      * @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string}
      */
-    public function desativarGrupo(string $identificador): array
+    public function desativarGrupo(string $identificador, int $atorId): array
     {
         $slug = trim($identificador);
-        $atorId = (int) auth()->id();
         if ($slug === '') {
             return [
                 'sucesso'  => false,

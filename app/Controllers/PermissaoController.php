@@ -238,7 +238,7 @@ class PermissaoController extends BaseController
             ], 422);
         }
 
-        $resultado = $this->permissaoService->desativarGrupo($slug);
+        $resultado = $this->permissaoService->desativarGrupo($slug, (int) auth()->id());
 
         $statusFalha = match ($resultado['tipo']) {
             'permissao'      => 403,
