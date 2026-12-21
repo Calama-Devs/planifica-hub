@@ -89,6 +89,7 @@ class AuthGroups extends ShieldAuthGroups
             . '(com justificativa e confirmação no novo endereço)',
         'contas.desativar' => 'Desativar contas de usuário',
         'contas.reativar'  => 'Reativar contas de usuário desativadas',
+        'contas.redefinir_senha'    => 'Solicitar envio de link para redefinição de senha de outras contas',
 
         // Permissões Legado:
         'acessos.administrar' => 'Conceder e remover grupos e permissões nas telas antigas de acessos',
@@ -137,6 +138,7 @@ class AuthGroups extends ShieldAuthGroups
             'permissoes.*',
             'gerenciar.refeicoes', 'gerenciar.horarios',
             'gerenciar.developer', 'gerenciar.user', 'gerenciar.beta',
+
         ],
         'developer' => [],
         'refeicoes' => [],
@@ -176,6 +178,7 @@ class AuthGroups extends ShieldAuthGroups
         'grupos.editar',
         'grupos.desativar',
         'grupos.reativar',
+        'contas.redefinir_senha',
         'grupos.permissoes_contas',
         'grupos.permissoes_acessos',
         'grupos.permissoes_grupos',
