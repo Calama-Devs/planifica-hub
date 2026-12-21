@@ -207,7 +207,9 @@ $(document).ready(function () {
                         podeEditarGrupo ? linkAcao('Editar grupo', 'success', 'mdi-pencil', 'Editar grupo ' + nome, row.destinos?.editar) : '',
                         podeAdministrarAcessos ? linkAcao('Ver integrantes', 'info', 'mdi-account-group', 'Ver integrantes do grupo ' + nome, row.destinos?.integrantes) : '',
                         podeDesativarGrupo
-                        ? botaoAcaoModal('Desativar grupo', 'warning', 'mdi-lock-outline', 'Desativar grupo ' + nome, 'modal-desativar-grupo')
+                        ? (row.protegido
+                            ? botaoAcaoDesativado('Grupo protegido não pode ser desativado', 'warning', 'mdi-lock-outline', 'Desativação indisponível para o grupo ' + nome)
+                            : botaoAcaoModal('Desativar grupo', 'warning', 'mdi-lock-outline', 'Desativar grupo ' + nome, 'modal-desativar-grupo'))
                         : '',
                         podeDesativarGrupo ? botaoAcaoDesativado('Excluir grupo', 'danger', 'mdi-delete-outline', 'Excluir grupo ' + nome) : ''
                     ].join('');

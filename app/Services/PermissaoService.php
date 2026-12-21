@@ -232,11 +232,7 @@ class PermissaoService
         $descricaoRecebida = $grupo['descricao'] ?? null;
         $permissaoRecebida = $grupo['permissoes'] ?? null;
 
-        $gruposProtegidos = [
-            ...self::GRUPOS_PROTEGIDOS,
-            config(AuthGroups::class)->defaultGroup,
-        ];
-        $protegido = in_array($identificador, $gruposProtegidos, true);
+        $protegido = $this->grupoProtegido($identificador);
         if ($nomeRecebido !== null) {
             $novoNome = is_string($nomeRecebido) ? trim($nomeRecebido) : '';
             $erroNome = $this->validarNomeGrupo(
@@ -613,10 +609,6 @@ class PermissaoService
      */
     private function obterGrupos(): array
     {
-        $gruposProtegidos = [
-            ...self::GRUPOS_PROTEGIDOS,
-            (string) config(AuthGroups::class)->defaultGroup,
-        ];
         $contagens = $this->grupoUsuarioModel->contarUsuariosPorGrupo();
         $todos = [];
 
@@ -631,7 +623,7 @@ class PermissaoService
                 'usuarios_vinculados' => $contagens[$slug] ?? 0,
                 'situacao'            => $ativo ? 'ativo' : 'bloqueado',
                 'ativo'               => $ativo,
-                'protegido'           => in_array($slug, $gruposProtegidos, true),
+                'protegido'           => $this->grupoProtegido($slug),
             ];
         }
 
@@ -912,6 +904,15 @@ class PermissaoService
             ];
         }
 
+        if ($this->grupoProtegido($slug)) {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'regra_negocio',
+                'codigo'   => 'GRUPO_PROTEGIDO',
+                'mensagem' => 'Grupos protegidos do sistema não podem ser desativados.',
+            ];
+        }
+
         try {
             $gruposInativos = $this->obterGruposInativosLegados();
             $grupo = $this->obterGruposAdministraveis($gruposInativos)[$slug] ?? null;
@@ -962,7 +963,7 @@ class PermissaoService
     private function persistirDesativacao(string $slug, array $gruposInativos): void
     {
         if ($this->banco->transDepth !== 0 || ! $this->banco->transBegin()) {
-            throw new RuntimeException('Não foi possível iniciar a transação de reativação do grupo.');
+            throw new RuntimeException('Não foi possível iniciar a transação de desativação do grupo.');
         }
 
         try {
@@ -1016,6 +1017,15 @@ class PermissaoService
                 'tipo'     => 'permissao',
                 'codigo'   => 'GRUPO_REATIVACAO_NAO_AUTORIZADA',
                 'mensagem' => 'Você não tem permissão para reativar grupos.',
+            ];
+        }
+
+        if ($this->grupoProtegido($slug)) {
+            return [
+                'sucesso'  => false,
+                'tipo'     => 'regra_negocio',
+                'codigo'   => 'GRUPO_PROTEGIDO',
+                'mensagem' => 'Grupos protegidos do sistema não podem ser reativados.',
             ];
         }
 
@@ -1124,11 +1134,17 @@ class PermissaoService
             $grupos[$identificador] = [
                 'nome'      => (string) ($grupo['title'] ?? $identificador),
                 'descricao' => (string) ($grupo['description'] ?? ''),
-                'ativo'     => ! isset($inativos[$identificador]),
+                // Grupo protegido é sempre ativo, mesmo que conste na lista de inativos.
+                'ativo'     => $this->grupoProtegido((string) $identificador) || ! isset($inativos[$identificador]),
             ];
         }
 
         return $grupos;
+    }
+
+    private function grupoProtegido(string $identificador): bool
+    {
+        return in_array($identificador, [...self::GRUPOS_PROTEGIDOS, config(AuthGroups::class)->defaultGroup], true);
     }
 
     /** @return array<mixed> */

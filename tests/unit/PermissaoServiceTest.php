@@ -572,11 +572,11 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertSame('GRUPO_NAO_ENCONTRADO', $inexistente['codigo']);
     }
 
-    public function testDesativarGrupoCriaListaDeInativosNaPrimeiraDesativacao(): void
+    public function testDesativarGrupoAtualizaAListaVaziaNaPrimeiraDesativacao(): void
     {
         $this->configurarGruposAlfaEBeta();
         $this->prepararAtorComPermissao('grupos.desativar', 'grupos.consultar');
-        $this->dontSeeInDatabase('settings', ['class' => AuthGroups::class, 'key' => 'gruposInativos']);
+        $this->assertInativosGravados([]);
 
         $resultado = $this->service->desativarGrupo('beta', $this->usuarioId);
 
@@ -727,6 +727,45 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertSame('GRUPO_' . $sufixoCodigo . '_INDISPONIVEL', $resultado['codigo']);
         $this->assertInativosGravados($concorrente);
         $this->dontSeeInDatabase('eventos_auditoria', ['acao' => $operacao . '_grupo']);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function operacoesEmGruposProtegidos(): array
+    {
+        return [
+            'desativar superadmin' => ['desativar', 'superadmin'],
+            'desativar user'       => ['desativar', 'user'],
+            'reativar superadmin'  => ['reativar', 'superadmin'],
+            'reativar user'        => ['reativar', 'user'],
+        ];
+    }
+
+    #[DataProvider('operacoesEmGruposProtegidos')]
+    public function testAlterarSituacaoRecusaGrupoProtegido(string $operacao, string $grupo): void
+    {
+        $inativos = $operacao === 'reativar' ? [$grupo] : [];
+        service('settings')->set('AuthGroups.gruposInativos', $inativos);
+        $this->prepararAtorComPermissao('grupos.' . $operacao);
+
+        $resultado = $this->executarOperacao($operacao, $grupo, $this->usuarioId);
+
+        $this->assertFalse($resultado['sucesso']);
+        $this->assertSame('regra_negocio', $resultado['tipo']);
+        $this->assertSame('GRUPO_PROTEGIDO', $resultado['codigo']);
+        $this->assertInativosGravados($inativos);
+        $this->dontSeeInDatabase('eventos_auditoria', ['acao' => $operacao . '_grupo']);
+    }
+
+    public function testGrupoProtegidoContinuaAtivoMesmoNaListaDeInativos(): void
+    {
+        service('settings')->set('AuthGroups.gruposInativos', ['superadmin', 'user']);
+
+        $inativos = $this->service->listarGrupos(0, 100, '', 'inativos');
+        $this->assertSame([], $inativos['grupos']);
+
+        $ativos = array_column($this->service->listarGrupos(0, 100, '', 'ativos')['grupos'], 'identificador');
+        $this->assertContains('superadmin', $ativos);
+        $this->assertContains('user', $ativos);
     }
 
     public function testDesativarGrupoReverteAlteracaoQuandoAuditoriaFalha(): void
