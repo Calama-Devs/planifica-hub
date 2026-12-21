@@ -222,3 +222,25 @@
         margin: 0;
     }
 }
+
+/* Seletores do template (Select2 e datepicker) no cartão de filtros */
+.auditoria-filter-card .form-control.auditoria-data[readonly] {
+    background-color: #2a3038;
+    cursor: pointer;
+}
+
+.auditoria-filter-card .select2-container--default .select2-selection--single {
+    background-color: #2a3038;
+    border-color: #2c2e33;
+    height: 38px;
+}
+
+.auditoria-filter-card .select2-container--default .select2-selection--single .select2-selection__rendered {
+    color: #fff;
+    font-size: 13px;
+    line-height: 36px;
+}
+
+.auditoria-filter-card .select2-container--default .select2-selection--single .select2-selection__arrow {
+    height: 36px;
+}

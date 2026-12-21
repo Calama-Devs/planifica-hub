@@ -45,6 +45,14 @@ final class CriarEventosAuditoriaMigrationTest extends CIUnitTestCase
         $migration->down();
     }
 
+    public function testPossuiIndicesDaConsultaDaTelaDeAuditoria(): void
+    {
+        $indices = array_keys($this->db->getIndexData('eventos_auditoria'));
+
+        $this->assertContains('idx_eventos_auditoria_created_at', $indices);
+        $this->assertContains('idx_eventos_auditoria_modulo_acao', $indices);
+    }
+
     public function testPossuiSomenteAsNoveColunasDaAuditoria(): void
     {
         $this->assertSame([

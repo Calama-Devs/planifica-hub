@@ -89,7 +89,11 @@ class PermissionController extends BaseController
             return $this->acessoNegadoJSON();
         }
 
-        $resultado = $this->syncGruposDoUsuario($userAlvo, $grupos);
+        try {
+            $resultado = $this->service->atualizarGruposDoUsuario($userAlvo, $grupos);
+        } catch (\Throwable $e) {
+            return $this->falhaAoAtualizarJSON($e);
+        }
 
         return $this->gruposJSON($resultado['grupos'], $resultado['descartadas']);
     }
@@ -125,7 +129,11 @@ class PermissionController extends BaseController
             return $this->acessoNegadoJSON();
         }
 
-        $resultado = $this->syncPermissoesDoUsuario($userAlvo, $permissoes);
+        try {
+            $resultado = $this->service->atualizarPermissoesDoUsuario($userAlvo, $permissoes);
+        } catch (\Throwable $e) {
+            return $this->falhaAoAtualizarJSON($e);
+        }
 
         return $this->permissoesJSON($resultado['permissoes'], $resultado['descartadas']);
     }
@@ -165,43 +173,16 @@ class PermissionController extends BaseController
             return $this->acessoNegadoJSON();
         }
 
-        $db = db_connect();
-        $db->transBegin();
-
         try {
-            $resGrupos     = $this->syncGruposDoUsuario($userAlvo, $grupos);
-            $resPermissoes = $this->syncPermissoesDoUsuario($userAlvo, $permissoes);
-
-            if ($db->transStatus() === false) {
-                $db->transRollback();
-
-                return $this->erroJSON(
-                    'erro_interno',
-                    'ERRO_INTERNO',
-                    'Não foi possível atualizar os grupos e permissões do usuário.',
-                    500
-                );
-            }
-
-            $db->transCommit();
+            $resultado = $this->service->atualizarGruposEPermissoesDoUsuario($userAlvo, $grupos, $permissoes);
         } catch (\Throwable $e) {
-            $db->transRollback();
-            log_message('error', '[PermissionController] Falha ao atualizar grupos e permissões ({tipo}): {mensagem}', [
-                'tipo'     => $e::class,
-                'mensagem' => $e->getMessage(),
-            ]);
-            return $this->erroJSON(
-                'erro_interno',
-                'ERRO_INTERNO',
-                'Não foi possível atualizar os grupos e permissões do usuário.',
-                500
-            );
+            return $this->falhaAoAtualizarJSON($e);
         }
 
         return $this->permissoesEGruposJSON(
-            $resPermissoes['permissoes'],
-            $resGrupos['grupos'],
-            array_merge($resGrupos['descartadas'], $resPermissoes['descartadas'])
+            $resultado['permissoes'],
+            $resultado['grupos'],
+            $resultado['descartadas']
         );
     }
 
@@ -227,28 +208,18 @@ class PermissionController extends BaseController
         return is_array($array) ? $array : [];
     }
 
-    private function syncGruposDoUsuario(User $user, ?array $grupos): array
+    private function falhaAoAtualizarJSON(\Throwable $e): ResponseInterface
     {
-        $descartadas = $this->service->syncGruposDoUsuario(
-            $user,
-            if_null_return_empty($grupos)
-        );
-        return [
-            'grupos'      => $this->service->listarGruposDoUsuario($user),
-            'descartadas' => $descartadas,
-        ];
-    }
+        log_message('error', '[PermissionController] Falha ao atualizar grupos e permissões ({tipo}).', [
+            'tipo' => $e::class,
+        ]);
 
-    private function syncPermissoesDoUsuario(User $user, ?array $permissoes): array
-    {
-        $descartadas = $this->service->syncPermissoesDoUsuario(
-            $user,
-            if_null_return_empty($permissoes)
+        return $this->erroJSON(
+            'inesperado',
+            'ERRO_INTERNO',
+            'Não foi possível atualizar os grupos e permissões do usuário.',
+            500
         );
-        return [
-            'permissoes'  => $this->service->listarPermissoesDoUsuario($user),
-            'descartadas' => $descartadas,
-        ];
     }
 
     private function comDescartadas(array $resposta, array $descartadas): array

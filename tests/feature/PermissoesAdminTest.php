@@ -50,7 +50,13 @@ final class PermissoesAdminTest extends CIUnitTestCase
         if ($this->db->tableExists('eventos_auditoria')) {
             $this->db->table('eventos_auditoria')
                 ->where('modulo', 'permissoes')
-                ->whereIn('acao', ['listar_grupos', 'consultar_grupo', 'reativar_grupo', 'editar_grupo'])
+                ->whereIn('acao', [
+                    'listar_grupos',
+                    'consultar_grupo',
+                    'reativar_grupo',
+                    'editar_grupo',
+                    'registrar_permissao_nativa',
+                ])
                 ->delete();
         }
 
@@ -355,12 +361,8 @@ final class PermissoesAdminTest extends CIUnitTestCase
             site_url('admin/permissoes/grupos/admin/integrantes'),
             $porSlug['admin']['destinos']['integrantes']
         );
-        $this->seeNumRecords(1, 'eventos_auditoria', [
-            'modulo'     => 'permissoes',
-            'acao'       => 'listar_grupos',
-            'usuario_id' => $superadmin->id,
-            'resultado'  => 'concluida',
-        ]);
+        // Leituras não são auditadas (docs/auditoria.md).
+        $this->seeNumRecords(0, 'eventos_auditoria', ['acao' => 'listar_grupos']);
     }
 
     public function testConsultaIndividualMantemContratoEDadosDeProtecao(): void
@@ -377,14 +379,7 @@ final class PermissoesAdminTest extends CIUnitTestCase
         $this->assertTrue($json['data']['protegido']);
         $this->assertSame('ativo', $json['data']['situacao']);
 
-        $this->seeInDatabase('eventos_auditoria', [
-            'modulo'        => 'permissoes',
-            'acao'          => 'consultar_grupo',
-            'entidade_tipo' => 'grupo',
-            'entidade_id'   => 'superadmin',
-            'usuario_id'    => $superadmin->id,
-            'resultado'     => 'concluida',
-        ]);
+        $this->seeNumRecords(0, 'eventos_auditoria', ['acao' => 'consultar_grupo']);
     }
 
     public function testPermissaoIndividualDoShieldAutorizaConsultaDeGrupo(): void
@@ -444,7 +439,7 @@ final class PermissoesAdminTest extends CIUnitTestCase
         ]);
     }
 
-    public function testArgumentoInvalidoInternoRetorna500EAuditaErro(): void
+    public function testArgumentoInvalidoInternoRetorna500SemEventoDeAuditoria(): void
     {
         $superadmin = $this->criarUsuario('superadmin');
         $grupoUsuarioModel = $this->createMock(GrupoUsuarioModel::class);
@@ -462,14 +457,8 @@ final class PermissoesAdminTest extends CIUnitTestCase
             'mensagem' => 'Não foi possível consultar o grupo.',
         ]);
 
-        $this->seeNumRecords(1, 'eventos_auditoria', ['acao' => 'consultar_grupo']);
-        $this->seeInDatabase('eventos_auditoria', [
-            'modulo'      => 'permissoes',
-            'acao'        => 'consultar_grupo',
-            'entidade_id' => 'admin',
-            'usuario_id'  => $superadmin->id,
-            'resultado'   => 'erro',
-        ]);
+        // Falha técnica de leitura vai para o log, não para a auditoria.
+        $this->seeNumRecords(0, 'eventos_auditoria', ['acao' => 'consultar_grupo']);
     }
 
     public function testListagemServerSideFiltraPorNomeOuDescricaoEPagina(): void

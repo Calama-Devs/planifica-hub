@@ -507,7 +507,7 @@ final class PerfilTest extends CIUnitTestCase
             'usuario_id'    => $usuario->id,
             'modulo'        => 'perfil',
             'acao'          => 'alterar_nome',
-            'entidade_tipo' => 'usuario',
+            'entidade_tipo' => 'conta',
             'entidade_id'   => (string) $usuario->id,
             'descricao'     => 'Nome de exibição alterado de "Nome Antigo" para "Nome Novo".',
             'resultado'     => 'concluida',

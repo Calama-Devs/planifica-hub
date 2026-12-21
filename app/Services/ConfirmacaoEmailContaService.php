@@ -137,7 +137,7 @@ class ConfirmacaoEmailContaService
 
             if (! $this->solicitacoes->reivindicarToken($solicitacaoId, $hashToken, $tokenSubstituto)) {
                 if ($this->solicitacoes->removerTokenExpirado($solicitacaoId, $hashToken)) {
-                    $this->finalizarAuditoria((int) $solicitacao['auditoria_id'], 'expirada');
+                    $this->encerrarSolicitacao($solicitacao, 'expirada');
                     $this->confirmarTransacao();
 
                     return $this->falha(
@@ -169,7 +169,7 @@ class ConfirmacaoEmailContaService
                     === mb_strtolower((string) $solicitacao['email_anterior']);
 
             if (! $conta instanceof User || ! $identidadeCorresponde) {
-                $this->finalizarAuditoria((int) $solicitacao['auditoria_id'], 'cancelada');
+                $this->encerrarSolicitacao($solicitacao, 'cancelada');
                 $this->solicitacoes->delete((int) $solicitacao['id']);
                 $this->confirmarTransacao();
 
@@ -191,7 +191,7 @@ class ConfirmacaoEmailContaService
                     'operador' => $operadorId,
                     'conta' => $contaId,
                 ]);
-                $this->finalizarAuditoria((int) $solicitacao['auditoria_id'], 'cancelada');
+                $this->encerrarSolicitacao($solicitacao, 'cancelada');
                 if (! $this->solicitacoes->delete((int) $solicitacao['id'])) {
                     throw new \RuntimeException('Falha ao cancelar a solicitação.');
                 }
@@ -205,7 +205,7 @@ class ConfirmacaoEmailContaService
             }
 
             if (mb_strlen($emailNovo) > 254 || filter_var($emailNovo, FILTER_VALIDATE_EMAIL) === false) {
-                $this->finalizarAuditoria((int) $solicitacao['auditoria_id'], 'email_invalido');
+                $this->encerrarSolicitacao($solicitacao, 'email_invalido');
                 $this->solicitacoes->delete((int) $solicitacao['id']);
                 $this->confirmarTransacao();
 
@@ -217,7 +217,7 @@ class ConfirmacaoEmailContaService
             }
 
             if ($this->emailEmUso($emailNovo, $contaId) || $this->emailPendenteEmUso($emailNovo, $contaId)) {
-                $this->finalizarAuditoria((int) $solicitacao['auditoria_id'], 'conflito');
+                $this->encerrarSolicitacao($solicitacao, 'conflito');
                 $this->solicitacoes->delete((int) $solicitacao['id']);
                 $this->confirmarTransacao();
 
@@ -247,7 +247,7 @@ class ConfirmacaoEmailContaService
                 $this->banco->transBegin();
 
                 try {
-                    $this->finalizarAuditoria((int) $solicitacao['auditoria_id'], 'conflito');
+                    $this->encerrarSolicitacao($solicitacao, 'conflito');
                     $this->solicitacoes->delete((int) $solicitacao['id']);
                     $this->confirmarTransacao();
                 } catch (Throwable $erroAuditoria) {
@@ -298,7 +298,7 @@ class ConfirmacaoEmailContaService
         $anteriores = $this->solicitacoes->where('conta_id', $contaId)->findAll();
 
         foreach ($anteriores as $anterior) {
-            $this->finalizarAuditoria((int) $anterior['auditoria_id'], 'substituida');
+            $this->encerrarSolicitacao($anterior, 'substituida');
         }
 
         if ($anteriores !== [] && ! $this->solicitacoes->where('conta_id', $contaId)->delete()) {
@@ -336,6 +336,31 @@ class ConfirmacaoEmailContaService
             'descricao' => $descricao,
             'resultado' => 'concluida',
         ]);
+    }
+
+    /** Motivos de encerramento sem troca, como aparecem na auditoria central. */
+    private const MOTIVOS_ENCERRAMENTO = [
+        'expirada'       => 'o link de confirmação expirou',
+        'cancelada'      => 'a conta, o e-mail atual ou a permissão do solicitante mudaram',
+        'email_invalido' => 'o novo e-mail é inválido',
+        'conflito'       => 'o novo e-mail já está vinculado a outra conta',
+        'substituida'    => 'uma nova solicitação a substituiu',
+    ];
+
+    /**
+     * Encerra a solicitação sem trocar o e-mail: atualiza o histórico legado e grava o evento
+     * central na mesma transação de quem chamou.
+     *
+     * @param array<string, mixed> $solicitacao
+     */
+    private function encerrarSolicitacao(array $solicitacao, string $motivo): void
+    {
+        $this->finalizarAuditoria((int) $solicitacao['auditoria_id'], $motivo);
+        $this->registrarEvento(
+            (int) $solicitacao['conta_id'],
+            'encerrar_troca_email',
+            'Solicitação de troca de e-mail encerrada sem alteração: ' . self::MOTIVOS_ENCERRAMENTO[$motivo] . '.',
+        );
     }
 
     private function finalizarAuditoria(int $auditoriaId, string $resultado): void

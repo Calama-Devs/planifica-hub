@@ -66,6 +66,7 @@ final class ContaTest extends CIUnitTestCase
                 ->whereIn('acao', [
                     'solicitar_troca_email',
                     'confirmar_troca_email',
+                    'encerrar_troca_email',
                     'alterar_nome_conta',
                     'desativar_conta',
                     'reativar_conta',
@@ -755,6 +756,15 @@ final class ContaTest extends CIUnitTestCase
             'conta_id' => $alvo->id,
             'email_novo' => $emailNovo,
             'resultado' => 'conflito',
+        ]);
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo' => 'contas',
+            'acao' => 'encerrar_troca_email',
+            'entidade_tipo' => 'conta',
+            'entidade_id' => (string) $alvo->id,
+            'resultado' => 'concluida',
+            'descricao' => 'Solicitação de troca de e-mail encerrada sem alteração: '
+                . 'o novo e-mail já está vinculado a outra conta.',
         ]);
     }
 

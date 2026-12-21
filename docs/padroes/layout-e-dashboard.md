@@ -131,6 +131,17 @@ A entrega foi reduzida ao conjunto estritamente essencial para o funcionamento d
 | **JS** | `public/assets/js/misc.js` | Inicialização dos comportamentos visuais de navegação (sem dependência de plugins órfãos como PerfectScrollbar). |
 | **JS** | `public/assets/js/custom.js` | Configuração global e resiliente de CSRF token e scripts personalizados. |
 
+Componentes de formulário do template, carregados apenas pelas telas que os usam (hoje, Auditoria):
+
+| Tipo | Caminho do Arquivo | Justificativa de Uso Estrito |
+| :--- | :--- | :--- |
+| **JS/CSS** | `public/assets/vendor/select2/select2.min.{js,css}` | Select2 4.0.13 do template: campos de seleção com busca. |
+| **JS/CSS** | `public/assets/vendor/bootstrap-datepicker/bootstrap-datepicker.min.{js,css}` | bootstrap-datepicker 1.10.0 do template: seletor de datas. |
+| **JS** | `public/assets/js/componentes/seletores.js` | `PlanificaSeletores`: Select2 e datepicker em pt-BR, período em que a data final nunca fica antes da inicial e, por padrão, nenhuma passa de hoje. |
+| **CSS** | `public/assets/css/componentes/seletores.css` | Ajusta as cores do calendário e do Select2 ao tema escuro (no `style.css`, os dias válidos e desabilitados ficam quase iguais). |
+
+Ordem de carregamento: `vendor.bundle.base.js` (layout), `select2.min.js`, `bootstrap-datepicker.min.js`, `seletores.js` e o script da tela.
+
 > **Nota de Exclusão de Excedentes:** Arquivos desnecessários como `vendor.bundle.base.css` (estilos legados de PerfectScrollbar) e plugins pesados de terceiros (gráficos, datatables) foram excluídos da entrega desta etapa para manter acoplamento mínimo e conformidade com o escopo de layout compartilhado. Qualquer chamada ao `PerfectScrollbar` em `misc.js` foi eliminada, preservando a estabilidade da interface.
 
 ---

@@ -398,7 +398,7 @@ class ConviteService
             $this->auditoria->registrar([
                 'modulo' => 'convites',
                 'acao' => 'concluir_cadastro',
-                'entidade_tipo' => 'usuario',
+                'entidade_tipo' => 'conta',
                 'entidade_id' => (string) $user->id,
                 'descricao' => 'Cadastro concluído por convite ' . $convite['id']
                     . ', emitido por ' . $convite['emissor_id'] . '.',
@@ -615,27 +615,11 @@ class ConviteService
 
             $envioAceito = $emailService->send();
             if (! $envioAceito) {
-                $expirado = model(ConviteModel::class, false)
-                    ->where('id', $conviteId)
-                    ->set(['status' => 'expirado', 'email_pendente' => null])
-                    ->update();
-
-                if (! $expirado) {
-                    log_message(
-                        'error',
-                        'ConviteService: falha ao expirar convite {id} após erro de transporte de e-mail.',
-                        ['id' => $conviteId]
-                    );
-                }
-
-                $this->auditoria->registrar([
-                    'modulo'        => 'convites',
-                    'acao'          => $acao,
-                    'entidade_tipo' => 'convite',
-                    'entidade_id'   => (string) $conviteId,
-                    'descricao'     => 'Convite expirado por falha no transporte de e-mail.',
-                    'resultado'     => 'erro',
-                ]);
+                $this->expirarConviteAposFalhaDeEnvio(
+                    $conviteId,
+                    $acao,
+                    'Convite expirado por falha no transporte de e-mail.'
+                );
 
                 $limpezaTransporteFeita = true;
                 throw new \RuntimeException('Resultado do transporte de e-mail não confirmado.');
@@ -656,27 +640,11 @@ class ConviteService
 
             if ($etapaEnvio) {
                 if (! $limpezaTransporteFeita && $conviteId > 0) {
-                    $expirado = model(ConviteModel::class, false)
-                        ->where('id', $conviteId)
-                        ->set(['status' => 'expirado', 'email_pendente' => null])
-                        ->update();
-
-                    if (! $expirado) {
-                        log_message(
-                            'error',
-                            'ConviteService: falha ao expirar convite {id} após exceção no transporte.',
-                            ['id' => $conviteId]
-                        );
-                    } else {
-                        $this->auditoria->registrar([
-                            'modulo'        => 'convites',
-                            'acao'          => $acao,
-                            'entidade_tipo' => 'convite',
-                            'entidade_id'   => (string) $conviteId,
-                            'descricao'     => 'Convite expirado por exceção no transporte de e-mail.',
-                            'resultado'     => 'erro',
-                        ]);
-                    }
+                    $this->expirarConviteAposFalhaDeEnvio(
+                        $conviteId,
+                        $acao,
+                        'Convite expirado por exceção no transporte de e-mail.'
+                    );
                 }
 
                 return [
@@ -753,5 +721,56 @@ class ConviteService
         }
 
         return $grupos;
+    }
+
+    /**
+     * Expira o convite já confirmado quando o e-mail não sai, gravando o evento `erro` na mesma
+     * transação. Uma falha aqui só vai para o log: o resultado devolvido ao operador não muda.
+     */
+    private function expirarConviteAposFalhaDeEnvio(int $conviteId, string $acao, string $descricao): void
+    {
+        $db = db_connect();
+        $profundidade = $db->transDepth;
+
+        try {
+            if (! $db->transBegin()) {
+                throw new \RuntimeException('Não foi possível iniciar a transação.');
+            }
+
+            $expirado = model(ConviteModel::class, false)
+                ->where('id', $conviteId)
+                ->where('status', 'pendente')
+                ->set(['status' => 'expirado', 'email_pendente' => null])
+                ->update();
+
+            if (! $expirado || $db->affectedRows() !== 1) {
+                throw new \RuntimeException('O convite não foi expirado.');
+            }
+
+            $this->auditoria->registrar([
+                'modulo'        => 'convites',
+                'acao'          => $acao,
+                'entidade_tipo' => 'convite',
+                'entidade_id'   => (string) $conviteId,
+                'descricao'     => $descricao,
+                'resultado'     => 'erro',
+            ]);
+
+            if ($db->transStatus() === false || ! $db->transCommit()) {
+                throw new \RuntimeException('Falha ao confirmar a expiração do convite.');
+            }
+        } catch (Throwable $erro) {
+            if ($db->transDepth > $profundidade) {
+                $db->transRollback();
+            }
+            if ($profundidade === 0) {
+                $db->resetTransStatus();
+            }
+            log_message(
+                'error',
+                'ConviteService: falha ao expirar convite {id} após erro no envio ({tipo}).',
+                ['id' => $conviteId, 'tipo' => $erro::class]
+            );
+        }
     }
 }
