@@ -15,7 +15,6 @@ use CodeIgniter\Shield\Authorization\AuthorizationException;
 use CodeIgniter\Shield\Entities\User;
 use Config\AuthGroups;
 use Config\Services;
-use PhpParser\Node\Stmt\TryCatch;
 use RuntimeException;
 use Throwable;
 use UnexpectedValueException;
@@ -886,7 +885,7 @@ class PermissaoService
         }
 
         try {
-            $novosInativos = array_values([...$gruposInativos, $slug]);
+            $novosInativos = array_values(array_unique([...$gruposInativos, $slug]));
 
             $configuracao = new ConfiguracaoGrupoModel($this->banco);
             if (! $configuracao->atualizarListaInativos($gruposInativos, $novosInativos)) {
