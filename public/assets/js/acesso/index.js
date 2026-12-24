@@ -92,6 +92,8 @@ $(document).ready(function () {
     var podeDesativarConta = Boolean(tableElement.data('url-desativar'));
     var podeReativarConta = Boolean(tableElement.data('url-reativar'));
     var podeAdministrarAcessos = tableElement.data('pode-administrar-acessos') === true;
+    var operadorId = String(tableElement.data('operador-id'));
+    var operadorSuperadmin = tableElement.data('operador-superadmin') === true;
 
     // Página e pesquisa ficam na URL: recarregar ou voltar mantém o estado da listagem.
     var parametrosUrl = new URLSearchParams(window.location.search);
@@ -197,19 +199,28 @@ $(document).ready(function () {
                     className: 'text-center text-nowrap',
                     render: function (data, type, row) {
                         var userId = row.id;
+                        var propriaContaSuperadmin = operadorSuperadmin && String(userId) === operadorId;
                         var nome = escapeHtml(row.rotulo);
                         var email = escapeHtml(row.email || '');
                         var rawGrupos = escapeHtml(JSON.stringify(row.raw_grupos || []));
 
                         var btnStatus = '';
                         if (row.ativo && podeDesativarConta) {
-                            btnStatus = `<span data-bs-toggle="tooltip" title="Desativar usuário">
-                                   <button type="button" class="btn btn-inverse-danger button-trans-danger btn-icon btn-desativar-usuario"
-                                       data-bs-toggle="modal" data-bs-target="#modal-desativar-usuario"
-                                       data-user-id="${userId}" data-username="${nome}" data-email="${email}" aria-label="Desativar usuário ${nome}">
-                                       <i class="mdi mdi-account-off"></i>
-                                   </button>
-                               </span>`;
+                            if (propriaContaSuperadmin) {
+                                btnStatus = `<span data-bs-toggle="tooltip" tabindex="0" title="Você não pode desativar sua própria conta de superadministrador.">
+                                    <button type="button" class="btn btn-inverse-danger button-trans-danger btn-icon" disabled aria-label="Desativação da própria conta indisponível">
+                                        <i class="mdi mdi-account-off"></i>
+                                    </button>
+                                </span>`;
+                            } else {
+                                btnStatus = `<span data-bs-toggle="tooltip" title="Desativar usuário">
+                                    <button type="button" class="btn btn-inverse-danger button-trans-danger btn-icon btn-desativar-usuario"
+                                        data-bs-toggle="modal" data-bs-target="#modal-desativar-usuario"
+                                        data-user-id="${userId}" data-username="${nome}" data-email="${email}" aria-label="Desativar usuário ${nome}">
+                                        <i class="mdi mdi-account-off"></i>
+                                    </button>
+                                </span>`;
+                            }
                         } else if (!row.ativo && podeReativarConta) {
                             btnStatus = `<span data-bs-toggle="tooltip" title="Reativar usuário">
                                    <button type="button" class="btn btn-inverse-success button-trans-success btn-icon btn-reativar-usuario"
@@ -229,26 +240,23 @@ $(document).ready(function () {
                                         <i class="mdi mdi-pencil"></i>
                                     </button>
                                 </span>` : ''}
-                                ${podeAdministrarAcessos ? `<span data-bs-toggle="tooltip" title="Resetar senha">
+                                ${podeAdministrarAcessos ? (propriaContaSuperadmin ? `<span data-bs-toggle="tooltip" tabindex="0" title="Você já está autenticado. Para alterar sua senha, acesse Meu Perfil.">
+                                    <button type="button" class="btn btn-inverse-warning button-trans-warning btn-icon" disabled aria-label="Redefinição da própria senha indisponível">
+                                        <i class="mdi mdi-key-variant"></i>
+                                    </button>
+                                </span>` : `<span data-bs-toggle="tooltip" title="Resetar senha">
                                     <button type="button" class="btn btn-inverse-warning button-trans-warning btn-icon btn-resetar-senha"
                                         data-bs-toggle="modal" data-bs-target="#modal-resetar-senha"
                                         data-user-id="${userId}" data-username="${nome}" data-email="${email}" aria-label="Resetar senha de ${nome}">
                                         <i class="mdi mdi-key-variant"></i>
                                     </button>
-                                </span>` : ''}
+                                </span>`) : ''}
                                 ${btnStatus}
                                 ${podeAdministrarAcessos ? `<span data-bs-toggle="tooltip" title="Alterar grupos">
                                     <button type="button" class="btn btn-inverse-info button-trans-info btn-icon btn-alterar-grupos"
                                         data-bs-toggle="modal" data-bs-target="#modal-alterar-grupos"
                                         data-user-id="${userId}" data-username="${nome}" data-email="${email}" data-grupos='${rawGrupos}' aria-label="Alterar grupos de ${nome}">
                                         <i class="mdi mdi-account-multiple"></i>
-                                    </button>
-                                </span>
-                                <!-- Rota /admin/acessos/{id}/permissoes removida na PLAN-55; botão mantido desabilitado até nova integração -->
-                                <span data-bs-toggle="tooltip" title="Consulta de permissões pendente de nova integração">
-                                    <button type="button" class="btn btn-inverse-primary button-trans-primary btn-icon"
-                                        disabled aria-disabled="true" aria-label="Consulta de permissões indisponível para ${nome}">
-                                        <i class="mdi mdi-shield-account"></i>
                                     </button>
                                 </span>` : ''}
                             </div>

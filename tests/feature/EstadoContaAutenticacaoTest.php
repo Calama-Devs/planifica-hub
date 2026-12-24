@@ -80,6 +80,18 @@ final class EstadoContaAutenticacaoTest extends CIUnitTestCase
         $this->assertNull(setting('Auth.actions')['register']);
     }
 
+    public function testSuperadminNaoPodeDesativarPropriaConta(): void
+    {
+        $resultado = $this->servico->desativar((int) $this->operador->id, $this->senha);
+
+        $this->assertFalse($resultado['sucesso']);
+        $this->assertSame('CONTA_AUTODESATIVACAO', $resultado['codigo']);
+
+        $operador = $this->recarregar($this->operador);
+
+        $this->assertTrue((bool) $operador->active);
+    }
+
     public function testDesativacaoBloqueiaSenhaMesmoSemAtivacaoPorEmail(): void
     {
         $this->desativarConta();
