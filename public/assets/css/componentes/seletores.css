@@ -1,0 +1,47 @@
+/*
+ * Ajustes dos seletores do template (bootstrap-datepicker e Select2) para o tema escuro.
+ * O style.css do Corona pinta os dias do calendário com cinza-escuro (#434a54), o que deixa
+ * dias válidos e desabilitados quase iguais no fundo escuro.
+ */
+
+.datepicker.datepicker-dropdown .datepicker-days table.table-condensed tbody td.day,
+.datepicker.datepicker-dropdown .datepicker-days table.table-condensed thead tr th.prev,
+.datepicker.datepicker-dropdown .datepicker-days table.table-condensed thead tr th.next,
+.datepicker.datepicker-dropdown .datepicker-days table.table-condensed thead tr th.datepicker-switch,
+.datepicker.datepicker-dropdown table tr td span {
+    color: #ffffff;
+}
+
+.datepicker.datepicker-dropdown .datepicker-days table.table-condensed tbody td.day.old,
+.datepicker.datepicker-dropdown .datepicker-days table.table-condensed tbody td.day.new {
+    color: #8f95a3;
+}
+
+.datepicker.datepicker-dropdown .datepicker-days table.table-condensed tbody td.day.disabled,
+.datepicker.datepicker-dropdown .datepicker-days table.table-condensed tbody td.day.disabled:hover,
+.datepicker.datepicker-dropdown table tr td span.disabled,
+.datepicker.datepicker-dropdown table tr td span.disabled:hover {
+    background: transparent;
+    color: #3f444f;
+    cursor: not-allowed;
+    text-decoration: line-through;
+}
+
+.datepicker.datepicker-dropdown .datepicker-days table.table-condensed thead tr th.prev.disabled,
+.datepicker.datepicker-dropdown .datepicker-days table.table-condensed thead tr th.next.disabled {
+    visibility: hidden;
+}
+
+.datepicker.datepicker-dropdown tfoot tr th.clear {
+    color: #0090e7;
+    cursor: pointer;
+}
+
+.select2-container--default .select2-selection--single {
+    padding-bottom: 0;
+    padding-top: 0;
+}
+
+.select2-container--default .select2-selection--single .select2-selection__placeholder {
+    color: #a7afb7;
+}

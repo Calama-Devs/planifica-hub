@@ -4,7 +4,10 @@
 
 <?= $this->section('estilos') ?>
 <link rel="stylesheet" href="<?= esc(base_url('assets/vendor/datatables.net-bs4/dataTables.bootstrap4.css'), 'attr') ?>">
-<link rel="stylesheet" href="<?= esc(base_url('assets/css/auditoria/index.css'), 'attr') ?>?v=<?= is_file(FCPATH . 'assets/css/auditoria/index.css') ? filemtime(FCPATH . 'assets/css/auditoria/index.css') : '1' ?>">
+<link rel="stylesheet" href="<?= esc(url_asset_versionado('assets/vendor/select2/select2.min.css'), 'attr') ?>">
+<link rel="stylesheet" href="<?= esc(url_asset_versionado('assets/vendor/bootstrap-datepicker/bootstrap-datepicker.min.css'), 'attr') ?>">
+<link rel="stylesheet" href="<?= esc(url_asset_versionado('assets/css/componentes/seletores.css'), 'attr') ?>">
+<link rel="stylesheet" href="<?= esc(url_asset_versionado('assets/css/auditoria/index.css'), 'attr') ?>">
 <?= $this->endSection() ?>
 
 <?= $this->section('conteudo') ?>
@@ -42,54 +45,67 @@
                         <form id="auditoria-form" class="auditoria-filter-grid" novalidate>
                             <div class="auditoria-filter-field">
                                 <label for="auditoria-modulo">Módulo</label>
-                                <select id="auditoria-modulo" name="modulo" class="form-control" data-rotulo-filtro="Módulo">
-                                    <option value="">--</option>
+                                <select id="auditoria-modulo" data-seletor="select2" data-placeholder="Todos" name="modulo" class="form-control" data-rotulo-filtro="Módulo">
+                                    <option value=""></option>
+                                    <?php foreach ($opcoes['modulos'] ?? [] as $opcao) : ?>
+                                        <option value="<?= esc($opcao['valor'], 'attr') ?>"><?= esc($opcao['rotulo']) ?></option>
+                                    <?php endforeach ?>
                                 </select>
                             </div>
 
                             <div class="auditoria-filter-field">
                                 <label for="auditoria-entidade">Tipo de entidade</label>
-                                <select id="auditoria-entidade" name="entidade_tipo" class="form-control" data-rotulo-filtro="Tipo de entidade">
-                                    <option value="">--</option>
+                                <select id="auditoria-entidade" data-seletor="select2" data-placeholder="Todos" name="entidade_tipo" class="form-control" data-rotulo-filtro="Tipo de entidade">
+                                    <option value=""></option>
+                                    <?php foreach ($opcoes['entidades'] ?? [] as $opcao) : ?>
+                                        <option value="<?= esc($opcao['valor'], 'attr') ?>"><?= esc($opcao['rotulo']) ?></option>
+                                    <?php endforeach ?>
                                 </select>
                             </div>
 
                             <div class="auditoria-filter-field">
                                 <label for="auditoria-acao">Ação</label>
-                                <select id="auditoria-acao" name="acao" class="form-control" data-rotulo-filtro="Ação">
-                                    <option value="">--</option>
+                                <select id="auditoria-acao" data-seletor="select2" data-placeholder="Todos" name="acao" class="form-control" data-rotulo-filtro="Ação">
+                                    <option value=""></option>
+                                    <?php foreach ($opcoes['acoes'] ?? [] as $opcao) : ?>
+                                        <option value="<?= esc($opcao['valor'], 'attr') ?>"><?= esc($opcao['rotulo']) ?></option>
+                                    <?php endforeach ?>
                                 </select>
                             </div>
 
                             <div class="auditoria-filter-field">
                                 <label for="auditoria-resultado">Resultado</label>
-                                <select id="auditoria-resultado" name="resultado" class="form-control" data-rotulo-filtro="Resultado">
-                                    <option value="">--</option>
+                                <select id="auditoria-resultado" data-seletor="select2" data-placeholder="Todos" name="resultado" class="form-control" data-rotulo-filtro="Resultado">
+                                    <option value=""></option>
+                                    <?php foreach ($opcoes['resultados'] ?? [] as $opcao) : ?>
+                                        <option value="<?= esc($opcao['valor'], 'attr') ?>"><?= esc($opcao['rotulo']) ?></option>
+                                    <?php endforeach ?>
                                 </select>
                             </div>
 
                             <div class="auditoria-filter-field">
                                 <label for="auditoria-usuario">Usuário</label>
-                                <input id="auditoria-usuario"
-                                       name="usuario"
-                                       type="search"
-                                       class="form-control"
-                                       list="auditoria-usuarios-opcoes"
-                                       placeholder="Pesquisar usuário..."
-                                       maxlength="120"
-                                       autocomplete="off"
-                                       data-rotulo-filtro="Usuário">
-                                <datalist id="auditoria-usuarios-opcoes"></datalist>
+                                <select id="auditoria-usuario"
+                                        name="usuario"
+                                        class="form-control"
+                                        data-seletor="select2-livre"
+                                        data-placeholder="Todos ou digite um nome"
+                                        data-rotulo-filtro="Usuário">
+                                    <option value=""></option>
+                                    <?php foreach ($opcoes['usuarios'] ?? [] as $nomeUsuario) : ?>
+                                        <option value="<?= esc($nomeUsuario, 'attr') ?>"><?= esc($nomeUsuario) ?></option>
+                                    <?php endforeach ?>
+                                </select>
                             </div>
 
                             <div class="auditoria-filter-field">
                                 <span class="auditoria-label">Período</span>
                                 <div class="auditoria-periodo">
                                     <label for="auditoria-data-inicial" class="visually-hidden">Data inicial</label>
-                                    <input id="auditoria-data-inicial" name="data_inicial" type="date" class="form-control" data-rotulo-filtro="Data inicial">
+                                    <input id="auditoria-data-inicial" name="data_inicial" type="text" class="form-control auditoria-data" placeholder="dd/mm/aaaa" autocomplete="off" readonly data-rotulo-filtro="Data inicial">
                                     <span class="auditoria-periodo-separador">até</span>
                                     <label for="auditoria-data-final" class="visually-hidden">Data final</label>
-                                    <input id="auditoria-data-final" name="data_final" type="date" class="form-control" data-rotulo-filtro="Data final">
+                                    <input id="auditoria-data-final" name="data_final" type="text" class="form-control auditoria-data" placeholder="dd/mm/aaaa" autocomplete="off" readonly data-rotulo-filtro="Data final">
                                 </div>
                             </div>
 
@@ -134,10 +150,9 @@
                                     <label for="auditoria-por-pagina">
                                         Exibir
                                         <select id="auditoria-por-pagina" name="por_pagina" form="auditoria-form" class="custom-select custom-select-sm form-control form-control-sm">
-                                            <option value="10">10</option>
-                                            <option value="25" selected>25</option>
-                                            <option value="50">50</option>
-                                            <option value="100">100</option>
+                                            <?php foreach ($itensPorPagina as $quantidade) : ?>
+                                                <option value="<?= esc((string) $quantidade, 'attr') ?>"<?= $quantidade === $itensPorPaginaPadrao ? ' selected' : '' ?>><?= esc((string) $quantidade) ?></option>
+                                            <?php endforeach ?>
                                         </select>
                                         registros por página
                                     </label>
@@ -153,13 +168,13 @@
                             <table class="table dataTable no-footer" id="tabela-auditoria" aria-label="Registros de auditoria">
                                 <thead>
                                     <tr>
-                                        <th scope="col" class="auditoria-date-col sorting_desc" aria-sort="descending">Data e hora</th>
-                                        <th scope="col" class="sorting">Usuário</th>
-                                        <th scope="col" class="sorting">Módulo</th>
-                                        <th scope="col" class="sorting">Tipo de entidade</th>
-                                        <th scope="col" class="sorting">Ação</th>
+                                        <th scope="col" class="auditoria-date-col sorting_desc" data-ordenar="data" tabindex="0" aria-sort="descending">Data e hora</th>
+                                        <th scope="col" class="sorting" data-ordenar="usuario" tabindex="0" aria-sort="none">Usuário</th>
+                                        <th scope="col" class="sorting" data-ordenar="modulo" tabindex="0" aria-sort="none">Módulo</th>
+                                        <th scope="col" class="sorting" data-ordenar="entidade_tipo" tabindex="0" aria-sort="none">Tipo de entidade</th>
+                                        <th scope="col" class="sorting" data-ordenar="acao" tabindex="0" aria-sort="none">Ação</th>
                                         <th scope="col">Descrição</th>
-                                        <th scope="col" class="text-center sorting">Resultado</th>
+                                        <th scope="col" class="text-center sorting" data-ordenar="resultado" tabindex="0" aria-sort="none">Resultado</th>
                                     </tr>
                                 </thead>
                                 <tbody id="auditoria-registros">
@@ -193,5 +208,8 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script src="<?= esc(base_url('assets/js/auditoria/index.js'), 'attr') ?>?v=<?= is_file(FCPATH . 'assets/js/auditoria/index.js') ? filemtime(FCPATH . 'assets/js/auditoria/index.js') : '1' ?>"></script>
+<script src="<?= esc(url_asset_versionado('assets/vendor/select2/select2.min.js'), 'attr') ?>"></script>
+<script src="<?= esc(url_asset_versionado('assets/vendor/bootstrap-datepicker/bootstrap-datepicker.min.js'), 'attr') ?>"></script>
+<script src="<?= esc(url_asset_versionado('assets/js/componentes/seletores.js'), 'attr') ?>"></script>
+<script src="<?= esc(url_asset_versionado('assets/js/auditoria/index.js'), 'attr') ?>"></script>
 <?= $this->endSection() ?>

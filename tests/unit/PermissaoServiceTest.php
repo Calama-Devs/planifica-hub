@@ -56,7 +56,13 @@ final class PermissaoServiceTest extends CIUnitTestCase
         if ($this->db->tableExists('eventos_auditoria')) {
             $this->db->table('eventos_auditoria')
                 ->where('modulo', 'permissoes')
-                ->whereIn('acao', ['listar_grupos', 'consultar_grupo', 'reativar_grupo', 'editar_grupo'])
+                ->whereIn('acao', [
+                    'listar_grupos',
+                    'consultar_grupo',
+                    'reativar_grupo',
+                    'editar_grupo',
+                    'registrar_permissao_nativa',
+                ])
                 ->delete();
         }
 
@@ -75,6 +81,30 @@ final class PermissaoServiceTest extends CIUnitTestCase
 
         $authGroups = config(AuthGroups::class);
         $this->assertArrayHasKey('contas.consultar', $authGroups->permissions);
+    }
+
+    public function testSincronizarCatalogoAuditaSomentePermissoesNativasAusentes(): void
+    {
+        $this->service->sincronizarCatalogo();
+        $this->seeNumRecords(0, 'eventos_auditoria', ['acao' => 'registrar_permissao_nativa']);
+
+        $authGroups = config(AuthGroups::class);
+        $authGroups->permissions['auditoria.teste_nativa'] = 'Permissão usada no teste do catálogo';
+
+        try {
+            $catalogo = $this->service->sincronizarCatalogo();
+        } finally {
+            unset($authGroups->permissions['auditoria.teste_nativa']);
+        }
+
+        $this->assertArrayHasKey('auditoria.teste_nativa', $catalogo);
+        $this->seeNumRecords(1, 'eventos_auditoria', ['acao' => 'registrar_permissao_nativa']);
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo'        => 'permissoes',
+            'entidade_tipo' => 'permissao',
+            'entidade_id'   => 'auditoria.teste_nativa',
+            'resultado'     => 'concluida',
+        ]);
     }
 
     public function testListarPermissoesRetornaTodasAtivasESincronizaComCodigo(): void
@@ -191,7 +221,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertCount(2, $pagina['grupos']);
     }
 
-    public function testConsultaIndividualRetornaDadosPersistidosEAuditaOperador(): void
+    public function testConsultaIndividualRetornaDadosPersistidosSemEventoDeAuditoria(): void
     {
         setting('AuthGroups.gruposInativos', ['admin']);
 
@@ -221,14 +251,8 @@ final class PermissaoServiceTest extends CIUnitTestCase
         $this->assertFalse($grupo['ativo']);
         $this->assertArrayHasKey('usuarios_vinculados', $grupo);
         $this->assertArrayHasKey('protegido', $grupo);
-        $this->seeInDatabase('eventos_auditoria', [
-            'modulo'        => 'permissoes',
-            'acao'          => 'consultar_grupo',
-            'entidade_tipo' => 'grupo',
-            'entidade_id'   => 'admin',
-            'usuario_id'    => $this->usuarioId,
-            'resultado'     => 'concluida',
-        ]);
+        // Leituras não são auditadas (docs/auditoria.md).
+        $this->seeNumRecords(0, 'eventos_auditoria', ['acao' => 'consultar_grupo']);
     }
 
     public function testGrupoInexistenteRetornaNuloEAuditaRecusa(): void
@@ -318,7 +342,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
         }
     }
 
-    public function testFalhaAoAuditarConsultaNaoRetornaSucesso(): void
+    public function testConsultaNaoDependeDaAuditoria(): void
     {
         $auditoria = new class extends AuditoriaService {
             public function registrar(array $evento): void
@@ -328,17 +352,13 @@ final class PermissaoServiceTest extends CIUnitTestCase
         };
         $service = new PermissaoService($this->model, auditoria: $auditoria);
 
-        try {
-            $service->listarGrupos();
-            $this->fail('A falha de auditoria deveria impedir o sucesso.');
-        } catch (RuntimeException $erro) {
-            $this->assertSame('Falha simulada de auditoria.', $erro->getMessage());
-        }
+        $resultado = $service->listarGrupos();
 
+        $this->assertNotSame([], $resultado['grupos']);
         $this->seeNumRecords(0, 'eventos_auditoria', []);
     }
 
-    public function testFalhaNaConsultaGeraEventoErroEAExcecao(): void
+    public function testFalhaNaConsultaPropagaExcecaoSemEvento(): void
     {
         $grupoUsuarioModel = new class extends GrupoUsuarioModel {
             public function contarUsuariosPorGrupo(): array
@@ -355,11 +375,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
             $this->assertSame('Falha simulada na consulta.', $erro->getMessage());
         }
 
-        $this->seeInDatabase('eventos_auditoria', [
-            'acao'       => 'listar_grupos',
-            'usuario_id' => $this->usuarioId,
-            'resultado'  => 'erro',
-        ]);
+        $this->seeNumRecords(0, 'eventos_auditoria', []);
     }
 
     #[DataProvider('provedorIdentificadoresInvalidos')]
@@ -401,11 +417,7 @@ final class PermissaoServiceTest extends CIUnitTestCase
 
         $this->assertNotNull($grupo);
         $this->assertSame($identificador, $grupo['identificador']);
-        $this->seeInDatabase('eventos_auditoria', [
-            'acao'        => 'consultar_grupo',
-            'entidade_id' => null,
-            'resultado'   => 'concluida',
-        ]);
+        $this->seeNumRecords(0, 'eventos_auditoria', ['acao' => 'consultar_grupo']);
     }
 
     public function testListarGruposFiltraAtivosEInativosEReativaGrupoComSucesso(): void
@@ -650,6 +662,31 @@ final class PermissaoServiceTest extends CIUnitTestCase
             'entidade_id'   => 'developer',
             'resultado'     => 'concluida',
         ]);
+    }
+
+    public function testAtualizarGrupoDescreveAntesEDepoisENaoAuditaSemMudanca(): void
+    {
+        $this->service->atualizarGrupo([
+            'identificador' => 'developer',
+            'nome'          => 'Desenvolvimento',
+            'permissoes'    => ['contas.consultar'],
+        ], $this->usuarioId);
+
+        $this->seeInDatabase('eventos_auditoria', [
+            'acao'        => 'editar_grupo',
+            'entidade_id' => 'developer',
+            'descricao'   => 'Grupo Desenvolvimento (developer) atualizado: nome de "Desenvolvedor" para '
+                . '"Desenvolvimento"; permissões de [] para [contas.consultar].',
+        ]);
+
+        $semMudanca = $this->service->atualizarGrupo([
+            'identificador' => 'developer',
+            'nome'          => 'Desenvolvimento',
+            'permissoes'    => ['contas.consultar'],
+        ], $this->usuarioId);
+
+        $this->assertTrue($semMudanca['sucesso']);
+        $this->seeNumRecords(1, 'eventos_auditoria', ['acao' => 'editar_grupo']);
     }
 
     public function testAtualizarGrupoPreservaPermissoesForaDoEscopoERecusaEscalonamento(): void

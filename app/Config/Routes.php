@@ -74,8 +74,16 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
         ]);
     });
 
-    $routes->group('admin/auditoria', ['filter' => 'permission:acessos.administrar'], static function (RouteCollection $routes): void {
-        $routes->get('/', 'AuditoriaController::index', ['as' => 'auditoria.index']);
+    // A tela consome a listagem JSON; o AuditoriaService repete a autorização.
+    $routes->group('admin/auditoria', static function (RouteCollection $routes): void {
+        $routes->get('/', 'AuditoriaController::index', [
+            'as'     => 'auditoria.index',
+            'filter' => 'permission:acessos.administrar',
+        ]);
+        $routes->get('listar', 'AuditoriaController::listar', [
+            'as'     => 'auditoria.listar',
+            'filter' => 'permissao-json:acessos.administrar',
+        ]);
     });
 
     $routes->group('admin/permissoes', static function (RouteCollection $routes): void {
@@ -113,6 +121,10 @@ $routes->group('', ['filter' => ['conta-ativa', 'session']], static function (Ro
         $routes->get('listar', 'AcessoController::listar', [
             'as'     => 'acessos.listar',
             'filter' => 'permission:contas.consultar',
+        ]);
+        $routes->post('(:num)/solicitar-redefinicao-senha', 'RedefinirSenhaController::solicitarPeloAdmin/$1', [
+            'as'        => 'acessos.solicitar_redefinicao_senha',
+            'filter'    => 'permissao-json:contas.redefinir_senha',
         ]);
     });
 

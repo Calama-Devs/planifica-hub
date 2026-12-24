@@ -81,8 +81,10 @@
                 "slack": "https://codeigniterchat.slack.com",
                 "source": "https://github.com/codeigniter4/CodeIgniter4"
             },
+
             "time": "2026-12-06T18:50:01+00:00",
             "published-time": "2026-12-06T18:50:06+00:00"
+
         },
         {
             "name": "codeigniter4/settings",
@@ -211,8 +213,10 @@
                 "slack": "https://codeigniterchat.slack.com",
                 "source": "https://github.com/codeigniter4/shield"
             },
+
             "time": "2026-11-25T15:10:30+00:00",
             "published-time": "2026-11-25T15:26:48+00:00"
+
         },
         {
             "name": "laminas/laminas-escaper",
