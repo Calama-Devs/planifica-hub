@@ -34,6 +34,8 @@ class AcessoController extends BaseController
         }
 
         $operador               = auth()->user();
+        $operadorId             = $operador?->id;
+        $operadorSuperadmin     = $operador?->inGroup('superadmin') ?? false;
         $podeConsultarContas    = $operador?->can('contas.consultar');
         $podeCriarConta         = $operador?->can('contas.criar');
         $podeEditarConta        = $operador?->can('contas.editar');
@@ -46,6 +48,8 @@ class AcessoController extends BaseController
 
         return view('acesso/index', [
             'situacao'               => $situacao,
+            'operadorId'             => $operadorId,
+            'operadorSuperadmin'     => $operadorSuperadmin,
             'gruposDisponiveis'      => $podeAdministrarAcessos ? $this->acessoService->gruposDisponiveis() : [],
             'podeCriarConta'         => $podeCriarConta,
             'podeConsultarContas'    => $podeConsultarContas,

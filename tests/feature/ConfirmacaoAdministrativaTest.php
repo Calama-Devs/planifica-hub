@@ -56,6 +56,20 @@ final class ConfirmacaoAdministrativaTest extends CIUnitTestCase
         parent::tearDown();
     }
 
+    public function testSuperadminNaoPodeDesativarPropriaContaPelaRota(): void
+    {
+        $resposta = $this->desativarPelaRota($this->operador, $this->senha);
+
+        $resposta->assertStatus(409);
+        $resposta->assertJSONFragment([
+            'sucesso' => false,
+            'tipo'    => 'regra_negocio',
+            'codigo'  => 'CONTA_AUTODESATIVACAO',
+        ]);
+
+        self::assertTrue((bool) $this->recarregar($this->operador)->active);
+    }
+
     public function testSenhaCorretaExecutaAOperacaoEDevolveOContratoCompleto(): void
     {
         $conta = $this->criarConta('conta.afetada', 'user');

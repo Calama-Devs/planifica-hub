@@ -124,6 +124,8 @@
                                data-url-resetar="<?= esc(url_to('acessos.solicitar_redefinicao_senha', 999999999), 'attr') ?>"
                            <?php endif ?>
                            data-pode-administrar-acessos="<?= $podeAdministrarAcessos ? 'true' : 'false' ?>"
+                           data-operador-id="<?= esc((string) $operadorId, 'attr') ?>"
+                           data-operador-superadmin="<?= $operadorSuperadmin ? 'true' : 'false' ?>"
                            data-situacao="<?= esc($situacao, 'attr') ?>"
                            data-traducao="<?= esc(url_asset_versionado('assets/js/traducao-dataTable/pt_br.json'), 'attr') ?>">
                         <thead>
