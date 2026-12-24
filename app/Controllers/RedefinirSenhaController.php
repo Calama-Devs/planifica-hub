@@ -39,6 +39,21 @@ class RedefinirSenhaController extends BaseController
             ], 422);
         }
 
+        $operador = auth()->user();
+
+        if (
+            $operador instanceof User
+            && $operador->inGroup('superadmin')
+            && $usuarioId === (int) $operador->id
+        ) {
+            return $this->responderJson([
+                'sucesso'  => false,
+                'tipo'     => 'regra_negocio',
+                'codigo'   => 'SUPERADMIN_REDEFINICAO_PROPRIA_CONTA',
+                'mensagem' => 'Você não pode solicitar a redefinição de senha da própria conta de superadministrador. Para alterar sua senha, acesse Meu Perfil.',
+            ], 422);
+        }
+
         $senhaAdmin = (string) $this->request->getPost('senha_admin');
 
         $confirmacao = $this->confirmacaoAdminService->confirmar(

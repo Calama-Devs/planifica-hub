@@ -180,6 +180,39 @@ final class SolicitarRedefinicaoSenhaAdminTest extends CIUnitTestCase
         ]);
     }
 
+    public function testSuperadminNaoPodeSolicitarRedefinicaoDaPropriaSenha(): void
+    {
+        $superadmin = $this->criarOperadorComSenha(
+            'superadmin.propria.senha',
+            'SenhaCorreta@123'
+        );
+        $superadmin->addGroup('superadmin');
+
+        $resposta = $this->actingAs($superadmin)
+            ->withSession()
+            ->post($this->endpointParaUsuario((int) $superadmin->id), [
+                csrf_token()  => csrf_hash(),
+                'senha_admin' => 'SenhaCorreta@123',
+            ]);
+
+        $resposta->assertStatus(422);
+
+        $json = json_decode((string) $resposta->getJSON(), true);
+
+        $this->assertIsArray($json);
+        $this->assertFalse($json['sucesso'] ?? true);
+        $this->assertSame(
+            'SUPERADMIN_REDEFINICAO_PROPRIA_CONTA',
+            $json['codigo'] ?? null
+        );
+        $this->assertNotEmpty($json['csrf']['hash'] ?? null);
+
+        $this->dontSeeInDatabase('auth_identities', [
+            'user_id' => $superadmin->id,
+            'type'    => \App\Models\IdentidadeRecuperacaoModel::TIPO_TOKEN,
+        ]);
+    }
+
     public function testContaAlvoInativaRetorna422(): void
     {
         $admin = $this->criarOperadorComSenha('admin.alvo.inativo', 'SenhaCorreta@123');
