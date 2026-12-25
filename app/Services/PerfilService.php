@@ -1,46 +1,86 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
+use App\Models\UsuarioAutenticacaoModel;
+use App\Validation\ValidadorNomeCompleto;
 use CodeIgniter\Shield\Entities\User;
-use CodeIgniter\Shield\Models\UserModel;
-use CodeIgniter\Shield\Validation\ValidationRules;
-use CodeIgniter\Validation\ValidationInterface;
+use Config\AuthGroups;
+use RuntimeException;
+use Throwable;
 
 class PerfilService
 {
+    private UsuarioAutenticacaoModel $usuarios;
+
+    private AuditoriaService $auditoria;
+
+    private ValidadorNomeCompleto $validadorNome;
+
+    public function __construct(?UsuarioAutenticacaoModel $usuarios = null, ?AuditoriaService $auditoria = null)
+    {
+        $this->usuarios      = $usuarios ?? model(UsuarioAutenticacaoModel::class);
+        $this->auditoria     = $auditoria ?? new AuditoriaService();
+        $this->validadorNome = new ValidadorNomeCompleto();
+    }
+
+    public function podeEditarEmail(): bool
+    {
+        return false;
+    }
+
+    public function podeEditarGrupos(): bool
+    {
+        return false;
+    }
+
+    /**
+     * @return string[]
+     */
+    public function obterGruposDoUsuario(User $usuario): array
+    {
+        $configGrupos = config(AuthGroups::class);
+        $grupos       = [];
+
+        foreach ($usuario->getGroups() ?? [] as $chave) {
+            $grupos[] = $configGrupos->groups[$chave]['title'] ?? $chave;
+        }
+
+        return $grupos;
+    }
+
+    public function obterComprimentoMinimoNome(): int
+    {
+        return ValidadorNomeCompleto::COMPRIMENTO_MINIMO;
+    }
+
+    public function obterComprimentoMaximoNome(): int
+    {
+        return ValidadorNomeCompleto::COMPRIMENTO_MAXIMO;
+    }
+
     /**
      * @return array{sucesso: bool, tipo: string, codigo: string, mensagem: string, erros?: array<string, string>}
      */
     public function atualizarNome(User $usuario, string $nome): array
     {
-        $nome = trim($nome);
+        $nome = $this->validadorNome->normalizar($nome);
 
-        if ($nome === trim($usuario->username)) {
-            return [
-                'sucesso'  => false,
-                'tipo'     => 'validacao',
-                'codigo'   => 'PERFIL_NOME_SEM_ALTERACAO',
-                'mensagem' => 'Informe um nome diferente do atual.',
-                'erros'    => ['nome' => 'Informe um nome diferente do atual.'],
-            ];
+        $nomeAtual = (string) ($usuario->nome_completo ?? $usuario->username);
+
+        if ($nome === $this->validadorNome->normalizar($nomeAtual)) {
+            return $this->erroValidacao('PERFIL_NOME_SEM_ALTERACAO', 'Informe um nome diferente do atual.');
         }
 
-        $validacao = $this->obterValidacaoNome($usuario);
+        $erroNome = $this->validadorNome->obterErro($nome);
 
-        if (! $validacao->run(['nome' => $nome])) {
-            return [
-                'sucesso'  => false,
-                'tipo'     => 'validacao',
-                'codigo'   => 'PERFIL_NOME_INVALIDO',
-                'mensagem' => 'Verifique o nome informado.',
-                'erros'    => $validacao->getErrors(),
-            ];
+        if ($erroNome !== null) {
+            return $this->erroValidacao('PERFIL_NOME_INVALIDO', $erroNome);
         }
 
-        $dadosValidados = $validacao->getValidated();
-
-        if (! $this->salvarNome($usuario, $dadosValidados['nome'])) {
+        if (! $this->salvarNome($usuario, $nome)) {
             return [
                 'sucesso'  => false,
                 'tipo'     => 'inesperado',
@@ -57,88 +97,69 @@ class PerfilService
         ];
     }
 
-    private function obterValidacaoNome(User $usuario): ValidationInterface
-    {
-        $validacao = service('validation')->reset();
-        $validacao->setRules($this->obterRegrasNomeParaEdicao((string) $usuario->id), [
-            'nome' => [
-                'required'    => 'Informe seu nome.',
-                'min_length'  => 'O nome deve ter pelo menos {param} caracteres.',
-                'max_length'  => 'O nome deve ter no máximo {param} caracteres.',
-                'regex_match' => 'O nome contém caracteres não permitidos.',
-                'is_unique'   => 'Este nome já está em uso.',
-            ],
-        ]);
-
-        return $validacao;
-    }
-
+    /**
+     * Grava o nome e o evento de auditoria na mesma transação: sem o evento, a alteração é desfeita.
+     */
     private function salvarNome(User $usuario, string $nome): bool
     {
-        $salvo = model(UserModel::class)->update($usuario->id, ['username' => $nome]);
+        $banco = db_connect();
 
-        if (! $salvo) {
-            log_message('error', 'Falha ao atualizar o nome exibido da conta autenticada.');
+        if (! $banco->transBegin()) {
+            log_message('error', '[PerfilService::salvarNome] Não foi possível iniciar a transação.');
+
+            return false;
         }
 
-        return $salvo;
-    }
-
-    public function obterComprimentoMaximoNome(): ?int
-    {
-        foreach ($this->obterRegrasConfiguradasNome() as $regra) {
-            if (is_string($regra) && preg_match('/^max_length\[(\d+)\]$/', $regra, $correspondencia) === 1) {
-                return (int) $correspondencia[1];
+        try {
+            if (! $this->usuarios->update($usuario->id, ['nome_completo' => $nome])) {
+                throw new RuntimeException('O nome não foi gravado.');
             }
+
+            $this->auditoria->registrar([
+                'modulo'        => 'perfil',
+                'acao'          => 'alterar_nome',
+                'entidade_tipo' => 'conta',
+                'entidade_id'   => (string) $usuario->id,
+                'descricao'     => $this->descreverAlteracaoNome($usuario->nome_completo, $nome),
+                'resultado'     => 'concluida',
+            ]);
+
+            if ($banco->transStatus() === false || ! $banco->transCommit()) {
+                throw new RuntimeException('Falha na transação.');
+            }
+        } catch (Throwable $erro) {
+            $banco->transRollback();
+            log_message('error', '[PerfilService::salvarNome] Falha ao atualizar o nome da conta {id}: {erro}', [
+                'id'   => $usuario->id,
+                'erro' => $erro->getMessage(),
+            ]);
+
+            return false;
         }
 
-        return null;
+        return true;
     }
 
-    private function obterRegrasNomeParaEdicao(string $usuarioId): array
+    private function descreverAlteracaoNome(?string $nomeAnterior, string $nomeNovo): string
     {
-        $regrasNome = array_values(array_filter(
-            $this->obterRegrasConfiguradasNome(),
-            static fn ($regra): bool => is_string($regra)
-                ? ! str_starts_with($regra, 'is_unique[')
-                : is_callable($regra),
-        ));
+        if ($nomeAnterior === null || trim($nomeAnterior) === '') {
+            return 'Nome de exibição definido como "' . $nomeNovo . '".';
+        }
 
-        $configuracaoAuth = config('Auth');
-        $regrasNome[]     = sprintf(
-            'is_unique[%s.username,id,%s]',
-            $configuracaoAuth->tables['users'],
-            $usuarioId,
-        );
-
-        return [
-            'nome' => [
-                'label' => 'nome',
-                'rules' => array_merge(['required', 'string'], $regrasNome),
-            ],
-        ];
+        return 'Nome de exibição alterado de "' . $nomeAnterior . '" para "' . $nomeNovo . '".';
     }
 
     /**
-     * @return list<mixed>
+     * @return array{sucesso: false, tipo: string, codigo: string, mensagem: string, erros: array<string, string>}
      */
-    private function obterRegrasConfiguradasNome(): array
+    private function erroValidacao(string $codigo, string $mensagem): array
     {
-        $regrasCadastro = (new ValidationRules())->getRegistrationRules();
-        $definicaoNome  = $regrasCadastro['username'] ?? config('Auth')->usernameValidationRules;
-
-        if (is_array($definicaoNome) && array_key_exists('rules', $definicaoNome)) {
-            $definicaoNome = $definicaoNome['rules'];
-        }
-
-        if (is_string($definicaoNome)) {
-            return explode('|', $definicaoNome);
-        }
-
-        if (! is_array($definicaoNome)) {
-            return [];
-        }
-
-        return array_values($definicaoNome);
+        return [
+            'sucesso'  => false,
+            'tipo'     => 'validacao',
+            'codigo'   => $codigo,
+            'mensagem' => $mensagem,
+            'erros'    => ['nome' => $mensagem],
+        ];
     }
 }

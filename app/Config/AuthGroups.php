@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Config;
 
 use CodeIgniter\Shield\Config\AuthGroups as ShieldAuthGroups;
+use Throwable;
 
 class AuthGroups extends ShieldAuthGroups
 {
@@ -42,12 +43,12 @@ class AuthGroups extends ShieldAuthGroups
      */
     public array $groups = [
         'superadmin' => [
-            'title'       => 'Administrador geral',
-            'description' => 'Pode executar as permissões administrativas cadastradas.',
+            'title'       => 'Superadministrador',
+            'description' => 'Acesso total ao sistema. Único que gerencia o grupo Administrador. Criado apenas via seeder.',
         ],
         'admin' => [
-            'title'       => 'Administrador de contas',
-            'description' => 'Pode consultar e criar contas, mas não administrar grupos e permissões.',
+            'title'       => 'Administrador',
+            'description' => 'Gerencia contas de usuário e vincula grupos e permissões avulsas, exceto o grupo Administrador.',
         ],
         'developer' => [
             'title'       => 'Desenvolvedor',
@@ -61,24 +62,58 @@ class AuthGroups extends ShieldAuthGroups
             'title'       => 'Usuário beta',
             'description' => 'Sem permissões configuradas no momento.',
         ],
+        'refeicoes' => [
+            'title'       => 'Refeições',
+            'description' => 'Equipe responsável pelas funcionalidades de refeições (RIF).',
+        ],
+        'horarios' => [
+            'title'       => 'Gestão de horários',
+            'description' => 'Equipe responsável pela montagem e manutenção dos horários de aula.',
+        ],
     ];
 
     /**
-     * --------------------------------------------------------------------
-     * Permissions
-     * --------------------------------------------------------------------
-     * Catálogo de permissões do sistema. O Shield recusa qualquer permissão
-     * que não esteja listada aqui.
+     * Catálogo fixo de permissões do sistema (não é editável pela interface).
      *
      * Identificadores no formato `contexto.acao`, em minúsculas e sem acento.
-     * Depois de integrados, não devem ser renomeados: o código e os vínculos
-     * gravados no banco dependem deles. Convenção e passo a passo para
-     * acrescentar uma permissão: docs/padroes/permissoes.md.
+     * Depois de integrados não devem ser renomeados: os vínculos gravados em
+     * `auth_permissions_users` dependem deles.
+     *
+     * Todo grupo de `$groups` (exceto `superadmin`) precisa de um `gerenciar.<grupo>`.
      */
     public array $permissions = [
-        'contas.consultar'    => 'Consultar a lista e os dados das contas de usuário',
-        'contas.criar'        => 'Criar novas contas de usuário',
-        'acessos.administrar' => 'Conceder e remover grupos e permissões das contas de usuário',
+        // Contas
+        'contas.consultar' => 'Consultar a lista de contas de usuário e seus dados',
+        'contas.criar'     => 'Criar contas de usuário',
+        'contas.editar'    => 'Editar o nome de outras contas e solicitar troca de e-mail '
+            . '(com justificativa e confirmação no novo endereço)',
+        'contas.desativar' => 'Desativar contas de usuário',
+        'contas.reativar'  => 'Reativar contas de usuário desativadas',
+        'contas.redefinir_senha'    => 'Solicitar envio de link para redefinição de senha de outras contas',
+
+        // Permissões Legado:
+        'acessos.administrar' => 'Conceder e remover grupos e permissões nas telas antigas de acessos',
+        'grupos.criar'        => 'Permissão histórica usada na seleção do catálogo de grupos',
+        'grupos.editar'       => 'Editar o nome e a descrição de grupos',                       
+        'grupos.desativar'    => 'Desativar grupos ativos',
+        'grupos.reativar'     => 'Reativar grupos inativos',
+        'grupos.permissoes_contas'  => 'Habilitar a seleção de permissões de contas no catálogo de grupos',
+        'grupos.permissoes_acessos' => 'Habilitar a seleção de permissões de acessos no catálogo de grupos',
+        'grupos.permissoes_grupos'  => 'Habilitar a seleção de permissões de grupos no catálogo de grupos',
+
+        // Grupos e permissões
+        'grupos.consultar'     => 'Consultar os grupos do sistema e as permissões de cada um',
+        'grupos.atribuir'      => 'Vincular e desvincular grupos de usuários (somente dos grupos que gerencia)',
+        'permissoes.consultar' => 'Consultar o catálogo de permissões e as permissões de cada usuário',
+        'permissoes.atribuir'  => 'Conceder e retirar permissões avulsas (somente as dos grupos que gerencia)',
+
+        // Gerenciamento por grupo (não existe gerenciar.superadmin)
+        'gerenciar.admin'     => 'Incluir e remover integrantes do grupo Administrador e conceder ou retirar suas permissões como avulsas',
+        'gerenciar.refeicoes' => 'Incluir e remover integrantes do grupo Refeições e conceder ou retirar suas permissões como avulsas',
+        'gerenciar.horarios'  => 'Incluir e remover integrantes do grupo Gestão de horários e conceder ou retirar suas permissões como avulsas',
+        'gerenciar.developer' => 'Incluir e remover integrantes do grupo Desenvolvedor',
+        'gerenciar.user'      => 'Incluir e remover integrantes do grupo Usuário',
+        'gerenciar.beta'      => 'Incluir e remover integrantes do grupo Testador beta',
     ];
 
     /**
@@ -87,29 +122,45 @@ class AuthGroups extends ShieldAuthGroups
      * --------------------------------------------------------------------
      * Permissões concedidas a cada grupo.
      *
-     * As concessões são explícitas, sem curinga (`*`), para que fique
-     * verificável quem possui cada permissão administrativa.
      */
     public array $matrix = [
         'superadmin' => [
-            'contas.consultar',
-            'contas.criar',
-            'acessos.administrar',
+            'contas.*',
+            'acessos.*',
+            'grupos.*',
+            'permissoes.*',
+            'gerenciar.*'
         ],
         'admin' => [
-            'contas.consultar',
-            'contas.criar',
+            'contas.*',
+            'acessos.*',
+            'grupos.*',
+            'permissoes.*',
+            'gerenciar.refeicoes', 'gerenciar.horarios',
+            'gerenciar.developer', 'gerenciar.user', 'gerenciar.beta',
+
         ],
         'developer' => [],
+        'refeicoes' => [],
+        'horarios' => [],
         'user'      => [],
         'beta'      => [],
     ];
+
+    /** @var array<string, true> */
+    private array $identificadoresNativos;
 
     public function __construct()
     {
         parent::__construct();
 
+        $this->identificadoresNativos = array_fill_keys([...array_keys($this->groups), ...array_keys($this->matrix)], true);
         $this->carregarPermissoes();
+    }
+
+    public function identificadorNativo(string $identificador): bool
+    {
+        return isset($this->identificadoresNativos[$identificador]);
     }
 
     /**
@@ -118,7 +169,19 @@ class AuthGroups extends ShieldAuthGroups
     private const PERMISSOES_NATIVAS = [
         'contas.consultar',
         'contas.criar',
+        'contas.editar',
+        'contas.desativar',
+        'contas.reativar',
         'acessos.administrar',
+        'grupos.consultar',
+        'grupos.criar',
+        'grupos.editar',
+        'grupos.desativar',
+        'grupos.reativar',
+        'contas.redefinir_senha',
+        'grupos.permissoes_contas',
+        'grupos.permissoes_acessos',
+        'grupos.permissoes_grupos',
     ];
 
     /**

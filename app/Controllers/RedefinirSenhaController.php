@@ -7,16 +7,78 @@ use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserModel;
+use App\Services\ConfirmacaoAdministrativaService;
+use Config\ConfirmacaoAdministrativa;
 
 class RedefinirSenhaController extends BaseController
 {
+    private const AUTORIZACAO_REDEFINICAO = 'autorizacaoRedefinicaoSenha';
+
     private RedefinirSenhaService $redefinirSenhaService;
+
+    private ConfirmacaoAdministrativaService $confirmacaoAdminService;
 
     public function __construct()
     {
         /** @var RedefinirSenhaService $redefinirSenhaService */
         $redefinirSenhaService       = service('redefinirSenhaService');
         $this->redefinirSenhaService = $redefinirSenhaService;
+
+        $confirmacaoAdminService    = service('confirmacaoAdministrativaService');
+        $this->confirmacaoAdminService = $confirmacaoAdminService;
+    }
+
+    public function solicitarPeloAdmin(int $usuarioId): ResponseInterface
+    {
+        if ($usuarioId < 1) {
+            return $this->responderJson([
+                'sucesso'   => false,
+                'tipo'      => 'validacao',
+                'codigo'    => 'ALVO_INVALIDO',
+                'mensagem'  => 'Conta destinatária inválida.',
+            ], 422);
+        }
+
+        $senhaAdmin = (string) $this->request->getPost('senha_admin');
+
+        $confirmacao = $this->confirmacaoAdminService->confirmar(
+            'redefinir_senha',
+            $usuarioId,
+            $senhaAdmin
+        );
+
+        if (! $confirmacao instanceof User) {
+            $codigo = (string) ($confirmacao['codigo'] ?? '');
+            $status = config(ConfirmacaoAdministrativa::class)->statusDaRecusa($codigo) ?? 422;
+
+            return $this->responderJson($confirmacao, $status);
+        }
+
+        $resultado = $this->redefinirSenhaService->solicitarRedefinicaoAdministrativa($usuarioId);
+
+        if (! $resultado['sucesso']) {
+            $status = match ($resultado['codigo'] ?? '') {
+                'LIMITE_SOLICITACOES_EXCEDIDO' => 429,
+                'FALHA_ENVIO_EMAIL'            => 502,
+                'FALHA_GERACAO_SOLICITACAO'    => 500,
+                default                        => 422,
+            };
+
+            return $this->responderJson($resultado, $status);
+        }
+
+        return $this->responderJson($resultado, 200);
+    }
+
+    /** @param array<string, mixed> $dados */
+    private function responderJson(array $dados, int $status = 200): ResponseInterface
+    {
+        $dados['csrf'] = [
+            'nome' => csrf_token(),
+            'hash' => csrf_hash(),
+        ];
+
+        return $this->response->setStatusCode($status)->setJSON($dados);
     }
 
     public function solicitar(): string
@@ -55,8 +117,8 @@ class RedefinirSenhaController extends BaseController
         /** @var \CodeIgniter\Shield\Entities\User $usuario */
         $usuario = $resultado['usuario'];
         session()->setTempdata(
-            'redefinicaoSenhaUsuarioId',
-            (int) $usuario->id,
+            self::AUTORIZACAO_REDEFINICAO,
+            ['usuario_id' => (int) $usuario->id, 'versao_sessao' => (int) $usuario->versao_sessao],
             setting('Auth.magicLinkLifetime')
         );
 
@@ -76,7 +138,7 @@ class RedefinirSenhaController extends BaseController
 
     public function cancelar(): RedirectResponse
     {
-        if (session()->getTempdata('redefinicaoSenhaUsuarioId') === null) {
+        if (session()->getTempdata(self::AUTORIZACAO_REDEFINICAO) === null) {
             return redirect()->to(site_url('/'));
         }
 
@@ -171,9 +233,11 @@ class RedefinirSenhaController extends BaseController
 
     private function buscarUsuarioRedefinicao(): ?User
     {
-        $usuarioId = session()->getTempdata('redefinicaoSenhaUsuarioId');
+        $autorizacao = session()->getTempdata(self::AUTORIZACAO_REDEFINICAO);
+        $usuarioId = $autorizacao['usuario_id'] ?? null;
+        $versao = $autorizacao['versao_sessao'] ?? null;
 
-        if (! is_int($usuarioId) || $usuarioId < 1) {
+        if (! is_int($usuarioId) || $usuarioId < 1 || ! is_int($versao) || $versao < 1) {
             return null;
         }
 
@@ -182,7 +246,7 @@ class RedefinirSenhaController extends BaseController
 
         $usuario = $modeloUsuario->findById($usuarioId);
 
-        if ($usuario === null || (int) $usuario->active !== 1) {
+        if ($usuario === null || (int) $usuario->active !== 1 || (int) $usuario->versao_sessao !== $versao) {
             return null;
         }
 
@@ -191,6 +255,6 @@ class RedefinirSenhaController extends BaseController
 
     private function removerAutorizacaoTemporaria(): void
     {
-        session()->removeTempdata('redefinicaoSenhaUsuarioId');
+        session()->removeTempdata(self::AUTORIZACAO_REDEFINICAO);
     }
 }

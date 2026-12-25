@@ -10,6 +10,7 @@ use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
 use Config\AuthGroups;
+use CodeIgniter\Shield\Authorization\PermissionMatcher;
 
 final class PermissoesAdministrativasTest extends CIUnitTestCase
 {
@@ -20,13 +21,18 @@ final class PermissoesAdministrativasTest extends CIUnitTestCase
     private const PERMISSOES_ADMINISTRATIVAS = [
         'contas.consultar',
         'contas.criar',
+        'contas.editar',
+        'contas.desativar',
+        'contas.reativar',
         'acessos.administrar',
+        'grupos.consultar',
+        'grupos.criar',
+        'grupos.editar',
+        'grupos.desativar',
+        'grupos.reativar',
     ];
 
-    protected $namespace = [
-        'CodeIgniter\Shield',
-        'CodeIgniter\Settings',
-    ];
+    protected $namespace = null;
 
     private AuthGroups $configuracao;
 
@@ -62,11 +68,24 @@ final class PermissoesAdministrativasTest extends CIUnitTestCase
 
     public function testMatrizConcedeSomentePermissoesDoCatalogo(): void
     {
+        $declaradas = array_keys($this->configuracao->permissions);
+
         foreach ($this->configuracao->matrix as $grupo => $permissoes) {
             $this->assertArrayHasKey($grupo, $this->configuracao->groups);
 
             foreach ($permissoes as $permissao) {
-                $this->assertArrayHasKey($permissao, $this->configuracao->permissions);
+                if (str_contains($permissao, '*')) {
+                    $corresponde = false;
+                    foreach ($declaradas as $declarada) {
+                        if (PermissionMatcher::matches($declarada, [$permissao])) {
+                            $corresponde = true;
+                            break;
+                        }
+                    }
+                    $this->assertTrue($corresponde);
+                } else {
+                    $this->assertArrayHasKey($permissao, $this->configuracao->permissions);
+                }
             }
         }
     }
@@ -100,13 +119,17 @@ final class PermissoesAdministrativasTest extends CIUnitTestCase
         }
     }
 
-    public function testAdminConsultaECriaContasSemAdministrarAcessos(): void
+    public function testAdminPossuiPermissoesAdministrativasExcetoGerenciarAdmin(): void
     {
         $usuario = $this->criarUsuario('admin');
 
         $this->assertTrue($usuario->can('contas.consultar'));
         $this->assertTrue($usuario->can('contas.criar'));
-        $this->assertFalse($usuario->can('acessos.administrar'));
+        $this->assertTrue($usuario->can('contas.editar'));
+        $this->assertTrue($usuario->can('contas.desativar'));
+        $this->assertTrue($usuario->can('contas.reativar'));
+        $this->assertTrue($usuario->can('acessos.administrar'));
+        $this->assertFalse($usuario->can('gerenciar.admin'));
     }
 
     public function testGrupoPadraoNaoPossuiPermissoesAdministrativas(): void
@@ -151,7 +174,7 @@ final class PermissoesAdministrativasTest extends CIUnitTestCase
     private function criarUsuario(?string $grupo = null): User
     {
         $usuarios = model(UserModel::class);
-        $usuarios->save(new User(['username' => 'usuario.permissoes']));
+        $usuarios->save(new User(['username' => 'usuario.permissoes', 'active' => true]));
 
         /** @var User $usuario */
         $usuario = $usuarios->findById($usuarios->getInsertID());

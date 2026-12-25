@@ -52,6 +52,21 @@ class PermissaoModel extends Model
     }
 
     /**
+     * @param list<string> $identificadores
+     * @return array<string, int>
+     */
+    public function mapearIdsAtivos(array $identificadores): array
+    {
+        if ($identificadores === []) {
+            return [];
+        }
+
+        $registros = $this->select('id, identificador')->whereIn('identificador', $identificadores)->findAll();
+
+        return array_map('intval', array_column($registros, 'id', 'identificador'));
+    }
+
+    /**
      * Retorna mapa associativo no formato [identificador => descricao] para o catálogo do Shield.
      *
      * @return array<string, string>

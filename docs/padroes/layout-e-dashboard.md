@@ -25,7 +25,6 @@ app/Views/
     rodape.php          # Rodapé institucional oficial e ano dinâmico
   home/
     index.php           # View do método index() (Dashboard/Início) estendendo o layout
-    sobre.php           # View do método sobre() (Segunda tela de demonstração do reuso)
   <controller>/         # Nome do Controller sem o sufixo, em minúsculas (PerfilController: perfil/)
     <metodo>.php        # Telas dos futuros controllers do sistema
 ```
@@ -104,7 +103,7 @@ Quando uma nova rota autenticada for criada:
 
 ## 4. Regras do Manual
 
-- **Sem rotas fictícias (manual 19):** Não cadastrar links no menu para páginas inexistentes. Itens da seção "Administração" só aparecem para quem tem a permissão da rota (como "Permissões", de `acessos.administrar`); isso é conveniência, e a barreira é o filtro da rota.
+- **Sem rotas fictícias (manual 19):** Não cadastrar links no menu para páginas inexistentes. Itens da seção "Administração" só aparecem para quem tem a permissão da rota (como "Permissões", de `grupos.consultar`); isso é conveniência, e a barreira é o filtro da rota.
 - **CSRF obrigatório (manual 11.3):** Formulários POST contêm `<?= csrf_field() ?>`. Chamadas AJAX enviam o token configurado em `public/assets/js/custom.js`, que lê e valida o meta tag `X-CSRF-TOKEN` gerado por `<?= csrf_meta() ?>` no layout base e o mantém atualizado em cada requisição (`ajaxSend`), sem nomes de cookie hardcoded e impedindo envio de headers com valores indefinidos.
 - **Proteção de Rotas Internas:** As páginas que utilizam `layouts/principal` são protegidas pelo filtro de autenticação `session` em `app/Config/Routes.php`, impedindo acesso indevido por usuários não autenticados.
 - **Prevenção de XSS (manual 11.6):** Toda informação dinâmica impressa em HTML deve usar `esc()`.
@@ -131,6 +130,17 @@ A entrega foi reduzida ao conjunto estritamente essencial para o funcionamento d
 | **JS** | `public/assets/js/hoverable-collapse.js` | Expansão de submenus ao passar o mouse com a barra minimizada. |
 | **JS** | `public/assets/js/misc.js` | Inicialização dos comportamentos visuais de navegação (sem dependência de plugins órfãos como PerfectScrollbar). |
 | **JS** | `public/assets/js/custom.js` | Configuração global e resiliente de CSRF token e scripts personalizados. |
+
+Componentes de formulário do template, carregados apenas pelas telas que os usam (hoje, Auditoria):
+
+| Tipo | Caminho do Arquivo | Justificativa de Uso Estrito |
+| :--- | :--- | :--- |
+| **JS/CSS** | `public/assets/vendor/select2/select2.min.{js,css}` | Select2 4.0.13 do template: campos de seleção com busca. |
+| **JS/CSS** | `public/assets/vendor/bootstrap-datepicker/bootstrap-datepicker.min.{js,css}` | bootstrap-datepicker 1.10.0 do template: seletor de datas. |
+| **JS** | `public/assets/js/componentes/seletores.js` | `PlanificaSeletores`: Select2 e datepicker em pt-BR, período em que a data final nunca fica antes da inicial e, por padrão, nenhuma passa de hoje. |
+| **CSS** | `public/assets/css/componentes/seletores.css` | Ajusta as cores do calendário e do Select2 ao tema escuro (no `style.css`, os dias válidos e desabilitados ficam quase iguais). |
+
+Ordem de carregamento: `vendor.bundle.base.js` (layout), `select2.min.js`, `bootstrap-datepicker.min.js`, `seletores.js` e o script da tela.
 
 > **Nota de Exclusão de Excedentes:** Arquivos desnecessários como `vendor.bundle.base.css` (estilos legados de PerfectScrollbar) e plugins pesados de terceiros (gráficos, datatables) foram excluídos da entrega desta etapa para manter acoplamento mínimo e conformidade com o escopo de layout compartilhado. Qualquer chamada ao `PerfectScrollbar` em `misc.js` foi eliminada, preservando a estabilidade da interface.
 

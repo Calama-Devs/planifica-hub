@@ -9,19 +9,21 @@ use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
 use CodeIgniter\Test\TestResponse;
 use CodeIgniter\I18n\Time;
+use CodeIgniter\Shield\Commands\User as ComandoUsuario;
+use CodeIgniter\Shield\Commands\Utils\InputOutput;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserIdentityModel;
 use CodeIgniter\Shield\Models\UserModel;
+use CodeIgniter\Shield\Models\RememberModel;
+use CodeIgniter\Email\Email;
+use Config\Services;
 
 final class AutenticacaoTest extends CIUnitTestCase
 {
     use DatabaseTestTrait;
     use FeatureTestTrait;
 
-    protected $namespace = [
-        'CodeIgniter\Shield',
-        'CodeIgniter\Settings',
-    ];
+    protected $namespace = null;
 
     private string $senha;
 
@@ -36,6 +38,8 @@ final class AutenticacaoTest extends CIUnitTestCase
     protected function tearDown(): void
     {
         service('settings')->forget('Auth.validFields');
+        // A migration da auditoria bloqueia o rollback com eventos gravados, como a troca de senha pelo perfil.
+        $this->db->table('eventos_auditoria')->emptyTable();
 
         parent::tearDown();
     }
@@ -143,6 +147,115 @@ final class AutenticacaoTest extends CIUnitTestCase
         $this->assertTrue(auth()->loggedIn());
     }
 
+    public function testRecusaLoginDeContaDesativada(): void
+    {
+        $usuario = $this->criarUsuario();
+        $usuario->deactivate();
+        auth()->logout();
+
+        $resposta = $this->enviarFormulario('login', [
+            'email'    => 'teste@example.com',
+            'password' => $this->senha,
+        ]);
+
+        $resposta->assertRedirectTo('/login');
+        $resposta->assertSessionHas('error');
+        $this->assertFalse(auth()->loggedIn());
+    }
+
+    public function testEncerraSessaoQuandoContaEDesativada(): void
+    {
+        $usuario = $this->criarUsuario();
+        auth()->login($usuario);
+
+        $usuario->deactivate();
+
+        $resposta = $this->withSession($_SESSION)->get('/');
+
+        $resposta->assertRedirectTo('/login');
+        $resposta->assertSessionHas('error');
+        $this->assertFalse(auth()->loggedIn());
+    }
+
+    public function testRememberMeNaoAutenticaContaDesativada(): void
+    {
+        $usuario   = $this->criarUsuario();
+        $selector  = bin2hex(random_bytes(12));
+        $validator = bin2hex(random_bytes(20));
+
+        model(RememberModel::class)->insert([
+            'user_id'         => $usuario->id,
+            'selector'        => $selector,
+            'hashedValidator' => hash('sha256', $validator),
+            'expires'         => Time::now()->addDays(1),
+        ]);
+
+        $usuario->deactivate();
+        $nomeCookie = setting('Cookie.prefix') . setting('Auth.sessionConfig')['rememberCookieName'];
+        service('superglobals')->setCookie($nomeCookie, $selector . ':' . $validator);
+
+        $resposta = $this->get('/');
+
+        $resposta->assertRedirectTo('/login');
+        $resposta->assertSessionHas('error');
+        $this->assertFalse(auth()->loggedIn());
+        $this->dontSeeInDatabase('auth_remember_tokens', ['selector' => $selector]);
+    }
+
+    public function testMagicLinkNaoAutenticaContaDesativada(): void
+    {
+        $usuario = $this->criarUsuario();
+        $token = bin2hex(random_bytes(32));
+
+        model(UserIdentityModel::class)->insert([
+            'user_id' => $usuario->id,
+            'type'    => 'magic-link',
+            'secret'  => $token,
+            'expires' => Time::now()->addHours(1),
+        ]);
+        $usuario->deactivate();
+        auth()->logout();
+
+        $resposta = $this->get('login/verify-magic-link?token=' . rawurlencode($token));
+
+        $resposta->assertRedirectTo('/login/magic-link');
+        $resposta->assertSessionHas('error');
+        $this->assertFalse(auth()->loggedIn());
+        $this->assertNull(
+            model(UserIdentityModel::class)->getIdentityBySecret('magic-link', $token)
+        );
+        $this->seeInDatabase('eventos_auditoria', [
+            'modulo'        => 'autenticacao',
+            'acao'          => 'invalidar_link_acesso',
+            'entidade_tipo' => 'conta',
+            'entidade_id'   => (string) $usuario->id,
+            'resultado'     => 'concluida',
+        ]);
+    }
+
+    public function testPrimeiroAdministradorCriadoPelaCliPrecisaDeAtivacaoParaAcessarCatalogo(): void
+    {
+        $credenciais = ['email' => 'primeiro.admin@example.com', 'password' => $this->senha];
+        $terminal = $this->createMock(InputOutput::class);
+        $terminal->method('prompt')->willReturnOnConsecutiveCalls($this->senha, $this->senha, 'y');
+        ComandoUsuario::setInputOutput($terminal);
+
+        try {
+            $comandos = service('commands');
+            $this->assertSame(EXIT_SUCCESS, $comandos->run('shield:user', [
+                'create', 'n' => 'primeiro.admin', 'e' => $credenciais['email'], 'g' => 'superadmin',
+            ]));
+            $this->enviarFormulario('login', $credenciais)->assertRedirectTo('/login');
+            $this->assertFalse(auth()->loggedIn());
+
+            $this->assertSame(EXIT_SUCCESS, $comandos->run('shield:user', ['activate', 'e' => $credenciais['email']]));
+            $this->enviarFormulario('login', $credenciais)->assertRedirectTo(rtrim(site_url('/'), '/'));
+            $this->withSession($_SESSION)->get('admin/permissoes')->assertSee('Grupos e permissões');
+        } finally {
+            ComandoUsuario::resetInputOutput();
+        }
+    }
+
     public function testRecusaSenhaIncorreta(): void
     {
         $this->criarUsuario();
@@ -190,7 +303,7 @@ final class AutenticacaoTest extends CIUnitTestCase
     private function criarUsuario(string $email = 'teste@example.com', string $nomeUsuario = 'usuario.teste'): User
     {
         $usuarios = model(UserModel::class);
-        $usuario  = new User(['username' => $nomeUsuario]);
+        $usuario  = new User(['username' => $nomeUsuario, 'active' => true]);
         $usuarios->save($usuario);
 
         /** @var User $usuario */
@@ -277,9 +390,14 @@ final class AutenticacaoTest extends CIUnitTestCase
         $this->assertNotNull($usuario);
 
         auth()->logout();
+        $this->autorizarRedefinicao($usuario);
+    }
+
+    private function autorizarRedefinicao(User $usuario): void
+    {
         session()->setTempdata(
-            'redefinicaoSenhaUsuarioId',
-            (int) $usuario->id,
+            'autorizacaoRedefinicaoSenha',
+            ['usuario_id' => (int) $usuario->id, 'versao_sessao' => (int) $usuario->versao_sessao],
             setting('Auth.magicLinkLifetime')
         );
     }
@@ -354,6 +472,21 @@ final class AutenticacaoTest extends CIUnitTestCase
         $this->assertSame(rtrim(site_url('/'), '/'), rtrim($redirecionamento, '/'));
     }
 
+    public function testLimitaVerificacoesDeMagicLinkPorIp(): void
+    {
+        service('throttler')->remove(md5(service('request')->getIPAddress()));
+
+        for ($tentativa = 1; $tentativa <= 10; $tentativa++) {
+            $resposta = $this->get('login/verify-magic-link?token=token-invalido-' . $tentativa);
+
+            $resposta->assertRedirectTo('/login/magic-link');
+        }
+
+        $resposta = $this->get('login/verify-magic-link?token=token-invalido-11');
+
+        $resposta->assertStatus(429);
+    }
+
     public function testValidaEConsomeTokenDeRedefinicaoSemAfetarMagicLink(): void
     {
         $usuario = $this->criarUsuario();
@@ -365,6 +498,7 @@ final class AutenticacaoTest extends CIUnitTestCase
             'user_id' => $usuario->id,
             'type'    => 'magic-link-reset',
             'secret'  => $token,
+            'extra'   => (string) $usuario->versao_sessao,
             'expires' => Time::now()->addHours(1),
         ]);
         model(UserIdentityModel::class)->insert([
@@ -379,9 +513,102 @@ final class AutenticacaoTest extends CIUnitTestCase
 
         $resposta->assertRedirectTo('/reset-password');
         $this->assertFalse(auth()->loggedIn());
-        $this->assertSame((int) $usuario->id, session()->getTempdata('redefinicaoSenhaUsuarioId'));
+        $this->assertSame(
+            ['usuario_id' => (int) $usuario->id, 'versao_sessao' => (int) $usuario->versao_sessao],
+            session()->getTempdata('autorizacaoRedefinicaoSenha')
+        );
         $this->dontSeeInDatabase('auth_identities', ['type' => 'magic-link-reset', 'secret' => $token]);
         $this->seeInDatabase('auth_identities', ['type' => 'magic-link', 'secret' => 'token-login-nativo']);
+        $this->seeInDatabase('eventos_auditoria', [
+            'usuario_id'    => null,
+            'modulo'        => 'autenticacao',
+            'acao'          => 'usar_link_redefinicao_senha',
+            'entidade_tipo' => 'conta',
+            'entidade_id'   => (string) $usuario->id,
+            'resultado'     => 'concluida',
+        ]);
+    }
+
+    public function testSolicitacaoDeRecuperacaoGravaTokenEAuditoriaJuntos(): void
+    {
+        $usuario = $this->criarUsuario();
+        $this->db->table('users')->where('id', $usuario->id)->update(['active' => 1]);
+        $this->simularEnvioDeEmail(true);
+
+        $this->enviarFormulario('recuperar-senha', ['email' => 'teste@example.com'])
+            ->assertRedirectTo('/recuperar-senha/enviado');
+
+        $this->seeInDatabase('auth_identities', ['user_id' => $usuario->id, 'type' => 'magic-link-reset']);
+        $this->seeInDatabase('eventos_auditoria', [
+            'usuario_id'    => null,
+            'modulo'        => 'autenticacao',
+            'acao'          => 'solicitar_redefinicao_senha',
+            'entidade_tipo' => 'conta',
+            'entidade_id'   => (string) $usuario->id,
+            'resultado'     => 'concluida',
+        ]);
+    }
+
+    public function testEmailDeRecuperacaoSaiDepoisDoCommitDoTokenEDaAuditoria(): void
+    {
+        $usuario = $this->criarUsuario();
+        $this->db->table('users')->where('id', $usuario->id)->update(['active' => 1]);
+        $estadoNoEnvio = [];
+        $this->simularEnvioDeEmail(true, function () use (&$estadoNoEnvio, $usuario): bool {
+            $estadoNoEnvio = [
+                'transacao' => db_connect()->transDepth,
+                'tokens'    => $this->db->table('auth_identities')
+                    ->where(['user_id' => $usuario->id, 'type' => 'magic-link-reset'])
+                    ->countAllResults(),
+                'eventos'   => $this->db->table('eventos_auditoria')->countAllResults(),
+            ];
+
+            return true;
+        });
+
+        $this->enviarFormulario('recuperar-senha', ['email' => 'teste@example.com']);
+
+        // O SMTP não segura a transação: no envio, token e evento já estão confirmados.
+        $this->assertSame(['transacao' => 0, 'tokens' => 1, 'eventos' => 1], $estadoNoEnvio);
+    }
+
+    public function testFalhaNoEnvioDaRecuperacaoInvalidaTokenEAuditaErro(): void
+    {
+        $usuario = $this->criarUsuario();
+        $this->db->table('users')->where('id', $usuario->id)->update(['active' => 1]);
+        $this->simularEnvioDeEmail(false);
+
+        $this->enviarFormulario('recuperar-senha', ['email' => 'teste@example.com'])
+            ->assertRedirectTo('/recuperar-senha/enviado');
+
+        $this->dontSeeInDatabase('auth_identities', ['user_id' => $usuario->id, 'type' => 'magic-link-reset']);
+        $this->seeNumRecords(1, 'eventos_auditoria', ['resultado' => 'concluida']);
+        $this->seeInDatabase('eventos_auditoria', [
+            'usuario_id'    => null,
+            'modulo'        => 'autenticacao',
+            'acao'          => 'solicitar_redefinicao_senha',
+            'entidade_tipo' => 'conta',
+            'entidade_id'   => (string) $usuario->id,
+            'descricao'     => 'Falha ao enviar o e-mail de redefinição de senha; o link gerado foi invalidado.',
+            'resultado'     => 'erro',
+        ]);
+    }
+
+    private function simularEnvioDeEmail(bool $enviado, ?callable $aoEnviar = null): void
+    {
+        $email = $this->createMock(Email::class);
+
+        foreach (['setMailType', 'setFrom', 'setTo', 'setSubject', 'setMessage', 'clear'] as $metodo) {
+            $email->method($metodo)->willReturnSelf();
+        }
+
+        if ($aoEnviar !== null) {
+            $email->method('send')->willReturnCallback($aoEnviar);
+        } else {
+            $email->method('send')->willReturn($enviado);
+        }
+
+        Services::injectMock('email', $email);
     }
 
     public function testRecusaTokenInvalidoExpiradoOuReutilizado(): void
@@ -407,6 +634,7 @@ final class AutenticacaoTest extends CIUnitTestCase
             'user_id' => $usuario->id,
             'type'    => 'magic-link-reset',
             'secret'  => 'token-unico',
+            'extra'   => (string) $usuario->versao_sessao,
             'expires' => Time::now()->addHours(1),
         ]);
         $primeiroUso = service('redefinirSenhaService')->validarTokenRedefinicao('token-unico');
@@ -557,7 +785,7 @@ final class AutenticacaoTest extends CIUnitTestCase
     public function testAutorizacaoTemporariaNaoLiberaRotaProtegida(): void
     {
         $usuario = $this->criarUsuario();
-        session()->setTempdata('redefinicaoSenhaUsuarioId', (int) $usuario->id, setting('Auth.magicLinkLifetime'));
+        $this->autorizarRedefinicao($usuario);
 
         $resposta = $this->withSession($_SESSION)->get('/');
 
@@ -580,10 +808,9 @@ final class AutenticacaoTest extends CIUnitTestCase
     {
         $this->cadastrarUsuario();
 
-        $resposta = $this->withSession($_SESSION)->get('/');
+        $resposta = $this->withSession($_SESSION)->get('perfil');
 
         $resposta->assertOK();
-        $resposta->assertSeeElement('div[id=modal-alterar-senha]');
         $resposta->assertSeeElement('input[name=senha-atual]');
         $resposta->assertSeeElement('input[name=senha-nova]');
         $resposta->assertSeeElement('input[name=confirmar-senha-nova]');
@@ -614,7 +841,7 @@ final class AutenticacaoTest extends CIUnitTestCase
         $this->assertSame($hashAnterior, $this->buscarHashDaSenha());
         $this->assertTrue(auth()->loggedIn());
 
-        $tela = $this->withSession($_SESSION)->get('/');
+        $tela = $this->withSession($_SESSION)->get('perfil');
 
         $tela->assertOK();
         $tela->assertSeeElement('input[name=senha-atual]');
@@ -670,7 +897,7 @@ final class AutenticacaoTest extends CIUnitTestCase
 
     public function testRedefineSenhaERemoveAutorizacaoTemporaria(): void
     {
-        $this->cadastrarUsuario();
+        $usuario = $this->cadastrarUsuario();
         $this->ativarUsuarioAutenticado();
         $this->iniciarRedefinicaoTemporaria();
         $senhaNova = 'NovaSenha@123';
@@ -680,8 +907,17 @@ final class AutenticacaoTest extends CIUnitTestCase
         $resposta->assertRedirectTo('/login');
         $this->assertTrue(password_verify($senhaNova, $this->buscarHashDaSenha()));
         $this->assertFalse(auth()->loggedIn());
-        $this->assertNull(session()->getTempdata('redefinicaoSenhaUsuarioId'));
+        $this->assertNull(session()->getTempdata('autorizacaoRedefinicaoSenha'));
         $resposta->assertSessionHas('success');
+        $this->seeNumRecords(1, 'eventos_auditoria', []);
+        $this->seeInDatabase('eventos_auditoria', [
+            'usuario_id'    => null,
+            'modulo'        => 'autenticacao',
+            'acao'          => 'redefinir_senha',
+            'entidade_tipo' => 'conta',
+            'entidade_id'   => (string) $usuario->id,
+            'resultado'     => 'concluida',
+        ]);
     }
 
     public function testRemoveRotaGetDeAlteracaoPeloPerfil(): void
@@ -714,6 +950,7 @@ final class AutenticacaoTest extends CIUnitTestCase
             'user_id' => $usuarioRedefinicao->id,
             'type'    => 'magic-link-reset',
             'secret'  => $token,
+            'extra'   => (string) $usuarioRedefinicao->versao_sessao,
             'expires' => Time::now()->addHours(1),
         ]);
 
@@ -723,8 +960,11 @@ final class AutenticacaoTest extends CIUnitTestCase
         $this->assertTrue(auth()->loggedIn());
         $this->assertSame($usuarioAutenticado->id, auth()->user()?->id);
         $this->assertSame(
-            (int) $usuarioRedefinicao->id,
-            session()->getTempdata('redefinicaoSenhaUsuarioId')
+            [
+                'usuario_id' => (int) $usuarioRedefinicao->id,
+                'versao_sessao' => (int) $usuarioRedefinicao->versao_sessao,
+            ],
+            session()->getTempdata('autorizacaoRedefinicaoSenha')
         );
 
         $resposta = $this->enviarFormulario('reset-password', [
@@ -739,41 +979,37 @@ final class AutenticacaoTest extends CIUnitTestCase
         $this->assertSame($senhaAutenticada, $this->buscarHashDaSenha());
         $this->assertFalse(password_verify('NovaSenha@123', $senhaRedefinicao));
         $this->assertTrue(password_verify('NovaSenha@123', $this->buscarHashDaSenha('alvo@example.com')));
-        $this->assertNull(session()->getTempdata('redefinicaoSenhaUsuarioId'));
+        $this->assertNull(session()->getTempdata('autorizacaoRedefinicaoSenha'));
     }
 
     public function testCancelarRedefinicaoPreservaSessaoAutenticada(): void
     {
         $usuario = $this->cadastrarUsuario();
-        session()->setTempdata(
-            'redefinicaoSenhaUsuarioId',
-            (int) $usuario->id,
-            setting('Auth.magicLinkLifetime')
-        );
+        $this->autorizarRedefinicao($usuario);
 
         $resposta = $this->enviarFormulario('reset-password/cancelar', []);
 
         $resposta->assertRedirectTo('/login');
         $this->assertTrue(auth()->loggedIn());
         $this->assertSame($usuario->id, auth()->user()?->id);
-        $this->assertNull(session()->getTempdata('redefinicaoSenhaUsuarioId'));
+        $this->assertNull(session()->getTempdata('autorizacaoRedefinicaoSenha'));
     }
 
     public function testCancelarRemoveAutorizacaoTemporariaSemMudarSenha(): void
     {
         $this->cadastrarUsuario();
         $this->iniciarRedefinicaoTemporaria();
-        session()->setTempdata('beforeLoginUrl', site_url('sobre'));
+        session()->setTempdata('beforeLoginUrl', site_url('perfil'));
         $hashAnterior = $this->buscarHashDaSenha();
 
         $resposta = $this->enviarFormulario('reset-password/cancelar', []);
 
         $resposta->assertRedirectTo('/login');
         $this->assertFalse(auth()->loggedIn());
-        $this->assertNull(session()->getTempdata('redefinicaoSenhaUsuarioId'));
-        $this->assertSame(site_url('sobre'), session()->getTempdata('beforeLoginUrl'));
+        $this->assertNull(session()->getTempdata('autorizacaoRedefinicaoSenha'));
+        $this->assertSame(site_url('perfil'), session()->getTempdata('beforeLoginUrl'));
         $this->assertSame($hashAnterior, $this->buscarHashDaSenha());
-        $this->withSession($_SESSION)->get('sobre')->assertRedirectTo('/login');
+        $this->withSession($_SESSION)->get('perfil')->assertRedirectTo('/login');
     }
 
     public function testRetornoAoLoginExigeCsrf(): void
@@ -816,9 +1052,9 @@ final class AutenticacaoTest extends CIUnitTestCase
     {
         $this->cadastrarUsuario();
         $this->iniciarRedefinicaoTemporaria();
-        session()->removeTempdata('redefinicaoSenhaUsuarioId');
+        session()->removeTempdata('autorizacaoRedefinicaoSenha');
 
-        $this->withSession($_SESSION)->get('sobre')->assertRedirectTo(site_url('login'));
+        $this->withSession($_SESSION)->get('perfil')->assertRedirectTo(site_url('login'));
 
         $this->assertFalse(auth()->loggedIn());
     }
@@ -853,13 +1089,14 @@ final class AutenticacaoTest extends CIUnitTestCase
         }
     }
 
-    public function testPerfilRecusaUsuarioDesativado(): void
+    public function testFiltroContaAtivaBloqueiaRotaProtegidaForaDoGrupo(): void
     {
         $usuario = $this->cadastrarUsuario();
         $usuario->active = 0;
         $this->db->table('users')->where('id', $usuario->id)->update(['active' => 0]);
         $hashAnterior = $this->buscarHashDaSenha();
 
+        $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest']);
         $resposta = $this->executarAlteracaoPeloPerfil($this->senha, 'NovaSenha@123', 'NovaSenha@123');
 
         $resposta->assertStatus(403);
